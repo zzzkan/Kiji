@@ -98,11 +98,19 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Verify-site driver
-        timeout-minutes: 6
+      - name: Repository scripts
+        timeout-minutes: 10
+        shell: bash
         run: |
           dotnet tool restore
-          dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1
+          dotnet pwsh tests/Scripts/Verify-ScriptSyntax.ps1
+          if [ "$RUNNER_OS" = Linux ]; then
+            npm install --no-save --no-package-lock playwright@1.64.1
+            npx playwright install --with-deps chromium
+            dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1 -Screenshot artifacts/verify/driver-check.png
+          else
+            dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1
+          fi
 
   portable-cache:
     runs-on: ubuntu-latest

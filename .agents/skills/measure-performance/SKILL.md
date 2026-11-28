@@ -3,6 +3,21 @@ name: measure-performance
 description: Measure Kiji build performance and validate an optimization. Use when changing anything on the build hot path, when asked to make something faster, or before writing any performance number into prose.
 ---
 
+## The cold publish path
+
+A publish is one short process whose time is mostly first use of code. Keep its path short:
+no reflection where a reader or writer does, no static initializer that loads what a site may
+not use, and independent inputs loaded together (asset manifest, code identity and content;
+page entries, input verification and artifacts). `MarkdownWarmup` prepares the Markdown and
+YAML code on a spare processor while the host is built; it must stay free of side effects and
+run the default pipeline.
+
+ReadyToRun serves the same goal. A site builds for one runtime identifier, so its package
+restores exactly one `Kiji.Runtime.<rid>` with images of Kiji's assemblies and of the exact
+Markdig and YamlDotNet versions Kiji references. Kiji's assemblies are one version bubble
+because they ship and load together. Images keep the IL's metadata and MVID, so code
+identity and caches are unchanged.
+
 ## Choose the measurement
 
 | Harness | Use for |

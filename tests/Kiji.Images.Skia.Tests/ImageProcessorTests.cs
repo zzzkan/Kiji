@@ -148,6 +148,26 @@ public sealed class ImageProcessorTests : IDisposable
     }
 
     [Fact]
+    public void EverySetting_ChangesTheCacheIdentity()
+    {
+        var defaults = new ImageProcessor(new ImageProcessorOptions()).CacheIdentity;
+        foreach (var property in typeof(ImageProcessorOptions).GetProperties().Where(property => property.CanWrite))
+        {
+            var options = new ImageProcessorOptions();
+            object changed = property.PropertyType switch
+            {
+                var type when type == typeof(int) => (int)property.GetValue(options)! - 1,
+                var type when type == typeof(IReadOnlyList<int>) => new[] { 480 },
+                var type => throw new InvalidOperationException($"Give {nameof(EverySetting_ChangesTheCacheIdentity)} a changed value for {property.Name} ({type}): every ImageProcessorOptions setting must be part of CacheIdentity."),
+            };
+            property.SetValue(options, changed);
+
+            Assert.True(new ImageProcessor(options).CacheIdentity != defaults,
+                $"ImageProcessorOptions.{property.Name} does not change CacheIdentity, so pages would reuse images made with another value.");
+        }
+    }
+
+    [Fact]
     public async Task ProcessImage_ExistingVariants_AreNotRegenerated()
     {
         var encodes = 0;

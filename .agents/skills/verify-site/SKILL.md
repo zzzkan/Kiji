@@ -6,6 +6,11 @@ description: Prove a Kiji change works the way a site author uses it, by publish
 Drive a real site for what `Kiji.Tests`, `Kiji.PackageTests` and CI's docs publish do not
 show; add a test when a journey keeps being driven by hand.
 
+`docs/content` is the feature map: one directory per author-facing feature (`routing`,
+`markdown`, `incremental-builds`, `deployment`, ...), named as authors and issues name them.
+Say which of those pages a change touches, drive the journeys they describe, and cite the
+pages with the evidence.
+
 - Publish: `dotnet publish docs -c Release -o artifacts/verify/<run>/site`; the run is done
   when `Kiji.Build` reports `Generated N pages`. A publish to a new directory still reuses
   `.kiji/cache`; `dotnet clean docs -c Release` first when a journey needs a full render.

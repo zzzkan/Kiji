@@ -49,3 +49,28 @@ jobs:
         with:
           name: benchmark-results
           path: BenchmarkDotNet.Artifacts/results/
+
+  measurement-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Run the measurement scripts on a small site
+        run: |
+          dotnet tool restore
+          dotnet pack src/Kiji -c Release -o artifacts/packages
+          dotnet build benchmarks/Kiji.SyntheticSite -c Release -o artifacts/corpus-writer
+          package=$(ls artifacts/packages/Kiji.[0-9]*.nupkg)
+          writer=artifacts/corpus-writer/Kiji.SyntheticSite.dll
+          scripts=.agents/skills/measure-performance/scripts
+          dotnet pwsh "$scripts/Measure-ColdPublish.ps1" -Baseline HEAD -Work artifacts/measure/cold-publish -Pages 20 -Rounds 1
+          dotnet pwsh "$scripts/Measure-Publish.ps1" -BaselinePackage "$package" -CandidatePackage "$package" -CorpusWriter "$writer" -Pages 20 -Rounds 3 -OutputDirectory artifacts/measure/publish
+          dotnet pwsh "$scripts/Measure-DevServer.ps1" -BaselinePackage "$package" -CandidatePackage "$package" -CorpusWriter "$writer" -Pages 20 -Rounds 3 -OutputDirectory artifacts/measure/dev-server

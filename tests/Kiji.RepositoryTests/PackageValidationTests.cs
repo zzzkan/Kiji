@@ -25,7 +25,7 @@ public sealed class PackageValidationTests
     }
 
     [Fact]
-    public void EveryIntentionalBreakNamesItsTargetAndReason()
+    public void EverySuppressionHasATargetUnderAReason()
     {
         var failures = new List<string>();
         var reason = false;
@@ -46,7 +46,7 @@ public sealed class PackageValidationTests
         }
 
         Assert.True(failures.Count == 0,
-            $"Each suppression in {Suppressions} needs a Target and a comment above it that says why the break is intended:"
+            $"Each suppression in {Suppressions} needs a Target and must follow a comment that says why its break is intended; a regenerated file loses those comments:"
             + Environment.NewLine + string.Join(Environment.NewLine, failures));
     }
 }

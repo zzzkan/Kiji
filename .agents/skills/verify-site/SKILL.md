@@ -13,8 +13,9 @@ show; add a test when a journey keeps being driven by hand.
   [project] [url]` (default `http://127.0.0.1:8080`). It is ready when the log says
   `Dev server started`; restart instead of driving a server `doctor` rejects. `stop` kills the
   whole process tree it started: stopping only `dotnet watch` leaves an inner process that
-  restarts the site, so never stop servers by name.
-- Pages live under BaseUrl's path: `/docs/...` on the docs site.
+  restarts the site, so never stop servers by name. CI checks the driver against docs with
+  `dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1`; run it after changing the driver.
+- Pages live at their routes under BaseUrl's path: on the docs site, `/` and `/docs/<page>/`.
 - Browser: `node .agents/skills/verify-site/scripts/screenshot.mjs <url> <out.png> [w] [h]`
   exits 1 on an HTTP error, a script error or a failed same-origin request. The docs site's
   CDN syntax highlighter may fail in a sandbox; that is not a Kiji failure.

@@ -98,6 +98,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Verify-site driver
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 6
+        run: |
+          dotnet tool restore
+          dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1
+
   portable-cache:
     runs-on: ubuntu-latest
     timeout-minutes: 30

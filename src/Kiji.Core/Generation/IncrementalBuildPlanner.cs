@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Reflection;
-using System.Text.Json;
 using System.Text;
+using System.Text.Json;
 using Kiji.Diagnostics;
 using Kiji.Images;
 using Kiji.Incremental;
@@ -9,8 +9,8 @@ using Kiji.Paths;
 using Kiji.Rendering;
 using Kiji.StaticAssets;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kiji.Generation;
 

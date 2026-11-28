@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$state = Join-Path 'artifacts/verify' "dev-server-$(([Uri]$Url).Port)"
+$state = Join-Path (Get-Location).ProviderPath "artifacts/verify/dev-server-$(([Uri]$Url).Port)"
 $record = Join-Path $state 'process.json'
 $log = Join-Path $state 'watch.log'
 New-Item -ItemType Directory -Force $state | Out-Null
@@ -38,11 +38,12 @@ function Get-Status {
 function Start-Watch {
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
     $startInfo.UseShellExecute = $false
+    $startInfo.WorkingDirectory = (Get-Location).ProviderPath
     $startInfo.Environment['ASPNETCORE_URLS'] = $Url
     $startInfo.Environment['MSBUILDDISABLENODEREUSE'] = '1'
     if ($IsWindows) {
         $startInfo.FileName = 'cmd.exe'
-        foreach ($argument in @('/d', '/c', "dotnet watch --project `"$Project`" --non-interactive > `"$log`" 2>&1 < NUL")) { $startInfo.ArgumentList.Add($argument) }
+        $startInfo.Arguments = "/d /s /c `"dotnet watch --project `"$Project`" --non-interactive > `"$log`" 2>&1 < NUL`""
     }
     else {
         $startInfo.FileName = '/bin/sh'

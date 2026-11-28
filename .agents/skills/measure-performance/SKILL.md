@@ -37,8 +37,9 @@ dotnet pwsh .agents/skills/measure-performance/scripts/Measure-DevServer.ps1 -Ba
 ```
 
 Keep maintained benchmarks on current production paths; temporary comparisons and rejected
-experiments go in `artifacts/`. `.github/workflows/benchmarks.yml` runs weekly and on demand;
-there is no automatic performance gate.
+experiments go in `artifacts/`. `.github/workflows/benchmarks.yml` runs weekly and on demand, and
+also runs the three scripts on a 20-page site so they keep working; there is no automatic
+performance gate.
 
 ## Comparing builds
 

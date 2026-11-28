@@ -206,5 +206,4 @@ internal sealed record StaticPageDefinition
     internal sealed record PageLiteralSegment(string Value) : PageSegment;
 
     internal sealed record PageParameterSegment(string Name) : PageSegment;
-
 }

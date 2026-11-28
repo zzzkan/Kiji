@@ -27,7 +27,7 @@ internal static class PathContainment
         return fullPath;
     }
 
-    internal static string Normalize(string path)=>Path.TrimEndingDirectorySeparator( Path.GetFullPath(path) );
+    internal static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
     internal static bool Contains(string parent, string child)
     {

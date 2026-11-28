@@ -28,6 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -98,12 +99,32 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Verify-site driver
-        if: matrix.os == 'ubuntu-latest'
-        timeout-minutes: 6
+      - name: Repository scripts
+        timeout-minutes: 10
+        shell: bash
         run: |
           dotnet tool restore
-          dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1
+          dotnet pwsh tests/Scripts/Verify-ScriptSyntax.ps1
+          if [ "$RUNNER_OS" = Linux ]; then
+            npm install --no-save --no-package-lock playwright@1.64.1
+            npx playwright install --with-deps chromium
+            dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1 -Screenshot artifacts/verify/driver-check.png
+          else
+            dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1
+          fi
+
+  workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pipx run zizmor==1.30.0 --config .github/zizmor.yml --format=github .
 
   portable-cache:
     runs-on: ubuntu-latest
@@ -112,6 +133,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:

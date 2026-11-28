@@ -1,6 +1,6 @@
 using System.Buffers;
-using System.Text.Json;
 using System.Text;
+using System.Text.Json;
 using Kiji.Incremental;
 using Kiji.Testing;
 using Xunit;

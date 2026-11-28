@@ -3,10 +3,10 @@ using Kiji.Generation;
 using Kiji.Images;
 using Kiji.Paths;
 using Kiji.Rendering;
-using Markdig.Extensions.GenericAttributes;
-using Markdig.Syntax.Inlines;
-using Markdig.Syntax;
 using Markdig;
+using Markdig.Extensions.GenericAttributes;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 
 namespace Kiji.Markdown;
 

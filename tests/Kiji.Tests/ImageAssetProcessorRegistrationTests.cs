@@ -1,8 +1,8 @@
 using Kiji.Images;
 using Kiji.Markdown;
 using Kiji.Paths;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Xunit;
 

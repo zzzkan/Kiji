@@ -3,8 +3,8 @@ using Kiji.Diagnostics;
 using Kiji.Incremental;
 using Kiji.Paths;
 using Kiji.Rendering;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kiji.Generation;
 

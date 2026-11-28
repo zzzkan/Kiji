@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using Kiji.Generation;
-using Kiji.Images.Skia;
 using Kiji.Images;
+using Kiji.Images.Skia;
 using Kiji.Incremental;
 using Kiji.Markdown;
 using Kiji.Paths;

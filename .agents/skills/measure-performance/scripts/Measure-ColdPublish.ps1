@@ -229,61 +229,65 @@ Set-Content -LiteralPath (Join-Path $workDirectory 'Directory.Build.targets') -V
 Set-Content -LiteralPath (Join-Path $workDirectory 'Directory.Packages.props') -Value '<Project><PropertyGroup><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup></Project>'
 $baselineSource = Join-Path $workDirectory 'baseline-source'
 Invoke-In $repository @('git', 'worktree', 'add', '--detach', $baselineSource, $Baseline)
+try {
+    $variants = [ordered]@{}
+    foreach ($entry in @(@{ Name = 'baseline'; Source = $baselineSource }, @{ Name = 'candidate'; Source = $repository })) {
+        $feed = Join-Path $workDirectory "feed-$($entry.Name)"
+        $version = New-Package $entry.Source $feed
+        $variants[$entry.Name] = @{ Feed = $feed; Version = $version }
+        Write-Host "$($entry.Name): Kiji $version"
+    }
 
-$variants = [ordered]@{}
-foreach ($entry in @(@{ Name = 'baseline'; Source = $baselineSource }, @{ Name = 'candidate'; Source = $repository })) {
-    $feed = Join-Path $workDirectory "feed-$($entry.Name)"
-    $version = New-Package $entry.Source $feed
-    $variants[$entry.Name] = @{ Feed = $feed; Version = $version }
-    Write-Host "$($entry.Name): Kiji $version"
-}
+    $corpus = Join-Path $workDirectory 'corpus'
+    Invoke-In $repository @('dotnet', 'run', '-c', 'Release', '--project', 'benchmarks/Kiji.SyntheticSite', '--', '--pages', "$Pages", '--runs', '1', '--root', $corpus)
 
-$corpus = Join-Path $workDirectory 'corpus'
-Invoke-In $repository @('dotnet', 'run', '-c', 'Release', '--project', 'benchmarks/Kiji.SyntheticSite', '--', '--pages', "$Pages", '--runs', '1', '--root', $corpus)
+    $sites = [ordered]@{}
+    foreach ($name in $variants.Keys) {
+        $site = Join-Path $workDirectory "site-$name"
+        New-Item -ItemType Directory $site | Out-Null
+        New-Site $site $repository $corpus $variants[$name].Feed $variants[$name].Version (Join-Path $workDirectory "packages-$name")
+        $sites[$name] = $site
+    }
 
-$sites = [ordered]@{}
-foreach ($name in $variants.Keys) {
-    $site = Join-Path $workDirectory "site-$name"
-    New-Item -ItemType Directory $site | Out-Null
-    New-Site $site $repository $corpus $variants[$name].Feed $variants[$name].Version (Join-Path $workDirectory "packages-$name")
-    $sites[$name] = $site
-}
+    if ((Get-OutputDigest $sites.baseline) -ne (Get-OutputDigest $sites.candidate)) { throw 'The two packages generate different output.' }
+    Write-Host 'output: identical'
+    $hook = if ($Phases) { New-PhaseHook $workDirectory } else { $null }
 
-if ((Get-OutputDigest $sites.baseline) -ne (Get-OutputDigest $sites.candidate)) { throw 'The two packages generate different output.' }
-Write-Host 'output: identical'
-$hook = if ($Phases) { New-PhaseHook $workDirectory } else { $null }
-
-$warmup = @{ 'fresh' = 1; 'profiled' = 3; 'no-change' = 2; 'one-edited' = 2 }
-Write-Host ('{0,-12}{1,10}{2,11}{3,9}   (median ms, {4} rounds)' -f 'scenario', 'baseline', 'candidate', 'change', $Rounds)
-foreach ($scenario in @('fresh', 'profiled', 'no-change', 'one-edited')) {
-    $samples = @{ baseline = [Collections.Generic.List[double]]::new(); candidate = [Collections.Generic.List[double]]::new() }
-    $phaseSamples = @{ baseline = [ordered]@{}; candidate = [ordered]@{} }
-    $previous = $null
-    for ($round = 0; $round -lt $warmup[$scenario] + $Rounds; $round++) {
-        $digests = @{}
-        foreach ($name in $sites.Keys) {
-            Initialize-Scenario $sites[$name] $scenario $round
-            $result = Invoke-Generation $sites[$name] $hook
-            $digests[$name] = Get-OutputDigest $sites[$name]
-            if ($round -ge $warmup[$scenario]) {
-                $samples[$name].Add($result.Elapsed)
-                foreach ($phase in $result.Phases.Keys) {
-                    if (-not $phaseSamples[$name].Contains($phase)) { $phaseSamples[$name][$phase] = [Collections.Generic.List[double]]::new() }
-                    $phaseSamples[$name][$phase].Add($result.Phases[$phase])
+    $warmup = @{ 'fresh' = 1; 'profiled' = 3; 'no-change' = 2; 'one-edited' = 2 }
+    Write-Host ('{0,-12}{1,10}{2,11}{3,9}   (median ms, {4} rounds)' -f 'scenario', 'baseline', 'candidate', 'change', $Rounds)
+    foreach ($scenario in @('fresh', 'profiled', 'no-change', 'one-edited')) {
+        $samples = @{ baseline = [Collections.Generic.List[double]]::new(); candidate = [Collections.Generic.List[double]]::new() }
+        $phaseSamples = @{ baseline = [ordered]@{}; candidate = [ordered]@{} }
+        $previous = $null
+        for ($round = 0; $round -lt $warmup[$scenario] + $Rounds; $round++) {
+            $digests = @{}
+            foreach ($name in $sites.Keys) {
+                Initialize-Scenario $sites[$name] $scenario $round
+                $result = Invoke-Generation $sites[$name] $hook
+                $digests[$name] = Get-OutputDigest $sites[$name]
+                if ($round -ge $warmup[$scenario]) {
+                    $samples[$name].Add($result.Elapsed)
+                    foreach ($phase in $result.Phases.Keys) {
+                        if (-not $phaseSamples[$name].Contains($phase)) { $phaseSamples[$name][$phase] = [Collections.Generic.List[double]]::new() }
+                        $phaseSamples[$name][$phase].Add($result.Phases[$phase])
+                    }
                 }
             }
+            if ($digests.baseline -ne $digests.candidate) { throw "The two packages generate different output ($scenario, round $($round + 1))." }
+            if ($scenario -eq 'one-edited' -and $digests.baseline -eq $previous) { throw "The edit did not change the output ($scenario, round $($round + 1))." }
+            $previous = $digests.baseline
         }
-        if ($digests.baseline -ne $digests.candidate) { throw "The two packages generate different output ($scenario, round $($round + 1))." }
-        if ($scenario -eq 'one-edited' -and $digests.baseline -eq $previous) { throw "The edit did not change the output ($scenario, round $($round + 1))." }
-        $previous = $digests.baseline
-    }
-    foreach ($site in $sites.Values) { Restore-Post $site }
-    $before = Get-Median $samples.baseline
-    $after = Get-Median $samples.candidate
-    Write-Host ('{0,-12}{1,10:F1}{2,11:F1}{3,8:F1}%' -f $scenario, $before, $after, (($after / $before - 1) * 100))
-    foreach ($phase in $phaseSamples.candidate.Keys) {
-        if ($phaseSamples.baseline.Contains($phase)) {
-            Write-Host ('  {0,-10}{1,10:F1}{2,11:F1}' -f $phase, (Get-Median $phaseSamples.baseline[$phase]), (Get-Median $phaseSamples.candidate[$phase]))
+        foreach ($site in $sites.Values) { Restore-Post $site }
+        $before = Get-Median $samples.baseline
+        $after = Get-Median $samples.candidate
+        Write-Host ('{0,-12}{1,10:F1}{2,11:F1}{3,8:F1}%' -f $scenario, $before, $after, (($after / $before - 1) * 100))
+        foreach ($phase in $phaseSamples.candidate.Keys) {
+            if ($phaseSamples.baseline.Contains($phase)) {
+                Write-Host ('  {0,-10}{1,10:F1}{2,11:F1}' -f $phase, (Get-Median $phaseSamples.baseline[$phase]), (Get-Median $phaseSamples.candidate[$phase]))
+            }
         }
     }
+}
+finally {
+    Invoke-In $repository @('git', 'worktree', 'remove', '--force', $baselineSource)
 }

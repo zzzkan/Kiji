@@ -2,7 +2,8 @@
 param(
     [string] $Project = 'docs',
     [string] $Url = 'http://127.0.0.1:8080',
-    [string] $Page = '/docs/getting-started/'
+    [string] $Page = '/docs/getting-started/',
+    [string] $Screenshot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,6 +24,11 @@ try {
         & $driver doctor $Project $Url
         $status = Get-Status $Page
         if ($status -ne 200) { throw "GET $Url$Page returned $status from the server the driver started." }
+        if ($Screenshot) {
+            & node (Join-Path $repository '.agents/skills/verify-site/scripts/screenshot.mjs') "$Url$Page" $Screenshot
+            if ($LASTEXITCODE) { throw "screenshot.mjs failed on $Url$Page with exit code $LASTEXITCODE." }
+            if (-not (Test-Path -LiteralPath $Screenshot)) { throw "screenshot.mjs did not write $Screenshot." }
+        }
     }
     finally {
         & $driver stop $Project $Url

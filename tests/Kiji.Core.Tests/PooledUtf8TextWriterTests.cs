@@ -86,5 +86,4 @@ public sealed class PooledUtf8TextWriterTests : IDisposable
 
         Assert.Equal(expected.ToString(), File.ReadAllText(path));
     }
-
 }

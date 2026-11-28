@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Kiji.Core.Tests;
 
-public sealed class OutputPathValidatorTests
+public sealed class PathContainmentTests
 {
     [Fact]
     public void ResolveUnderRoot_ResolvesNestedRelativePath()

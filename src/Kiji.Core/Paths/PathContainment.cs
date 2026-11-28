@@ -1,7 +1,15 @@
+using System.Text;
+
 namespace Kiji.Paths;
 
 internal static class PathContainment
 {
+    private static int s_written;
+
+    private static void Unused() { }
+
+    internal static void Touch() => s_written = 1;
+
     internal static string ResolveUnderRoot(string root, string relativePath, string description)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);

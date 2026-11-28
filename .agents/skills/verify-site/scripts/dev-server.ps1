@@ -81,7 +81,7 @@ switch ($Command) {
             Write-Output "nothing started from $state"
             return
         }
-        $process.Kill($true)
+        $process.Kill($false)
         if (-not $process.WaitForExit(5000)) {
             $isZombie = $IsLinux -and ((Get-Content -Raw -LiteralPath "/proc/$($process.Id)/stat" -ErrorAction SilentlyContinue) -match '\) Z ')
             if (-not $isZombie -and -not $process.HasExited) { throw "Process $($process.Id) did not stop." }

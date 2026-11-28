@@ -65,7 +65,7 @@ internal sealed class LiveReloadHub
 
     internal Task<int> ReportDiagnosticsAsync(string[] diagnostics, CancellationToken cancellationToken)
     {
-        var message = JsonSerializer.SerializeToUtf8Bytes(diagnostics);
+        var message = JsonSerializer.SerializeToUtf8Bytes(diagnostics, LiveReloadJsonContext.Default.StringArray);
         return QueueSendAsync(() =>
         {
             if (diagnostics.Length == 0 && _diagnosticsMessage is null)

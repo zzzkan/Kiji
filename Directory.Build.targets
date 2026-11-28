@@ -14,6 +14,10 @@
                       PrivateAssets="all" TreatAsUsed="true" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(KijiPublicApi)' != 'true' and ('@(_KijiReferenceToKiji)' != '' or '@(ProjectReference->WithMetadataValue('Filename', 'Kiji.Images.Skia'))' != '')">
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" TreatAsUsed="true" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(KijiExample)' != 'true' and '$(_KijiProjectRoot)' == 'src'">
     <InternalsVisibleTo Include="Kiji;Kiji.Tests;Kiji.SyntheticSite;Kiji.Benchmarks;$(MSBuildProjectName).Tests" />
     <InternalsVisibleTo Include="@(_KijiLibrary);Kiji.Testing;@(_KijiLibrary->'%(Identity).Tests')" Condition="'$(MSBuildProjectName)' == 'Kiji.Core'" />

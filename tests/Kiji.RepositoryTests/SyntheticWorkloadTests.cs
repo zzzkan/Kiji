@@ -11,7 +11,7 @@ public sealed class SyntheticWorkloadTests
     [Fact]
     public void WorkloadIsUnchanged()
     {
-        var recorded = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "synthetic-workload.sha256"))
+        var recorded = RepositoryFiles.ReadText(HashFile).Split('\n')
             .Where(line => line.Length > 0)
             .Select(line => line.Split("  ", 2))
             .ToDictionary(parts => parts[1], parts => parts[0], StringComparer.Ordinal);

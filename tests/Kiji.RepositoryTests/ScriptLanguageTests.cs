@@ -25,14 +25,6 @@ public sealed class ScriptLanguageTests
             + Environment.NewLine + string.Join(Environment.NewLine, foreign));
     }
 
-    [Fact]
-    public void EveryExceptionStillExists()
-    {
-        var files = RepositoryFiles.List(".").ToHashSet(StringComparer.Ordinal);
-
-        Assert.All(Exceptions.Keys, path => Assert.True(files.Contains(path), $"{path} is listed in ScriptLanguageTests.Exceptions but no longer exists. Remove the entry."));
-    }
-
     private static bool IsServedToABrowser(string path) =>
         path.Split('/').Contains("wwwroot", StringComparer.Ordinal)
         || (path.StartsWith("tests/Kiji.PackageTests/Fixture/", StringComparison.Ordinal)

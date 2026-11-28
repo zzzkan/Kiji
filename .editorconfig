@@ -5,13 +5,12 @@ indent_style = space
 charset = utf-8
 trim_trailing_whitespace = true
 insert_final_newline = true
-spelling_exclusion_path = spelling.dic
 
 [*.cs]
 indent_size = 4
 
 csharp_style_namespace_declarations = file_scoped:error
-dotnet_style_namespace_match_folder = true:error
+dotnet_style_namespace_match_folder = true
 dotnet_diagnostic.IDE0130.severity = error
 
 csharp_style_var_for_built_in_types = true:suggestion
@@ -30,21 +29,11 @@ dotnet_diagnostic.CS1573.severity = none
 
 dotnet_diagnostic.IDE0200.severity = suggestion
 
-[*.{xml,config,*proj,nuspec,props,resx,targets,yml,tasks}]
-indent_size = 2
-
-[*.{props,targets,ruleset,config,nuspec,resx,vsixmanifest,vsct}]
-indent_size = 2
-
-[*.json]
+[*.{xml,config,*proj,nuspec,props,resx,targets,yml,json}]
 indent_size = 2
 
 [*.{ps1,psm1}]
 indent_size = 4
-
-[*.sh]
-indent_size = 4
-end_of_line = lf
 
 [*.{razor,cshtml}]
 charset = utf-8-bom

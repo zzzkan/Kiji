@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <NoWarn>$(NoWarn);CA1002;CA2227;CA1819;CA1303</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -11,6 +10,5 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Kiji/Kiji.csproj" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,5 @@
-using Microsoft.Extensions.DependencyInjection;
 using System.Xml.Linq;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Kiji.Feeds.Tests;

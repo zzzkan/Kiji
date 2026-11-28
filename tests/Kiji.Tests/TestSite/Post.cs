@@ -1,5 +1,5 @@
-using Kiji.Markdown;
 using System.Text.RegularExpressions;
+using Kiji.Markdown;
 
 namespace Kiji.Tests.TestSite;
 

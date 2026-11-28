@@ -1,13 +1,13 @@
-using Kiji.Images.Skia;
 using Kiji.Images;
+using Kiji.Images.Skia;
 using Kiji.Incremental;
 using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Sitemaps;
 using Kiji.StaticAssets;
+using Kiji.Tests.TestSite;
 using Kiji.Tests.TestSite.ErrorHandling;
 using Kiji.Tests.TestSite.Pages;
-using Kiji.Tests.TestSite;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

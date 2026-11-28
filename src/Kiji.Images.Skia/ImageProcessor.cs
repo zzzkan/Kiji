@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using Kiji.Diagnostics;
 using Kiji.Incremental;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using SkiaSharp;
 
 namespace Kiji.Images.Skia;

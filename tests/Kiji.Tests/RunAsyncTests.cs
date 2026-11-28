@@ -1,5 +1,5 @@
-using System.Net.Sockets;
 using System.Net;
+using System.Net.Sockets;
 using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Tests.TestSite;

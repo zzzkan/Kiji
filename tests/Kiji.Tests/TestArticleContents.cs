@@ -1,8 +1,8 @@
 using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Rendering;
-using Kiji.Tests.TestSite.Pages;
 using Kiji.Tests.TestSite;
+using Kiji.Tests.TestSite.Pages;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kiji.Tests;

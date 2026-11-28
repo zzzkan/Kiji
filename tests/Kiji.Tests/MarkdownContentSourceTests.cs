@@ -1,7 +1,7 @@
 using Kiji.Markdown;
 using Kiji.Paths;
-using Markdig.Renderers;
 using Markdig;
+using Markdig.Renderers;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

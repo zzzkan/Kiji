@@ -1,6 +1,6 @@
 using Kiji.Paths;
-using Kiji.Tests.TestSite.Pages;
 using Kiji.Tests.TestSite;
+using Kiji.Tests.TestSite.Pages;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

@@ -124,7 +124,7 @@ jobs:
       - name: zizmor
         env:
           GH_TOKEN: ${{ github.token }}
-        run: pipx run zizmor==1.30.0 --format=github .
+        run: pipx run zizmor==1.30.0 --config .github/zizmor.yml --format=github .
 
   portable-cache:
     runs-on: ubuntu-latest

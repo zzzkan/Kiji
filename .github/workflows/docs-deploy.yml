@@ -34,6 +34,8 @@ jobs:
             const run = context.payload.workflow_run;
             const headRepo = run.head_repository;
 
+            // Release runs only on v* tag pushes. A PR must never select production,
+            // even if it renames its workflow to Release.
             if (run.name === 'Release' && run.event === 'push' &&
                 headRepo?.id === context.payload.repository.id) {
               core.setOutput('command', 'deploy --config wrangler.jsonc');
@@ -49,6 +51,7 @@ jobs:
               return;
             }
 
+            // Fork runs may have an empty workflow_run.pull_requests list.
             const pulls = await github.paginate(github.rest.pulls.list, {
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -94,6 +97,8 @@ jobs:
             const source = process.env.DOCS_ARTIFACT_PATH;
             const destination = path.join(process.env.GITHUB_WORKSPACE, 'docs', 'dist');
 
+            // PR artifacts are untrusted. Never copy them over the deploy config or
+            // execute their files; even config/package files stay inside assets.
             async function copyStaticFiles(from, to) {
               const stat = await fs.lstat(from);
               if (stat.isDirectory()) {

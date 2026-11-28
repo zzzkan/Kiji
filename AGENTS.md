@@ -7,7 +7,9 @@ A .NET static site generator: Razor components rendered with Blazor's HtmlRender
 - Pass no extra flags to `dotnet test`: they reach Microsoft.Testing.Platform. Run it from a
   test project to select that level.
 - Scripts are PowerShell run with `dotnet tool restore` once, then `dotnet pwsh <script>.ps1`.
-  No explanatory comments in scripts either.
+- Outside compiled C# (KR0004), omit comments the code makes redundant. Keep only a fact the
+  code cannot state and no check enforces, such as a security invariant or an external
+  constraint, and directives that tools consume.
 - `docs/` and the package consumer fixture are author-style usage examples (.razor files, the
   Razor SDK) outside the repository checks. Docs references the local Kiji project, so it runs
   IL; ReadyToRun and restore behavior need a consumer of the packed package.

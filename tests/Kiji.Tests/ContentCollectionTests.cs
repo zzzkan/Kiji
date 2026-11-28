@@ -146,5 +146,4 @@ public sealed class ContentCollectionTests
         var dependency = Assert.Single(recorder.Values);
         Assert.Equal(itemDependency, dependency.Key.EndsWith("/ONE", StringComparison.Ordinal));
     }
-
 }

@@ -40,7 +40,9 @@ Read the README's mapping table against the diff before running anything.
 
 ## Read a violation
 
-TLC prints the shortest trace. Map each state to the C# line that produces it, then label it:
+TLC prints the shortest trace, and the runner draws it as a Mermaid diagram under
+`artifacts/models/` (in CI, the job summary). Map each state to the C# line that produces it,
+then label it:
 
 - reproduced: a test in the lowest project that can hold it fails the same way;
 - reachable: the steps happen in the shipped code, but no test forces the schedule yet;

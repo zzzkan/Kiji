@@ -14,6 +14,45 @@ if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne '936a262061c9146
     throw 'Unexpected SHA-256 digest for tla2tools.jar v1.7.4.'
 }
 
+function ConvertTo-TraceDiagram([string[]] $Lines, [string] $Invariant) {
+    $states = [Collections.Generic.List[object]]::new()
+    $start = [Array]::IndexOf($Lines, 'Error: The behavior up to this point is:')
+    for ($i = $start + 1; $start -ge 0 -and $i -lt $Lines.Length; $i++) {
+        $line = $Lines[$i]
+        if ($line -match '^State \d+: <(\S+)') {
+            $states.Add([pscustomobject]@{ Action = $Matches[1]; Values = [Collections.Generic.List[string]]::new() })
+        } elseif ($states.Count -gt 0 -and $line -match '^/\\ (\w+) = (.*)$') {
+            $states[-1].Values.Add("$($Matches[1]) = $($Matches[2])")
+        } elseif ($states.Count -gt 0 -and $line -match '^\s+\S') {
+            $states[-1].Values[-1] += ' ' + $line.Trim()
+        } elseif ($line -ne '') {
+            break
+        }
+    }
+    if ($states.Count -lt 2 -or @($states | Where-Object { $_.Values.Count -eq 0 }).Count -gt 0) {
+        throw "The TLC trace for $Invariant could not be read; update ConvertTo-TraceDiagram for this TLC output."
+    }
+
+    $diagram = @('```mermaid', 'flowchart TD')
+    for ($i = 0; $i -lt $states.Count; $i++) {
+        $values = foreach ($value in $states[$i].Values) {
+            $text = $value -replace '"', '' -replace ' \|-> ', ': ' -replace '[\[\]]', ''
+            if ($i -gt 0 -and $states[$i - 1].Values -notcontains $value) { "<b>$text</b>" } else { $text }
+        }
+        $label = $values -join '<br/>'
+        $node = "s$i[`"$label`"]"
+        $diagram += if ($i -eq 0) { "    $node" } else { "    s$($i - 1) -->|$($states[$i].Action)| $node" }
+    }
+    $diagram += "    classDef violated fill:#fdd,stroke:#c00"
+    $diagram += "    class s$($states.Count - 1) violated"
+    $diagram += '```'
+    return $diagram
+}
+
+$traces = Join-Path $PSScriptRoot '../../artifacts/models/CachePublish/traces.md'
+New-Item -ItemType Directory -Force -Path (Split-Path $traces) | Out-Null
+$report = @('# CachePublish counterexamples', '')
+
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'CachePublish.tla') -Destination $run
 Push-Location $run
 try {
@@ -37,9 +76,18 @@ try {
             }
         } elseif ($code -ne 12 -or $lines -notcontains "Error: Invariant $expected is violated.") {
             throw "$model did not violate $expected (exit $code)."
+        } else {
+            $report += "## $model.cfg violates $expected", ''
+            $report += ConvertTo-TraceDiagram $lines $expected
+            $report += ''
         }
     }
 } finally {
     Pop-Location
 }
+Set-Content -LiteralPath $traces -Value $report
+if ($env:GITHUB_STEP_SUMMARY) {
+    Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $report
+}
+Write-Output "Counterexample diagrams: $([IO.Path]::GetFullPath($traces))"
 Remove-Item -LiteralPath $run -Recurse -Force

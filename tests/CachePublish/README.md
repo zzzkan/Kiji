@@ -24,6 +24,10 @@ checks every configuration:
 | `EarlyCollect.cfg` | Deleting the old bundle before replacing the manifest leaves its current reference dangling. |
 | `NoLease.cfg` | Acquiring without the lease lets two attempts write at once, violating `OneWriter`. |
 
+Each violation's shortest trace is drawn as a Mermaid diagram in
+`artifacts/models/CachePublish/traces.md`, with the violating state in red and the values each
+step changed in bold. CI adds the same diagrams to the job summary.
+
 ## Compare the model with the implementation
 
 | Model step | Corresponding operation |

@@ -3,20 +3,8 @@ name: measure-performance
 description: Measure Kiji build performance and validate an optimization. Use when changing anything on the build hot path, when asked to make something faster, or before writing any performance number into prose.
 ---
 
-## The cold publish path
-
-A publish is one short process whose time is mostly first use of code. Keep its path short:
-no reflection where a reader or writer does, no static initializer that loads what a site may
-not use, and independent inputs loaded together (asset manifest, code identity and content;
-page entries, input verification and artifacts). `MarkdownWarmup` prepares the Markdown and
-YAML code on a spare processor while the host is built; it must stay free of side effects and
-run the default pipeline.
-
-ReadyToRun serves the same goal. A site builds for one runtime identifier, so its package
-restores exactly one `Kiji.Runtime.<rid>` with images of Kiji's assemblies and of the exact
-Markdig and YamlDotNet versions Kiji references. Kiji's assemblies are one version bubble
-because they ship and load together. Images keep the IL's metadata and MVID, so code
-identity and caches are unchanged.
+The cold publish path and the optimizations already measured and rejected are in
+`.agents/contracts/cold-publish.md`; read it before changing that path.
 
 ## Choose the measurement
 
@@ -69,14 +57,6 @@ performance gate.
   system and repeat on a disk for writes.
 - By hand, time the command `KijiGenerateSite` runs:
   `dotnet exec --runtimeconfig obj/Release/net10.0/<rid>/kiji/publish.runtimeconfig.json bin/Release/net10.0/<rid>/<Site>.dll`.
-
-## Already measured for the cold publish
-
-Rejected: collecting code identity while the host is built (contends with the host's own
-loading), warming the component renderer (no difference), skipping the Markdown warm-up while
-a JIT profile replays (slower). Partial ReadyToRun images from a MIBC profile need dotnet-pgo,
-which nuget.org does not carry. Rejected runtime settings and APIs report their measurements
-from `PublishRuntimeSettingsTests` and `src/BannedSymbols.txt`.
 
 ## Reading Measure-Publish results
 

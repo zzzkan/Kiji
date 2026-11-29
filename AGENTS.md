@@ -44,4 +44,4 @@ Read the skill before working in its area:
 - `.agents/skills/correct`: a correction, a repeated mistake or a rule change.
 - `.agents/skills/verify-site`: before calling a user-visible change done.
 - `.agents/skills/measure-performance`: hot-path changes and performance claims.
-- `.agents/skills/incremental-build`: new build inputs/outputs or reuse changes.
+- `.agents/contracts/incremental-build.md`: new build inputs/outputs or reuse changes.

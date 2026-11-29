@@ -7,9 +7,9 @@ permissions:
   contents: read
 
 jobs:
-  survey:
+  planted:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -19,24 +19,15 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Analyzer survey
+      - name: Planted violations fail the build
         shell: pwsh
         run: |
-          dotnet build -c Release -p:TreatWarningsAsErrors=false *> build.log
+          dotnet build src/Kiji.Core -c Release *> build.log
           "build exit: $LASTEXITCODE"
-          Get-Content build.log | Where-Object { $_ -match ': error ' } | Sort-Object -Unique | Select-Object -First 40
-          $lines = Get-Content build.log |
-            Where-Object { $_ -match ': warning (MA|SA)\d{4}' } |
-            ForEach-Object { ($_ -replace ' \[[^\]]*\]$', '').Replace("$env:GITHUB_WORKSPACE/", '') } |
-            Sort-Object -Unique
-          $groups = $lines | Group-Object { [regex]::Match($_, '(MA|SA)\d{4}').Value } | Sort-Object Count -Descending
-          '== counts'
-          $groups | ForEach-Object { '{0,6} {1}' -f $_.Count, $_.Name }
-          $ide = Get-Content build.log | Where-Object { $_ -match ': warning IDE2000' } | ForEach-Object { ($_ -replace ' \[[^\]]*\]$', '').Replace("$env:GITHUB_WORKSPACE/", '') } | Sort-Object -Unique
-          "== IDE2000 ($(@($ide).Count))"
-          $ide
-          foreach ($group in $groups | Where-Object { $_.Name -in 'MA0002', 'MA0075', 'MA0076', 'MA0015' }) {
-            $src = @($group.Group | Where-Object { $_ -like 'src/*' })
-            "== $($group.Name) ($($group.Count), src $($src.Count))"
-            $src -replace ' \(https:[^)]*\)', ''
-          }
+          $errors = Get-Content build.log | Where-Object { $_ -match ': error ' } |
+            ForEach-Object { ($_ -replace ' \[[^\]]*\]$', '').Replace("$env:GITHUB_WORKSPACE/", '') } | Sort-Object -Unique
+          $errors
+          $expected = 'SA1208', 'SA1209', 'SA1210', 'SA1211', 'SA1216', 'SA1217', 'SA1404', 'SA1505', 'SA1508', 'IDE2000', 'MA0048', 'MA0100', 'MA0132', 'MA0134'
+          $missing = @($expected | Where-Object { -not ($errors -match ": error $_") })
+          if ($missing.Count) { throw "Not reported as errors: $missing" }
+          'Every planted violation failed the build.'

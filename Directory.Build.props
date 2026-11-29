@@ -15,6 +15,7 @@
     <AnalysisLevel>preview-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <MeziantouAnalysisMode>all-warnings</MeziantouAnalysisMode>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -47,6 +48,8 @@
 
   <ItemGroup Condition="'$(KijiExample)' != 'true'">
     <PackageReference Include="ReferenceTrimmer" PrivateAssets="all" />
+    <PackageReference Include="Meziantou.Analyzer" PrivateAssets="all" />
+    <PackageReference Include="StyleCop.Analyzers" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(IsPackable)' == 'true'">

@@ -1,16 +1,13 @@
 namespace Kiji;
 
-
 /// <summary>Site metadata for pages, feeds and sitemaps.</summary>
 public sealed class SiteInfo
 {
-
     /// <summary>The published site's absolute URL; a trailing slash is added.</summary>
     public required Uri BaseUrl
     {
         get;
         init => field = ValidateBaseUrl(value);
-
     }
 
     /// <summary>The site name.</summary>

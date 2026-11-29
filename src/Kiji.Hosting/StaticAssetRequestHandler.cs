@@ -35,7 +35,7 @@ internal static class StaticAssetRequestHandler
         stream.Position = 0;
         var contentType = asset.ResponseHeaders.FirstOrDefault(static header => header.Name == "Content-Type")?.Value;
         context.Response.Headers.CacheControl = "no-store";
-        await Results.Stream(stream, contentType, lastModified: file.LastWriteTimeUtc,
+        await Results.Stream(stream, contentType, lastModified: new DateTimeOffset(file.LastWriteTimeUtc),
                 entityTag: new EntityTagHeaderValue('"' + Convert.ToBase64String(hash) + '"'), enableRangeProcessing: true)
             .ExecuteAsync(context);
     }

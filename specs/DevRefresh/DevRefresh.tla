@@ -3,9 +3,7 @@ CONSTANT Protocol
 \* specs/Check.java runs each mutation and requires it to violate the named invariant.
 Mutations == [
     SkipSharedJoin     |-> "CleanupExcludesWriters",
-    AdmitBeforeCleanup |-> "CleanupExcludesWriters",
-    WaitForSend        |-> "RefreshIndependentOfSend",
-    DropRetry          |-> "ConnectedRequestCanRetry"
+    AdmitBeforeCleanup |-> "CleanupExcludesWriters"
 ]
 ASSUME Protocol \in {"Ordered"} \cup DOMAIN Mutations
 VARIABLES refresh, request, sharedWriter
@@ -35,21 +33,9 @@ FinishShared ==
     /\ sharedWriter' = FALSE
     /\ UNCHANGED <<refresh, request>>
 
-\* HandlePageAsync awaits the page render before starting Response.WriteAsync.
-FinishRender ==
-    /\ request = "rendering" /\ ~sharedWriter
-    /\ refresh \in {"old", "queued", "new"}
-    /\ request' = "sending"
-    /\ UNCHANGED <<refresh, sharedWriter>>
-
-\* Request cancellation can interrupt MarkdownContent's WaitAsync while its shared task continues.
-AbortRequest ==
-    /\ request \in {"rendering", "interrupted"}
-    /\ request' = "done"
-    /\ UNCHANGED <<refresh, sharedWriter>>
-
-FinishSend ==
-    /\ request = "sending"
+\* When a page exits RunAsync it no longer writes. A canceled waiter can leave Markdown running.
+FinishPage ==
+    /\ request = "rendering"
     /\ request' = "done"
     /\ UNCHANGED <<refresh, sharedWriter>>
 
@@ -64,23 +50,10 @@ StopLifetime ==
     /\ refresh' = "draining"
     /\ UNCHANGED <<request, sharedWriter>>
 
-\* DisposeAsync cancels the old lifetime; the registered page render unwinds.
-InterruptRender ==
-    /\ refresh = "draining" /\ request = "rendering"
-    /\ request' = "interrupted"
-    /\ UNCHANGED <<refresh, sharedWriter>>
-
-\* HandlePageAsync catches cancellation of a still-connected, unsent request.
-Retry ==
-    /\ request = "interrupted"
-    /\ request' = IF Protocol = "DropRetry" THEN "done" ELSE "waiting"
-    /\ UNCHANGED <<refresh, sharedWriter>>
-
 \* QueueContentRefresh awaits DisposeAsync's join, installs the new lifetime, then collects.
 InstallSnapshot ==
     /\ refresh = "draining" /\ request # "rendering"
     /\ ~sharedWriter \/ Protocol = "SkipSharedJoin"
-    /\ request # "sending" \/ Protocol # "WaitForSend"
     /\ refresh' = "cleaning"
     /\ UNCHANGED <<request, sharedWriter>>
 
@@ -90,19 +63,15 @@ FinishCleanup ==
     /\ UNCHANGED <<request, sharedWriter>>
 
 Next ==
-    \/ Admit \/ StartShared \/ FinishShared \/ FinishRender \/ AbortRequest \/ FinishSend
-    \/ QueueRefresh \/ StopLifetime \/ InterruptRender \/ Retry \/ InstallSnapshot \/ FinishCleanup
+    \/ Admit \/ StartShared \/ FinishShared \/ FinishPage
+    \/ QueueRefresh \/ StopLifetime \/ InstallSnapshot \/ FinishCleanup
     \/ /\ refresh = "new" /\ request = "done" /\ ~sharedWriter
        /\ UNCHANGED <<refresh, request, sharedWriter>>
 
 TypeOK ==
     /\ refresh \in {"old", "queued", "draining", "cleaning", "new"}
-    /\ request \in {"waiting", "rendering", "interrupted", "sending", "done"}
+    /\ request \in {"waiting", "rendering", "done"}
     /\ sharedWriter \in BOOLEAN
 
 CleanupExcludesWriters == refresh = "cleaning" => (request # "rendering" /\ ~sharedWriter)
-RefreshIndependentOfSend ==
-    (refresh = "draining" /\ request = "sending" /\ ~sharedWriter) => ENABLED InstallSnapshot
-ConnectedRequestCanRetry ==
-    request = "interrupted" => ENABLED (Retry /\ request' = "waiting")
 =============================================================================

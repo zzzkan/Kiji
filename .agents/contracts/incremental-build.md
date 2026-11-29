@@ -3,6 +3,9 @@
 What a publish or dev reload may reuse. Each statement names the tests or scripts that fail
 when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add the test).
 
+The TLA+ specs explore the operation orderings described in their READMEs. The checks
+listed under each contract below exercise the implementation.
+
 ## Reuse
 
 - Ambiguity falls back to rendering: an unknown dependency kind or an unreadable manifest
@@ -19,7 +22,7 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
 - Route and deterministic parameter fingerprints must match; an unsupported value disables
   reuse. (enforced by: BuildFingerprintTests.SupportedScalars_HaveStableTypeSensitiveHashes,
   BuildFingerprintTests.UnsupportedValues_HaveNoFingerprint)
-- Recorded dependencies must match the current snapshot. (enforced by:
+- A carried page's recorded dependencies must match the inputs observed during planning. (enforced by:
   IncrementalBuildTests.IncrementalBuild_ChangedPost_MatchesFromScratchBuild,
   IncrementalEquivalenceTests.IncrementalBuild_AfterAnyEditSequence_MatchesFromScratchBuild)
 - Cached HTML bytes pass SHA-256 verification; missing or corrupt bytes rerender that page.
@@ -73,7 +76,6 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
   ImageAssetProcessorRegistrationTests.CustomProcessor_PublishesReusesOutput_AndHonorsOwnership)
 - Every referring page records the shared `_images/` outputs and recipes sufficient for
   cache-only repair. (enforced by:
-  specs/SharedImages/SharedImages.tla,
   IncrementalBuildTests.SharedImages_TrackAllReferrersRestoreRepairAndCollectOnlyAfterLastReference,
   IncrementalBuildTests.CacheOnly_RepairsImagesWithoutRenderingHtml)
 - Reused pages may keep older custom processor results while newly rendered pages reference
@@ -94,8 +96,8 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
 - Content, file hashes and value resolutions are invalidated before each publish and dev
   reload. (enforced by:
   IncrementalBuildTests.ReusingAppForSameOutput_ReloadsContentAndMatchesFreshBuild)
-- Inputs are verified before the manifest is published, including joining verification on
-  failure, and conflicting reads within one build fail. (enforced by:
+- Before publishing the manifest, the engine rechecks file inputs recorded by pages rendered
+  in this build. It joins verification on failure, and conflicting recorded reads fail. (enforced by:
   IncrementalBuildTests.InputChangedDuringRendering_DoesNotReplaceSuccessfulManifest)
 - A site-wide setting joins the options fingerprint, every new output is recorded, and
   identities stay source-relative so equivalent checkouts reuse the cache. (enforced by:
@@ -114,16 +116,14 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
   and abandoned work is removed before the next execution. (enforced by:
   IncrementalBuildTests.DevelopmentImageCleanupFailure_DoesNotPreventRefreshAndRetries)
 - Builds sharing a cache are serialized with a lease; page work stays parallel. (enforced by:
-  specs/CachePublish/CachePublish.tla,
   IncrementalBuildTests.ConcurrentPublish_SerializesCacheTransactions)
 - The complete immutable HTML bundle is published before its manifest is atomically replaced; a
-  failure keeps the last successful manifest and bundle, and retired files are collected
-  afterward. (enforced by: specs/CachePublish/CachePublish.tla,
+  failure before the replacement preserves the previous generation. Collection afterward
+  must retain the newly referenced bundle. (enforced by:
   IncrementalBuildTests.FailedBuild_KeepsPreviousManifestAndCanRecover,
   IncrementalBuildTests.SuccessfulBuild_ReplacesCachedHtmlAndCollectsRetiredBlobs)
 - No-change builds keep manifest and bundle; cache-only restores may update output stamps
   without replacing HTML. (enforced by:
-  specs/CachePublish/CachePublish.tla,
   IncrementalBuildTests.UnchangedBuild_PreservesManifest_AndRestoreOnlyUpdatesStamps,
   IncrementalBuildTests.SecondBuild_NoChanges_SkipsPagesAndKeepsOutputsIdentical)
 - Code changes need not load old HTML; uncacheable pages keep metadata only. [untested]
@@ -146,7 +146,6 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
   IncrementalBuildTests.DevelopmentBuiltInImages_ReusesVariantsAcrossReloadAndRestart,
   IncrementalBuildTests.DevelopmentCustomImages_CollectRetiredVariantsOnReload)
 - Dev reloads never wait for response transmission. (enforced by:
-  specs/DevRefresh/DevRefresh.tla,
   DevServerTests.ContentRefresh_DoesNotCancelOrWaitForResponseTransmission)
 - Ordinary saves and watcher errors do not recreate native watchers; only retargeted content
   links replace theirs. (enforced by:

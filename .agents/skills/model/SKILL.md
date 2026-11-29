@@ -13,8 +13,9 @@ a README that maps each action to the C# it follows and states the assumptions. 
 
 ## Add a model
 
-1. Write the one property authors depend on as an invariant, in their terms (the committed
-   manifest points to a complete bundle), before writing actions.
+1. Identify the operations whose order matters and the result an author can observe
+   (the committed manifest points to a complete bundle). A single guard that can be
+   exercised in an implementation test belongs in that test.
 2. Read the code first, then give each action the boundary of one operation that can be
    interrupted or interleaved.
 3. For every invariant but `TypeOK`, add a `Protocol` value that reorders or drops one real
@@ -23,7 +24,9 @@ a README that maps each action to the C# it follows and states the assumptions. 
 
 ## When covered code changes
 
-Read the README's mapping table against the diff before running anything.
+Read the README's mapping table against the diff before running anything. The repository
+check verifies that linked source files exist and are covered by the CI path filter. When logic moves or splits, update the
+mapping and filter together and review the new action boundaries against the C# code.
 
 - The model still describes the code: run the checker and cite its output.
 - The code now does something the model does not: update the action and the table in the

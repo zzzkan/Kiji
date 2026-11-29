@@ -1,11 +1,18 @@
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.Enumeration;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,8 +22,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class Check {
+    static final String SHA256 = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
     static final String TOOLS = "http:tla2tools[url=https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar,"
-        + "checksum=sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88]@1.7.4";
+        + "checksum=sha256:" + SHA256 + "]@1.7.4";
     static final Path SPECS = Path.of("specs");
     static Path jar;
 
@@ -56,14 +64,19 @@ public class Check {
 
     static List<String> listSpecs() throws IOException {
         try (var dirs = Files.list(SPECS)) {
-            return dirs.filter(dir -> Files.exists(dir.resolve(dir.getFileName() + ".tla")))
+            var specs = dirs.filter(Files::isDirectory)
                 .map(dir -> dir.getFileName().toString()).sorted().collect(Collectors.toList());
+            if (specs.isEmpty()) {
+                throw new IllegalStateException("No model directories found in " + SPECS);
+            }
+            return specs;
         }
     }
 
-    static List<Run> plan(String spec, List<String> problems) throws IOException {
+    static List<Run> plan(String spec, List<String> problems) throws IOException, ReflectiveOperationException {
         var tla = Files.readString(SPECS.resolve(spec).resolve(spec + ".tla"));
-        var cfg = Files.readString(SPECS.resolve(spec).resolve(spec + ".cfg"));
+        var configPath = SPECS.resolve(spec).resolve(spec + ".cfg");
+        var cfg = Files.readString(configPath);
 
         var mutations = new LinkedHashMap<String, String>();
         var record = Pattern.compile("^Mutations == \\[(.*?)^\\]", Pattern.MULTILINE | Pattern.DOTALL).matcher(tla);
@@ -74,13 +87,10 @@ public class Check {
             }
         }
 
-        var invariants = Pattern.compile("^INVARIANTS (.+)$", Pattern.MULTILINE).matcher(cfg);
-        if (invariants.find()) {
-            for (var invariant : invariants.group(1).trim().split("\\s+")) {
-                if (!invariant.equals("TypeOK") && !mutations.containsValue(invariant)) {
-                    problems.add(spec + ": no mutation in Mutations violates " + invariant
-                        + "; add one that reorders or drops a real step, or the invariant checks nothing.");
-                }
+        for (var invariant : invariants(configPath)) {
+            if (!invariant.equals("TypeOK") && !mutations.containsValue(invariant)) {
+                problems.add(spec + ": no mutation in Mutations violates " + invariant
+                    + "; add one that reorders or drops a real step, or the invariant checks nothing.");
             }
         }
 
@@ -88,6 +98,18 @@ public class Check {
         runs.add(new Run(spec, protocolOf(cfg), null));
         mutations.forEach((protocol, invariant) -> runs.add(new Run(spec, protocol, invariant)));
         return runs;
+    }
+
+    // The source-file launcher starts before the tools jar is on its classpath.
+    static List<?> invariants(Path configPath) throws IOException, ReflectiveOperationException {
+        try (var tools = new URLClassLoader(new URL[] { jar.toUri().toURL() })) {
+            var configType = tools.loadClass("tlc2.tool.impl.ModelConfig");
+            var config = configType.getConstructor(String.class, tools.loadClass("util.FilenameToStream"))
+                .newInstance(configPath.toAbsolutePath().toString(), null);
+            configType.getMethod("parse").invoke(config);
+            var names = configType.getMethod("getInvariants").invoke(config);
+            return Collections.list((Enumeration<?>) names.getClass().getMethod("elements").invoke(names));
+        }
     }
 
     static String protocolOf(String cfg) {
@@ -136,10 +158,15 @@ public class Check {
         }
     }
 
-    static Path tools() throws IOException, InterruptedException {
+    static Path tools() throws IOException, InterruptedException, NoSuchAlgorithmException {
         var configured = System.getenv("TLA2TOOLS");
         if (configured != null && !configured.isEmpty()) {
-            return Path.of(configured);
+            var path = Path.of(configured);
+            var digest = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path));
+            if (!SHA256.equals(HexFormat.of().formatHex(digest))) {
+                throw new IOException("TLA2TOOLS SHA-256 mismatch for " + path + "; expected " + SHA256);
+            }
+            return path;
         }
         var where = mise("where", TOOLS);
         if (where == null) {

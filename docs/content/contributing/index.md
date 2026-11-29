@@ -35,8 +35,12 @@ dotnet build -c Release
 dotnet test -c Release
 ```
 
-The library is in `src/Kiji`, its unit and component tests are in `src/Kiji.Tests`, and
-`src/Kiji.PackageTests` tests the packed package from a consumer project.
+The library is in `src`, as projects packed into the one Kiji package. Each project's unit and
+component tests are in `tests/<Project>.Tests`, whole-site tests in `tests/Kiji.Tests`, and
+`tests/Kiji.PackageTests` tests the packed package from a consumer project.
+A project's folder and name decide which projects it may reference, and `UsedBy` in
+`Directory.Packages.props` names the `src` project that may use each package; the build fails
+with a `KR` error that says what to change when a reference breaks these rules.
 
 ## Open a pull request
 

@@ -1,0 +1,14 @@
+rules:
+  dangerous-triggers:
+    ignore:
+      # Docs Deploy needs workflow_run to deploy pull request previews with the Cloudflare
+      # secrets. It treats the artifact as untrusted data and never runs its files.
+      - docs-deploy.yml
+  dependabot-cooldown:
+    config:
+      # The project takes dependency updates after three days.
+      days: 3
+  adhoc-packages:
+    ignore:
+      # The screenshot check installs one exact Playwright version; there is no lockfile for it.
+      - ci.yml:109

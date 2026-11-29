@@ -1,10 +1,5 @@
 name: Benchmarks
 
-# Runs Kiji.Benchmarks (BenchmarkDotNet): the hot-path microbenchmarks plus
-# SiteBuildBenchmarks, which builds whole 200- and 1000-page sites. Deliberately kept
-# out of the PR-blocking CI pipeline: a full run warms up and iterates every
-# benchmark and can take a long time. Trigger it manually, or let the weekly
-# schedule catch drift on main. Pass a filter to run only part of it.
 on:
   workflow_dispatch:
     inputs:
@@ -13,7 +8,7 @@ on:
         required: false
         default: "*"
   schedule:
-    - cron: "0 3 * * 1" # Mondays 03:00 UTC, main branch
+    - cron: "0 3 * * 1"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -28,20 +23,25 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Run Kiji.Benchmarks
+        env:
+          BENCHMARK_FILTER: ${{ github.event.inputs.filter || '*' }}
         run: >
-          dotnet run -c Release --project src/Kiji.Benchmarks --
-          --filter "${{ github.event.inputs.filter || '*' }}"
+          dotnet run -c Release --project benchmarks/Kiji.Benchmarks --
+          --filter "$BENCHMARK_FILTER"
           --exporters json
 
       - name: Publish run summary
         if: always()
-        run: cat BenchmarkDotNet.Artifacts/results/*-report-github.md >> "$GITHUB_STEP_SUMMARY" || true
+        shell: pwsh
+        run: Get-ChildItem BenchmarkDotNet.Artifacts/results -Filter '*-report-github.md' -ErrorAction SilentlyContinue | Get-Content | Add-Content $env:GITHUB_STEP_SUMMARY
 
       - name: Upload results
         if: always()
@@ -49,3 +49,28 @@ jobs:
         with:
           name: benchmark-results
           path: BenchmarkDotNet.Artifacts/results/
+
+  measurement-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Run the measurement scripts on a small site
+        run: |
+          dotnet tool restore
+          dotnet pack src/Kiji -c Release -o artifacts/packages
+          dotnet build benchmarks/Kiji.SyntheticSite -c Release -o artifacts/corpus-writer
+          package=$(ls artifacts/packages/Kiji.[0-9]*.nupkg)
+          writer=artifacts/corpus-writer/Kiji.SyntheticSite.dll
+          scripts=.agents/skills/measure-performance/scripts
+          dotnet pwsh "$scripts/Measure-ColdPublish.ps1" -Baseline HEAD -Work artifacts/measure/cold-publish -Pages 20 -Rounds 1
+          dotnet pwsh "$scripts/Measure-Publish.ps1" -BaselinePackage "$package" -CandidatePackage "$package" -CorpusWriter "$writer" -Pages 20 -Rounds 3 -OutputDirectory artifacts/measure/publish
+          dotnet pwsh "$scripts/Measure-DevServer.ps1" -BaselinePackage "$package" -CandidatePackage "$package" -CorpusWriter "$writer" -Pages 20 -Rounds 3 -OutputDirectory artifacts/measure/dev-server

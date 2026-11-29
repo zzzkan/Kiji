@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <EmbeddedResource Include="livereload.js" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Kiji.Core/Kiji.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -79,6 +79,8 @@ builder.Services.AddScoped<RelatedPosts>();
 - Page generation and the development server start after every hosted service has started.
   Hosted service state is not tracked for HTML reuse; use `AlwaysRender` on components
   that read it.
+- Content reloads while serving do not recreate singleton services. Compute data derived
+  from content while rendering or in a scoped service.
 
 ### Environment
 
@@ -145,7 +147,8 @@ invalidates page reuse, just like other settings outside `Logging` and `Metrics`
 by the `Logging` section as in other .NET hosts. The console shows warnings and errors,
 including exceptions caught by an
 [`ErrorBoundary`](https://learn.microsoft.com/aspnet/core/blazor/fundamentals/handle-errors?view=aspnetcore-10.0#error-boundaries),
-and Kiji's summary. `Debug` lists each generated file:
+and Kiji's summary. Log entries never fail a publish or change HTML reuse; throw an
+exception to stop a publish. `Debug` lists each generated file:
 
 ```json
 { "Logging": { "LogLevel": { "Kiji.Build": "Debug" } } }

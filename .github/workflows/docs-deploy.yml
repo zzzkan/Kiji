@@ -20,7 +20,6 @@ jobs:
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_repository.id == github.event.repository.id))
     runs-on: ubuntu-latest
-    # Keep non-deploying CI runs out of the production deployment queue.
     concurrency:
       group: ${{ github.event.workflow_run.event == 'pull_request' && format('docs-preview-{0}-{1}', github.event.workflow_run.head_repository.id, github.event.workflow_run.head_branch) || 'docs-production' }}
       cancel-in-progress: ${{ github.event.workflow_run.event == 'pull_request' }}

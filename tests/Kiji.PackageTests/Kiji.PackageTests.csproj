@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <ProjectReference Include="../../src/Kiji/Kiji.csproj" ReferenceOutputAssembly="false" ExcludeAssets="all" PrivateAssets="all" />
+    <Compile Remove="Fixture/**/*.cs" />
+    <EmbeddedResource Remove="Fixture/**/*" />
+  </ItemGroup>
+</Project>

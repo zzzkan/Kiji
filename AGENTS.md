@@ -3,13 +3,6 @@
 A .NET static site generator: Razor components rendered with Blazor's HtmlRenderer. Site
 authors are its users; `docs/content` specifies what they can rely on.
 
-## Rules live in checks
-
-A rule belongs, in order, in one owner for the data, a type, a project boundary, a banned API
-or KR analyzer, then a test. This file, the skills and `.agents/contracts` hold only
-procedures and the judgment no check can make. When you are corrected, or a rule written here
-was broken, run `correct`.
-
 ## Route the task
 
 | Task | Skill |
@@ -19,30 +12,28 @@ was broken, run `correct`.
 | Same behavior, new structure | `refactor` |
 | Speed, or any performance number | `measure` |
 | A diff to review, your own before a pull request included | `review` |
-| A correction, a repeated mistake, or lessons from a long task | `correct` |
+| A correction, a broken rule, or lessons from a long task | `correct` |
 | docs/content, contracts or skills may have drifted | `audit` |
 
-Before touching reuse, caching, outputs or anything a page reads, read
-`.agents/contracts/incremental-build.md`; before touching publish startup, read
-`.agents/contracts/cold-publish.md`.
+Read `.agents/contracts/incremental-build.md` before touching reuse, caching or anything a
+page reads, and `.agents/contracts/cold-publish.md` before touching publish startup.
 
 ## Done
 
-- Evidence comes from running the real thing: tests, `verify-site`, `measure`. Label each
-  claim in replies and pull requests as run (with the command and its output), inferred, or
-  unverified. Never hand the reader a check you could have run.
+- Evidence comes from running the real thing. Label each claim in replies and pull requests
+  as run (command and output), inferred, or unverified.
 - Code, its tests and its docs/content page change together.
 - Never emit stale output: ambiguous incremental state renders.
 
 ## Judgment
 
-- A question an experiment can settle gets the experiment, in the ignored `artifacts/`,
-  before anyone is asked. Ask only for product and preference calls.
-- A test must fail when the behavior it covers breaks and keep passing when only internals
-  change. Do not repeat library guarantees or what compilation and pack already check.
-- Subtract before adding: delete what a change makes dead, and give each new option, API or
-  layer an author who cannot do without it. Say no when something does not earn its place.
-- Prefer conventions to flags.
+- Rules belong in checks; this file and `.agents/` hold only what no check can decide.
+- Settle what an experiment can settle in `artifacts/` before asking; ask only for product
+  calls.
+- A test must fail when its behavior breaks and pass when only internals change. Do not
+  retest library guarantees or what compilation and pack check.
+- Prefer conventions to flags. A new option, API or layer needs an author who cannot do
+  without it.
 
 ## Working here
 

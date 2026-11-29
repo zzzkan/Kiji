@@ -17,7 +17,8 @@ as in `incremental-build.md`. Measure changes here with the `measure` skill.
   MarkdownWarmupTests.Sample_RunsFrontMatterAndEveryDefaultExtension)
 - The publish process uses only runtime settings whose effect was measured, and rejected APIs
   carry their measurement as the ban reason. (enforced by:
-  PublishRuntimeSettingsTests.PublishProcessUsesOnlyMeasuredRuntimeSettings, src/BannedSymbols.txt)
+  PublishRuntimeSettingsTests.PublishProcessUsesOnlyMeasuredRuntimeSettings,
+  src/BannedSymbols.txt)
 
 ## ReadyToRun
 
@@ -25,13 +26,13 @@ as in `incremental-build.md`. Measure changes here with the `measure` skill.
   `Kiji.Runtime.<rid>` with images of Kiji's assemblies and of the exact Markdig and YamlDotNet
   versions Kiji references. (enforced by: PackageScenarios.Publish_UsesSdkDefaultDestination)
 - Kiji's assemblies are one version bubble because they ship and load together. [judgment]
-- Images keep the IL's metadata and MVID, so code identity and caches are unchanged.
-  (enforced by: tests/PortableCache/Verify-PortableCache.ps1)
+- Images keep the IL's metadata and MVID, so code identity and caches are unchanged. (enforced
+  by: tests/PortableCache/Verify-PortableCache.ps1)
 
 ## Measured and rejected
 
 - Collecting code identity while the host is built contends with the host's own loading;
-  warming the component renderer made no difference; skipping the Markdown warm-up while a
-  JIT profile replays was slower. [judgment]
+  warming the component renderer made no difference; skipping the Markdown warm-up while a JIT
+  profile replays was slower. [judgment]
 - Partial ReadyToRun images from a MIBC profile need dotnet-pgo, which nuget.org does not
   carry. [judgment]

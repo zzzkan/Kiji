@@ -5,6 +5,9 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
 
 ## Reuse
 
+The [page reuse model](../../tests/PageReuse/README.md) compares a carried or newly rendered
+page with a fresh render of one tracked input.
+
 - Ambiguity falls back to rendering: an unknown dependency kind or an unreadable manifest
   renders. (enforced by:
   IncrementalBuildTests.IncrementalBuild_DependencyOfUnknownKindRendersItsPage,
@@ -73,6 +76,7 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
   ImageAssetProcessorRegistrationTests.CustomProcessor_PublishesReusesOutput_AndHonorsOwnership)
 - Every referring page records the shared `_images/` outputs and recipes sufficient for
   cache-only repair. (enforced by:
+  tests/SharedImages/Check-SharedImages.ps1,
   IncrementalBuildTests.SharedImages_TrackAllReferrersRestoreRepairAndCollectOnlyAfterLastReference,
   IncrementalBuildTests.CacheOnly_RepairsImagesWithoutRenderingHtml)
 - Reused pages may keep older custom processor results while newly rendered pages reference
@@ -126,6 +130,7 @@ that order with the `model` skill.
   IncrementalBuildTests.SuccessfulBuild_ReplacesCachedHtmlAndCollectsRetiredBlobs)
 - No-change builds keep manifest and bundle; cache-only restores may update output stamps
   without replacing HTML. (enforced by:
+  tests/CachePublish/Check-CachePublish.ps1,
   IncrementalBuildTests.UnchangedBuild_PreservesManifest_AndRestoreOnlyUpdatesStamps,
   IncrementalBuildTests.SecondBuild_NoChanges_SkipsPagesAndKeepsOutputsIdentical)
 - Code changes need not load old HTML; uncacheable pages keep metadata only. [untested]
@@ -148,7 +153,7 @@ that order with the `model` skill.
   IncrementalBuildTests.DevelopmentBuiltInImages_ReusesVariantsAcrossReloadAndRestart,
   IncrementalBuildTests.DevelopmentCustomImages_CollectRetiredVariantsOnReload)
 - Dev reloads never wait for response transmission. (enforced by:
-  DevServerTests.ContentRefresh_DoesNotCancelOrWaitForResponseTransmission)
+  tests/DevRefresh/Check-DevRefresh.ps1, DevServerTests.ContentRefresh_DoesNotCancelOrWaitForResponseTransmission)
 - Ordinary saves and watcher errors do not recreate native watchers; only retargeted content
   links replace theirs. (enforced by:
   DevServerTests.Serve_ReplacedContentDirectoryStillReceivesChanges,

@@ -1,4 +1,4 @@
-name: Cache publish model
+name: TLA+ models
 
 on:
   push:
@@ -7,6 +7,13 @@ on:
       - '.github/workflows/cache-publish-model.yml'
       - '.agents/contracts/incremental-build.md'
       - 'tests/CachePublish/**'
+      - 'tests/DevRefresh/**'
+      - 'tests/PageReuse/**'
+      - 'tests/SharedImages/**'
+      - 'tests/Scripts/Check-TlaModel.ps1'
+      - 'src/Kiji.Markdown/MarkdownContent.cs'
+      - 'src/Kiji.Hosting/DevServer.cs'
+      - 'src/Kiji.Core/Rendering/SharedRenderLifetime.cs'
       - 'src/Kiji.Core/Generation/IncrementalBuildPlanner.cs'
       - 'src/Kiji.Core/Incremental/**'
       - 'src/Kiji.Hosting/SiteEngine.cs'
@@ -40,5 +47,10 @@ jobs:
       - name: Restore tools
         run: dotnet tool restore
 
-      - name: Check cache publish model
-        run: PATH="$JAVA_HOME_21_X64/bin:$PATH" dotnet pwsh tests/CachePublish/Check-CachePublish.ps1
+      - name: Check formal models
+        run: |
+          export PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          dotnet pwsh tests/CachePublish/Check-CachePublish.ps1
+          dotnet pwsh tests/DevRefresh/Check-DevRefresh.ps1
+          dotnet pwsh tests/PageReuse/Check-PageReuse.ps1
+          dotnet pwsh tests/SharedImages/Check-SharedImages.ps1

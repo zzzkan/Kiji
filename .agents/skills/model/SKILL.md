@@ -1,6 +1,6 @@
 ---
 name: model
-description: Check a Kiji protocol with a TLA+ model when tests cannot reach the interleaving or interruption that breaks it, and keep existing models in step with the code. Use before changing code a model covers (tests/CachePublish), when designing an ordering, lease, retry or crash-recovery step, or when a TLC run fails.
+description: Check a Kiji protocol with a TLA+ model when tests cannot reach the interleaving or interruption that breaks it, and keep existing models in step with the code. Use before changing modeled code, when designing an ordering, lease, retry or crash-recovery step, or when a TLC run fails.
 ---
 
 Tests run one schedule; a model runs every schedule of a small configuration. Model only
@@ -9,7 +9,12 @@ what a test cannot reach: an ordering across process interruption, two publishes
 
 A model lives in `tests/<Name>/`: one `.tla` file, one configuration that must pass, a
 `Check-<Name>.ps1` runner, a workflow that runs it, and a README whose table maps each action
-to the C# that performs it. `tests/CachePublish` is the example to copy.
+to the C# that performs it. Use the shared `tests/Scripts/Check-TlaModel.ps1` runner for TLC, checksum verification and trace diagrams.
+The model READMEs map the implementation for
+[HTML publication](../../../tests/CachePublish/README.md),
+[page reuse](../../../tests/PageReuse/README.md),
+[shared image collection](../../../tests/SharedImages/README.md) and
+[development reloads](../../../tests/DevRefresh/README.md).
 `FormalModelTests` fails when a source file the README links is missing from the workflow's
 path filter.
 

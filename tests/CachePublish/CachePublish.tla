@@ -1,29 +1,35 @@
 ---------------------------- MODULE CachePublish ----------------------------
-\* Two changed publishes sharing one cache, starting from a valid old manifest.
-\* Each attempt has a fresh HTML bundle name. Only the manifest and HTML
-\* bundles survive process termination; stage describes volatile process state.
+\* Two publish attempts share a cache with one initially valid generation.
+\* Each attempt also serves as its unique bundle name and manifest write ID.
 CONSTANT Protocol
-ASSUME Protocol \in {"Ordered", "EarlyPublish", "EarlyCollect", "NoLease"}
-VARIABLES stage, bundle, manifest
+ASSUME Protocol \in {"Ordered", "EarlyPublish", "EarlyCollect", "NoLease",
+                     "RewriteUnchanged", "SkipStampWrite", "LockByExistence"}
+VARIABLES stage, bundle, manifest, previous
 
 Attempts == {"a", "b"}
 Names == Attempts \cup {"old"}
+ReuseStages == {"collectUnchanged", "collectStamps"}
+Terminal == {"done", "crashed"}
 Stages == {"pending", "holding", "writing", "ready", "publishedWriting",
-           "collecting", "done"}
+           "collecting"} \cup ReuseStages \cup Terminal
 Contents == {"absent", "partial", "complete"}
-Active == {p \in Attempts : stage[p] \notin {"pending", "done"}}
+ManifestValues == [html : Names, writtenBy : Names]
+Active == {p \in Attempts : stage[p] \notin Terminal \cup {"pending"}}
 
 Init ==
     /\ stage = [p \in Attempts |-> "pending"]
     /\ bundle = [g \in Names |-> IF g = "old" THEN "complete" ELSE "absent"]
-    /\ manifest = "old"
+    /\ manifest = [html |-> "old", writtenBy |-> "old"]
+    /\ previous = manifest
 
-\* SiteEngine.PublishAsync holds CacheLease's exclusive file handle across
-\* publication and collection. An attempt waiting for it stays pending.
+\* SiteEngine.PublishAsync reads the previous manifest under CacheLease.
+\* The lock file outlives its handle; the mutation treats its existence as a lock.
 Acquire(p) ==
     /\ stage[p] = "pending"
     /\ Protocol = "NoLease" \/ Active = {}
+    /\ Protocol # "LockByExistence" \/ \A q \in Attempts : stage[q] = "pending"
     /\ stage' = [stage EXCEPT ![p] = "holding"]
+    /\ previous' = manifest
     /\ UNCHANGED <<bundle, manifest>>
 
 \* SaveManifest opens a fresh file, writes the page bytes, then closes it.
@@ -32,7 +38,7 @@ BeginBundle(p) ==
     /\ stage[p] = "holding"
     /\ stage' = [stage EXCEPT ![p] = "writing"]
     /\ bundle' = [bundle EXCEPT ![p] = "partial"]
-    /\ UNCHANGED manifest
+    /\ UNCHANGED <<manifest, previous>>
 
 FinishBundle(p) ==
     /\ IF Protocol = "EarlyPublish"
@@ -41,54 +47,76 @@ FinishBundle(p) ==
        ELSE /\ stage[p] = "writing"
             /\ stage' = [stage EXCEPT ![p] = "ready"]
     /\ bundle' = [bundle EXCEPT ![p] = "complete"]
-    /\ UNCHANGED manifest
+    /\ UNCHANGED <<manifest, previous>>
 
-\* Collect takes a manifest argument. It keeps the bundle named by the
-\* argument (the candidate p), regardless of what is currently on disk.
-OtherBundles(p) == {g \in Names : g # p /\ bundle[g] # "absent"}
+\* SaveManifest's no-change branch uses previous.HtmlFile. A manifest write
+\* here represents persisting refreshed output stamps without writing HTML.
+ReuseBundle(p, stampsChanged) ==
+    /\ stage[p] = "holding"
+    /\ stage' = [stage EXCEPT ![p] = IF stampsChanged THEN "collectStamps" ELSE "collectUnchanged"]
+    /\ manifest' = IF (stampsChanged /\ Protocol # "SkipStampWrite")
+                      \/ (~stampsChanged /\ Protocol = "RewriteUnchanged")
+                   THEN [previous EXCEPT !.writtenBy = p] ELSE previous
+    /\ UNCHANGED <<bundle, previous>>
 
-\* WriteManifest calls ArtifactCache.WriteAtomic. A same-directory file
-\* replacement is one atomic step; a failed attempt can terminate before it.
+\* Collect takes a manifest argument. A changed build supplies the new bundle;
+\* both reuse paths supply the inherited one. A crash can interrupt each delete.
+Keep(p) == IF stage[p] \in ReuseStages THEN previous.html ELSE p
+OtherBundles(p) == {g \in Names : g # Keep(p) /\ bundle[g] # "absent"}
+
+\* WriteManifest calls ArtifactCache.WriteAtomic. The same-directory move is
+\* atomic; interruption before and after it leave different generations visible.
 ReplaceManifest(p) ==
     /\ CASE Protocol = "EarlyPublish" -> stage[p] = "writing"
          [] Protocol = "EarlyCollect" -> stage[p] = "ready" /\ OtherBundles(p) = {}
          [] OTHER                     -> stage[p] = "ready"
-    /\ manifest' = p
+    /\ manifest' = [html |-> p, writtenBy |-> p]
     /\ stage' = [stage EXCEPT ![p] =
            IF Protocol = "EarlyPublish" THEN "publishedWriting" ELSE "collecting"]
-    /\ UNCHANGED bundle
+    /\ UNCHANGED <<bundle, previous>>
 
 CollectOne(p) ==
-    /\ IF Protocol = "EarlyCollect" THEN stage[p] = "ready"
-                                   ELSE stage[p] = "collecting"
+    /\ stage[p] \in ReuseStages \/ IF Protocol = "EarlyCollect" THEN stage[p] = "ready"
+                                                               ELSE stage[p] = "collecting"
     /\ \E g \in OtherBundles(p) : bundle' = [bundle EXCEPT ![g] = "absent"]
-    /\ UNCHANGED <<stage, manifest>>
+    /\ UNCHANGED <<stage, manifest, previous>>
 
 Release(p) ==
-    /\ stage[p] = "collecting"
+    /\ stage[p] \in ReuseStages \cup {"collecting"}
     /\ OtherBundles(p) = {}
     /\ stage' = [stage EXCEPT ![p] = "done"]
-    /\ UNCHANGED <<bundle, manifest>>
+    /\ UNCHANGED <<bundle, manifest, previous>>
 
 \* Process termination releases the lease and preserves the modeled disk state.
-\* Another pending attempt can acquire the lease after this step.
 Crash(p) ==
     /\ p \in Active
-    /\ stage' = [stage EXCEPT ![p] = "done"]
-    /\ UNCHANGED <<bundle, manifest>>
+    /\ stage' = [stage EXCEPT ![p] = "crashed"]
+    /\ UNCHANGED <<bundle, manifest, previous>>
 
-Step(p) == Acquire(p) \/ BeginBundle(p) \/ FinishBundle(p) \/ ReplaceManifest(p)
-           \/ CollectOne(p) \/ Release(p) \/ Crash(p)
+Advance(p) ==
+    \/ Acquire(p) \/ BeginBundle(p) \/ FinishBundle(p) \/ ReplaceManifest(p)
+    \/ \E stampsChanged \in BOOLEAN : ReuseBundle(p, stampsChanged)
+    \/ CollectOne(p) \/ Release(p)
 
-Finished == \A p \in Attempts : stage[p] = "done"
+Finished == \A p \in Attempts : stage[p] \in Terminal
 Next ==
-    \/ \E p \in Attempts : Step(p)
-    \/ Finished /\ UNCHANGED <<stage, bundle, manifest>>
+    \/ \E p \in Attempts : Advance(p) \/ Crash(p)
+    \/ Finished /\ UNCHANGED <<stage, bundle, manifest, previous>>
 
 TypeOK == /\ stage \in [Attempts -> Stages]
           /\ bundle \in [Names -> Contents]
-          /\ manifest \in Names
+          /\ manifest \in ManifestValues
+          /\ previous \in ManifestValues
 
 OneWriter == \A p, q \in Active : p = q
-ManifestPointsToCompleteBundle == bundle[manifest] = "complete"
+ManifestPointsToCompleteBundle == bundle[manifest.html] = "complete"
+
+ReuseKeepsPublication ==
+    \A p \in Attempts :
+        /\ stage[p] = "collectUnchanged" => manifest = previous
+        /\ stage[p] = "collectStamps" => manifest = [previous EXCEPT !.writtenBy = p]
+
+RetryCanAdvance ==
+    \A failed, retry \in Attempts :
+        (stage[failed] = "crashed" /\ stage[retry] \notin Terminal) => ENABLED Advance(retry)
 =============================================================================

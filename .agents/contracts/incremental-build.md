@@ -53,8 +53,11 @@ random edit sequences; extend its edits when a change adds an input kind.
   digest against the owning collection source. (enforced by:
   IncrementalBuildTests.MarkdownDigests_TrackMetadataSeparatelyFromTheBody,
   IncrementalBuildTests.MarkdownBodyRead_ByProjectionOrList_InvalidatesTheListing)
-- ID lookups and item parameters record the whole-file hash, and parsed-source reuse still
-  checks the whole file. [untested]
+- ID lookups and item parameters record the item's whole-file digest, so a body-only edit
+  renders pages that look the item up or receive it, even when they read only its front
+  matter. (enforced by: IncrementalBuildTests.IdLookup_BodyEdit_RerendersOnlyThePageThatLooksTheItemUp,
+  IncrementalBuildTests.ItemParameter_BodyEdit_RerendersOnlyThePageReceivingTheItem)
+- Parsed-source reuse still checks the whole file. [untested]
 - Enumeration, Count and missing IDs record the collection digest, computed once per
   materialization from ordered IDs and projection digests. (enforced by:
   IncrementalBuildTests.IncrementalBuild_PageEnumeratingTheDictionary_ReRendersWhenAnotherPostChanges,

@@ -543,6 +543,41 @@ public sealed class IncrementalBuildTests : IDisposable
     }
 
     [Fact]
+    public async Task ItemParameter_BodyEdit_RerendersOnlyThePageReceivingTheItem()
+    {
+        var root = CreateSiteRoot("item-parameter-body");
+        var log = new ContentRenderLog();
+        await using var site = CreateArticleBuilder(root, log).BuildSite();
+        await site.PublishAsync("dist");
+
+        await WritePostAsync(root, "changing", "Changing Post", "Edited body.");
+        await site.PublishAsync("dist");
+
+        Assert.Equal(2, log.Counts["changing"]);
+        Assert.Equal(1, log.Counts["stable"]);
+    }
+
+    [Fact]
+    public async Task IdLookup_BodyEdit_RerendersOnlyThePageThatLooksTheItemUp()
+    {
+        var root = CreateSiteRoot("id-lookup");
+        var log = new ContentRenderLog();
+        var builder = CreateBuilder(root);
+        builder.Services.AddSingleton(log);
+        builder.AddPageParameters<ItemLookupTestPage>(static services => services
+            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
+            .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Path), ContentKey = post.Path }));
+        await using var site = builder.BuildSite();
+        await site.PublishAsync("dist");
+
+        await WritePostAsync(root, "changing", "Changing Post", "Edited body.");
+        await site.PublishAsync("dist");
+
+        Assert.Equal(2, log.Counts["lookup-changing"]);
+        Assert.Equal(1, log.Counts["lookup-stable"]);
+    }
+
+    [Fact]
     public async Task SecondBuild_NoChanges_SkipsPagesAndKeepsOutputsIdentical()
     {
         var renders = 0;

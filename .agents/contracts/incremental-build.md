@@ -5,9 +5,6 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
 
 ## Reuse
 
-The [page reuse model](../../specs/PageReuse/README.md) compares a carried or newly rendered
-page with a fresh render of one tracked input.
-
 - Ambiguity falls back to rendering: an unknown dependency kind or an unreadable manifest
   renders. (enforced by:
   IncrementalBuildTests.IncrementalBuild_DependencyOfUnknownKindRendersItsPage,
@@ -108,10 +105,6 @@ page with a fresh render of one tracked input.
   snapshot was rejected. [judgment]
 
 ## Publication
-
-The [TLA+ publication model](../../specs/CachePublish/README.md) checks the order of
-HTML bundle writes, manifest replacement and collection under process interruption; change
-that order with the `model` skill.
 
 - IncrementalBuildPlanner owns planning and manifest publication. [judgment]
 - Only `.kiji/cache` (pages) and `.kiji/jit` (publish JIT profile) travel between checkouts;

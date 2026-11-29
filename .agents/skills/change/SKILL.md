@@ -12,6 +12,4 @@ description: Add or change author-facing behavior or public API in Kiji, such as
    request's Compatibility section.
 4. A new input or output that pages read follows `.agents/contracts/incremental-build.md`
    and gets an edit kind in `IncrementalEquivalenceTests`.
-   A new step that writes, replaces or deletes shared cache state is ordered in its model
-   (`model`) before the C# is written.
 5. Run `review`, then `verify-site` on the journeys of the page you changed.

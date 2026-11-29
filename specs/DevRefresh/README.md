@@ -1,33 +1,34 @@
-# Check development reloads against active renders
+# Development reloads against active renders
 
-A reload may retire custom images only when no render can still write them. Once
-the render work is done, an HTTP client still receiving its response must allow
-the reload to proceed. A connected request whose unfinished render was canceled can retry against the refreshed snapshot. TLC checks these properties for one reload, one page
-request that can retry, and one shared Markdown render that can outlive that request.
+A reload may retire custom images only when no render can still write them. A client still
+receiving its response must not hold up the reload once render work is done, and a connected
+request whose render was canceled must be able to retry against the new snapshot.
 
-| Protocol | Expected outcome |
+## Protocols
+
+| Protocol | Result |
 | --- | --- |
-| `Ordered` | Cleanup excludes active writers. A pending HTTP send allows the new snapshot to be installed once render work is done. |
-| `SkipSharedJoin` | A client disconnects while Markdown is still rendering. Joining only the top-level page leaves its shared writer active during cleanup. |
-| `AdmitBeforeCleanup` | A request starts writing against the new snapshot before the previous snapshot's images have been cleaned up. |
-| `DropRetry` | Ending a connected request on lifetime cancellation loses its opportunity to retry. |
-| `WaitForSend` | A completed render with a pending HTTP send disables installation of the new snapshot. |
+| `Ordered` | Every invariant holds. |
+| `SkipSharedJoin` | Joining only the page render leaves a disconnected request's shared Markdown render writing during cleanup. |
+| `AdmitBeforeCleanup` | A request renders against the new snapshot before the old snapshot's images are cleaned up. |
+| `WaitForSend` | A pending HTTP send blocks installing the new snapshot. |
+| `DropRetry` | A connected request ends on lifetime cancellation instead of retrying. |
 
-| Model action | Corresponding operation |
+## Implementation
+
+| Action | Operation |
 | --- | --- |
-| `Admit` | [DevServer.HandlePageAsync](../../src/Kiji.Hosting/DevServer.cs) checks the refresh task, selects the snapshot and registers its render while holding the snapshot lock. |
-| `StartShared`, `FinishShared` | [MarkdownContent.CreateSharedRender](../../src/Kiji.Markdown/MarkdownContent.cs) starts work with the same lifetime. [SharedRenderLifetime.RunAsync](../../src/Kiji.Core/Rendering/SharedRenderLifetime.cs) registers each task and removes it on exit. |
-| `AbortRequest` | Canceling the client's wait on a shared render lets the page unwind while Markdown continues in the background. |
-| `FinishRender`, `FinishSend` | `HandlePageAsync` awaits the registered render. It then writes the HTTP response outside that lifetime. |
-| `QueueRefresh`, `StopLifetime` | `DevServer.QueueContentRefresh` publishes the refresh task. `SharedRenderLifetime.DisposeAsync` closes registration, snapshots pending work and signals cancellation. |
-| `InterruptRender`, `Retry` | A stopping lifetime cancels an unsent, connected request. `HandlePageAsync` loops back to the refresh gate. |
-| `InstallSnapshot`, `FinishCleanup` | After the pending work joins, `QueueContentRefresh` invalidates the snapshot and replaces its lifetime. Requests wait for the refresh task through `CollectRetiredImages` and watcher maintenance. |
+| `Admit` | [DevServer.HandlePageAsync](../../src/Kiji.Hosting/DevServer.cs) checks the refresh task, selects the snapshot and registers its render under the snapshot lock. |
+| `StartShared`, `FinishShared` | [MarkdownContent.CreateSharedRender](../../src/Kiji.Markdown/MarkdownContent.cs) starts work in the same lifetime; [SharedRenderLifetime.RunAsync](../../src/Kiji.Core/Rendering/SharedRenderLifetime.cs) registers each task and removes it on exit. |
+| `AbortRequest` | Canceling the client's wait lets the page unwind while Markdown continues. |
+| `FinishRender`, `FinishSend` | `HandlePageAsync` awaits the registered render, then writes the response outside that lifetime. |
+| `QueueRefresh`, `StopLifetime` | `DevServer.QueueContentRefresh` publishes the refresh task; `SharedRenderLifetime.DisposeAsync` closes registration and signals cancellation. |
+| `InterruptRender`, `Retry` | The stopping lifetime cancels an unsent, connected request, and `HandlePageAsync` loops back to the refresh gate. |
+| `InstallSnapshot`, `FinishCleanup` | After pending work joins, `QueueContentRefresh` replaces the lifetime; requests wait for the refresh task through `CollectRetiredImages`. |
 
-A render is treated as a potential writer of the same custom image throughout its
-registered lifetime. The cleanup interval starts when the new lifetime is installed
-and ends when the refresh task completes. Snapshot-lock sections and lifetime
-registration are atomic. The enabled-action check for response independence asks
-whether installation *can proceed* even if the client stops reading indefinitely.
-The retry check similarly tests eligibility after cancellation. Task scheduling fairness, consecutive reloads, I/O failures, routes and the contents
-of image files are outside the model. The cancellation and response tests exercise
-the corresponding server code. [SiteCancellationTests](../../tests/Kiji.Tests/SiteCancellationTests.cs) · [DevServerTests](../../tests/Kiji.Tests/DevServerTests.cs)
+## Assumptions
+
+One reload, one request and one shared render. A registered render may write any custom
+image for its whole lifetime. Snapshot-lock sections and registration are atomic. The send and
+retry properties ask only that a step is enabled; scheduling fairness, consecutive reloads,
+I/O failures and image contents are outside the model.

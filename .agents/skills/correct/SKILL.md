@@ -12,7 +12,7 @@ description: Make a mistake impossible to repeat. Use when addressing a review c
    (a .NET SDK rule first, then StyleCop.Analyzers or Meziantou.Analyzer), an MSBuild check in
    `Directory.Build.targets`, an analyzer in `tools/Kiji.Analyzers` for a rule only Kiji has,
    a behavior test in the lowest test project that can hold it, for an ordering mistake a
-   model configuration that must violate its invariant (`model`), a test in
+   mutation in a TLA+ spec's `Mutations` (`model`), a test in
    `tests/Kiji.RepositoryTests`. A failure message says what to do instead. Another analyzer
    package needs an MIT or Apache-2.0 license; leave its rules that repeat an SDK rule off.
 3. Show the check failing on the original mistake and passing on the fix, and put both in the

@@ -26,7 +26,7 @@ internal sealed class ProbeViolations
         return stream.ReadAsync(new byte[1]).AsTask();
     }
 
-    internal static DateTimeOffset Implicit() => DateTime.UtcNow;
+    internal static TimeSpan Implicit(DateTime start) => start - DateTimeOffset.UtcNow;
 
     internal static void Forget() => ReadAsync("x");
 

@@ -105,6 +105,9 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
 
 ## Publication
 
+The [TLA+ publication model](../../tests/CachePublish/README.md) checks the order of
+HTML bundle writes, manifest replacement and collection under process interruption.
+
 - IncrementalBuildPlanner owns planning and manifest publication. [judgment]
 - Only `.kiji/cache` (pages) and `.kiji/jit` (publish JIT profile) travel between checkouts;
   the dev server uses `.kiji/dev-site`. (enforced by:

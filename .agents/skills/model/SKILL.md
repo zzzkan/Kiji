@@ -55,8 +55,8 @@ Reproduced and reachable go to `bug`, starting from the failing test.
 ## Report
 
 A TLC pass is run evidence for the stated invariants, under the README's assumptions, for
-the configuration's sizes only. Say which. Without a JDK the model was not checked; never
-report that as a pass.
+the configuration's sizes only. Say which. Without a JDK and the tools jar the model was not checked;
+never report that as a pass.
 
 ```sh
 java specs/Check.java [<Name>...]

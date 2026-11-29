@@ -1,19 +1,11 @@
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.ProxySelector;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,10 +15,10 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class Check {
-    static final String TOOLS_URL = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar";
-    static final String TOOLS_SHA256 = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
+    static final String TOOLS = "http:tla2tools[url=https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar,"
+        + "checksum=sha256:936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88]@1.7.4";
     static final Path SPECS = Path.of("specs");
-    static final Path TOOLS = Path.of("artifacts", "tla2tools-1.7.4.jar");
+    static Path jar;
 
     record Run(String spec, String protocol, String invariant) {
         String name() {
@@ -40,7 +32,7 @@ public class Check {
         if (!Files.isDirectory(SPECS)) {
             throw new IllegalStateException("Run from the repository root: java specs/Check.java [Spec...]");
         }
-        ensureTools();
+        jar = tools().toAbsolutePath();
 
         var specs = args.length > 0 ? List.of(args) : listSpecs();
         var runs = new ArrayList<Run>();
@@ -117,8 +109,8 @@ public class Check {
             Files.writeString(work.resolve(run.spec() + ".cfg"), cfg);
 
             var java = ProcessHandle.current().info().command().orElse("java");
-            var process = new ProcessBuilder(java, "-XX:+UseParallelGC", "-cp", TOOLS.toAbsolutePath().toString(),
-                    "tlc2.TLC", "-workers", "1", "-metadir", work.resolve("states").toString(),
+            var process = new ProcessBuilder(java, "-XX:+UseParallelGC", "-cp", jar.toString(),
+                    "tlc2.TLC", "-workers", "1", "-fp", "0", "-metadir", work.resolve("states").toString(),
                     "-config", run.spec() + ".cfg", run.spec() + ".tla")
                 .directory(work.toFile()).redirectErrorStream(true).start();
             var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
@@ -144,32 +136,33 @@ public class Check {
         }
     }
 
-    static void ensureTools() throws Exception {
-        if (Files.exists(TOOLS) && sha256(TOOLS).equals(TOOLS_SHA256)) {
-            return;
+    static Path tools() throws IOException, InterruptedException {
+        var configured = System.getenv("TLA2TOOLS");
+        if (configured != null && !configured.isEmpty()) {
+            return Path.of(configured);
         }
-        Files.createDirectories(TOOLS.getParent());
-        var download = Files.createTempFile(TOOLS.getParent(), "tla2tools-", ".jar");
-        try {
-            var client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
-                .proxy(ProxySelector.getDefault()).build();
-            var response = client.send(HttpRequest.newBuilder(URI.create(TOOLS_URL)).build(),
-                HttpResponse.BodyHandlers.ofFile(download));
-            if (response.statusCode() != 200) {
-                throw new IOException("Downloading " + TOOLS_URL + " returned HTTP " + response.statusCode() + ".");
-            }
-            var digest = sha256(download);
-            if (!digest.equals(TOOLS_SHA256)) {
-                throw new IOException("Unexpected SHA-256 " + digest + " for " + TOOLS_URL + ".");
-            }
-            Files.move(download, TOOLS, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } finally {
-            Files.deleteIfExists(download);
+        var where = mise("where", TOOLS);
+        if (where == null) {
+            mise("install", TOOLS);
+            where = mise("where", TOOLS);
         }
+        if (where == null) {
+            throw new IllegalStateException("Cannot find tla2tools.jar: install mise, or set TLA2TOOLS to the jar's path.");
+        }
+        return Path.of(where, "tla2tools.jar");
     }
 
-    static String sha256(Path path) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));
+    static String mise(String... args) throws IOException, InterruptedException {
+        var command = new ArrayList<String>(List.of("mise"));
+        command.addAll(List.of(args));
+        Process process;
+        try {
+            process = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        } catch (IOException exception) {
+            return null;
+        }
+        var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+        return process.waitFor() == 0 && !output.isEmpty() ? output : null;
     }
 
     static void delete(Path directory) {

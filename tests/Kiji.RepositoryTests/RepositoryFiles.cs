@@ -8,6 +8,25 @@ internal static class RepositoryFiles
 
     public static IReadOnlyList<string> List(string pathspec)
     {
+        var links = SymbolicLinks();
+        return [.. Git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", pathspec)
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Where(path => !links.ContainsKey(path) && File.Exists(Path.Combine(Root, path)))
+            .Order(StringComparer.Ordinal)];
+    }
+
+    public static IReadOnlyDictionary<string, string> SymbolicLinks() =>
+        Git("ls-files", "-z", "--stage")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            .Select(entry => entry.Split('\t', 2))
+            .Where(entry => entry[0].StartsWith("120000 ", StringComparison.Ordinal))
+            .ToDictionary(entry => entry[1], entry => Git("cat-file", "blob", entry[0].Split(' ')[1]), StringComparer.Ordinal);
+
+    public static string ReadText(string path) =>
+        File.ReadAllText(Path.Combine(Root, path)).ReplaceLineEndings("\n");
+
+    private static string Git(params string[] arguments)
+    {
         var start = new ProcessStartInfo("git")
         {
             WorkingDirectory = Root,
@@ -15,7 +34,7 @@ internal static class RepositoryFiles
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        foreach (var argument in new[] { "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", pathspec })
+        foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
         }
@@ -26,16 +45,11 @@ internal static class RepositoryFiles
         git.WaitForExit();
         if (git.ExitCode != 0)
         {
-            throw new InvalidOperationException($"git ls-files failed: {standardError.Result}");
+            throw new InvalidOperationException($"git {arguments[0]} failed: {standardError.Result}");
         }
 
-        return [.. output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            .Where(path => File.Exists(Path.Combine(Root, path)))
-            .Order(StringComparer.Ordinal)];
+        return output;
     }
-
-    public static string ReadText(string path) =>
-        File.ReadAllText(Path.Combine(Root, path)).ReplaceLineEndings("\n");
 
     private static string FindRoot()
     {

@@ -1,6 +1,39 @@
 # Kiji
 
-A .NET static site generator: Razor components rendered with Blazor's HtmlRenderer.
+A .NET static site generator: Razor components rendered with Blazor's HtmlRenderer. Site
+authors are its users; `docs/content` specifies what they can rely on.
+
+## Route the task
+
+| Task | Skill |
+| --- | --- |
+| Output or behavior differs from what docs/content promises | `bug` |
+| New or changed author-facing behavior or public API | `change` |
+| Same behavior, new structure | `refactor` |
+| Speed, or any performance number | `measure` |
+| A diff to review, your own before a pull request included | `review` |
+| A correction, a broken rule, or lessons from a long task | `correct` |
+| docs/content, contracts or skills may have drifted | `audit` |
+
+Read `.agents/contracts/incremental-build.md` before touching reuse, caching or anything a
+page reads, and `.agents/contracts/cold-publish.md` before touching publish startup.
+
+## Done
+
+- Evidence comes from running the real thing. Label each claim in replies and pull requests
+  as run (command and output), inferred, or unverified.
+- Code, its tests and its docs/content page change together.
+- Never emit stale output: ambiguous incremental state renders.
+
+## Judgment
+
+- Rules belong in checks; this file and `.agents/` hold only what no check can decide.
+- Settle what an experiment can settle in `artifacts/` before asking; ask only for product
+  calls.
+- A test must fail when its behavior breaks and pass when only internals change. Do not
+  retest library guarantees or what compilation and pack check.
+- Prefer conventions to flags. A new option, API or layer needs an author who cannot do
+  without it.
 
 ## Working here
 
@@ -15,33 +48,19 @@ A .NET static site generator: Razor components rendered with Blazor's HtmlRender
   IL; ReadyToRun and restore behavior need a consumer of the packed package.
 - A test belongs to the lowest project it can reference. Library tests do not pack or build
   consumers; `tests/Kiji.PackageTests` does, serially (see its README).
-- Tests must catch realistic regressions, not repeat library guarantees or what compilation
-  and pack already check. Experiments and reports go in the ignored `artifacts/`.
 
 ## Design
 
-- Author-facing behavior and its limits are specified in `docs/content`; change the code, its
-  tests and that page together.
 - Follow the .NET host builder shape: CreateBuilder -> builder.Services/Add*/Use* -> Build
   -> RunAsync. StaticSite.CreateBuilder returns HostApplicationBuilder; Kiji registrations are
   IHostApplicationBuilder extensions stored in DI. Add* adds, Use* sets a single value. Build
   only composes: content loads, options are validated and publish or serve start (as hosted
   services after ApplicationStarted) when the site runs.
-- Prefer conventions to flags. Kiji adds no command-line options: watch serves, publish
-  generates, clean removes the caches and staging directory. Configuration stays
-  project-local; publish's environment name, from DOTNET_ENVIRONMENT, is the one
-  machine-dependent input.
+- Kiji adds no command-line options: watch serves, publish generates, clean removes the
+  caches and staging directory. Configuration stays project-local; publish's environment
+  name, from DOTNET_ENVIRONMENT, is the one machine-dependent input.
 - Publish logs with the standard console formatter; MSBuild receives every line as a
   high-importance message and ignores its error/warning format. Only the exit code fails a
   publish: failed or canceled runs make RunAsync throw from the hosted service's StopAsync
   (avoiding duplicate host logs).
-- Dev and publish share SiteEngine.RenderPageAsync. Never emit stale output.
-
-## Skills
-
-Read the skill before working in its area:
-
-- `.agents/skills/correct`: a correction, a repeated mistake or a rule change.
-- `.agents/skills/verify-site`: before calling a user-visible change done.
-- `.agents/skills/measure-performance`: hot-path changes and performance claims.
-- `.agents/skills/incremental-build`: new build inputs/outputs or reuse changes.
+- Dev and publish share SiteEngine.RenderPageAsync.

@@ -1,6 +1,6 @@
 ---
 name: correct
-description: Use when addressing a review correction, a repeated mistake or a change to repository rules.
+description: Make a mistake impossible to repeat. Use when addressing a review correction, a repeated mistake or a change to repository rules, and after a long task.
 ---
 
 1. Reproduce the mistake and find its other occurrences (`git grep`, `git log -S`). Agents copy
@@ -20,6 +20,11 @@ description: Use when addressing a review correction, a repeated mistake or a ch
 4. When old occurrences cannot all go in this change, block new ones first and keep a baseline
    that only goes down. Suppressions stay as narrow as one member, give their reason in the
    suppression, and need the reviewer's approval in the pull request.
+
+5. A mistake a written rule already forbade means the prose failed: encode it per step 2.
+
+After a long task, put what the next agent would rediscover (a command, a quirk, a measured
+dead end) in the skill or contract that owns the area.
 
 Only a decision that needs judgment and cannot be checked goes into AGENTS.md or a skill;
 remove prose a new check makes redundant.

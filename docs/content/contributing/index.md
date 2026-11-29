@@ -44,5 +44,6 @@ with a `KR` error that says what to change when a reference breaks these rules.
 
 ## Open a pull request
 
-Describe what changed and why, link the related issue, list the checks you ran, and note
-any effect on existing behavior or APIs. The pull request template has a section for each.
+Describe what changed and why, link the related issue, say what makes the change safe and
+how you checked it, list the checks you ran, and note any effect on existing behavior or
+APIs. The pull request template has a section for each.

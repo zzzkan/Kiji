@@ -1,22 +1,19 @@
 ---
-name: measure-performance
-description: Measure Kiji build performance and validate an optimization. Use when changing anything on the build hot path, when asked to make something faster, or before writing any performance number into prose.
+name: measure
+description: Measure Kiji build performance, make it faster, and vet every number before it is reported. Use when changing anything on the build or dev server hot path, when asked to make something faster, or before writing any performance number into prose, a commit or a pull request.
 ---
 
-## The cold publish path
+The cold publish path and the optimizations already measured and rejected are in
+`.agents/contracts/cold-publish.md`; read it before changing that path.
 
-A publish is one short process whose time is mostly first use of code. Keep its path short:
-no reflection where a reader or writer does, no static initializer that loads what a site may
-not use, and independent inputs loaded together (asset manifest, code identity and content;
-page entries, input verification and artifacts). `MarkdownWarmup` prepares the Markdown and
-YAML code on a spare processor while the host is built; it must stay free of side effects and
-run the default pipeline.
+## Make it faster
 
-ReadyToRun serves the same goal. A site builds for one runtime identifier, so its package
-restores exactly one `Kiji.Runtime.<rid>` with images of Kiji's assemblies and of the exact
-Markdig and YamlDotNet versions Kiji references. Kiji's assemblies are one version bubble
-because they ship and load together. Images keep the IL's metadata and MVID, so code
-identity and caches are unchanged.
+1. Write the claim you expect to ship and the spread that would make it no difference.
+2. Name what bounds the baseline from a profile or phase timings, not from reading code.
+3. Try, in order: skip the work, do it once, do less, do it later, do it concurrently, do it
+   cheaper. Stop at the first that meets the target.
+4. One change, one measurement, keep or revert. Record attempts in `artifacts/`; a rejection
+   worth keeping goes in the contract or as a ban reason in `src/BannedSymbols.txt`.
 
 ## Choose the measurement
 
@@ -31,9 +28,9 @@ identity and caches are unchanged.
 ```pwsh
 dotnet run -c Release --project benchmarks/Kiji.Benchmarks -- --filter "*SiteBuildBenchmarks*"
 dotnet run -c Release --project benchmarks/Kiji.SyntheticSite -- --pages 1000 --runs 5 --full --phases --root <dir> --out <json>
-dotnet pwsh .agents/skills/measure-performance/scripts/Measure-ColdPublish.ps1 -Baseline <revision> -Work <new directory> [-Phases]
-dotnet pwsh .agents/skills/measure-performance/scripts/Measure-Publish.ps1 -BaselinePackage <nupkg> -CandidatePackage <nupkg> -CorpusWriter <saved Kiji.SyntheticSite.dll>
-dotnet pwsh .agents/skills/measure-performance/scripts/Measure-DevServer.ps1 -BaselinePackage <nupkg> -CandidatePackage <nupkg> -CorpusWriter <saved Kiji.SyntheticSite.dll> -OutputDirectory <new directory>
+dotnet pwsh .agents/skills/measure/scripts/Measure-ColdPublish.ps1 -Baseline <revision> -Work <new directory> [-Phases]
+dotnet pwsh .agents/skills/measure/scripts/Measure-Publish.ps1 -BaselinePackage <nupkg> -CandidatePackage <nupkg> -CorpusWriter <saved Kiji.SyntheticSite.dll>
+dotnet pwsh .agents/skills/measure/scripts/Measure-DevServer.ps1 -BaselinePackage <nupkg> -CandidatePackage <nupkg> -CorpusWriter <saved Kiji.SyntheticSite.dll> -OutputDirectory <new directory>
 ```
 
 Keep maintained benchmarks on current production paths; temporary comparisons and rejected
@@ -70,13 +67,14 @@ performance gate.
 - By hand, time the command `KijiGenerateSite` runs:
   `dotnet exec --runtimeconfig obj/Release/net10.0/<rid>/kiji/publish.runtimeconfig.json bin/Release/net10.0/<rid>/<Site>.dll`.
 
-## Already measured for the cold publish
+## Report
 
-Rejected: collecting code identity while the host is built (contends with the host's own
-loading), warming the component renderer (no difference), skipping the Markdown warm-up while
-a JIT profile replays (slower). Partial ReadyToRun images from a MIBC profile need dotnet-pgo,
-which nuget.org does not carry. Rejected runtime settings and APIs report their measurements
-from `PublishRuntimeSettingsTests` and `src/BannedSymbols.txt`.
+Run each side at least 5 times, interleaved (A, B, A, B), and report the verdict (faster,
+slower, no measurable difference, inconclusive) with the median, range, run count and limiter.
+Check that a result does not beat its limit: removing a phase that takes 10% can save at most
+about 11%. The verdict is inconclusive when the limiter is unknown, a side ran untuned, or
+errors and the `Generated N pages` count went unchecked. A pull request carries one number and
+links the runs.
 
 ## Reading Measure-Publish results
 

@@ -6,6 +6,10 @@
 
 <!-- Use "Closes #123" when this PR resolves an issue, or remove this section. -->
 
+## Blast radius
+
+<!-- The one fact this change is safe because of, and how you proved it, or "unproven". -->
+
 ## Verification
 
 <!-- List the commands you ran and the output they printed, such as

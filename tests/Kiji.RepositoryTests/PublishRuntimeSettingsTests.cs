@@ -41,7 +41,7 @@ public sealed class PublishRuntimeSettingsTests
         var failures = options.Where(option => !Measured.Contains(option, StringComparer.Ordinal))
             .Select(option => Rejected.TryGetValue(option, out var reason)
                 ? $"{option} was measured and rejected for the publish process: {reason}."
-                : $"{option} is a new publish runtime setting. Measure it with the measure-performance skill, then add it to {nameof(Measured)}.")
+                : $"{option} is a new publish runtime setting. Measure it with the measure skill, then add it to {nameof(Measured)}.")
             .Concat(environment.Select(value => $"Kiji's publish process sets no environment variables ({value}); {Rejected["DOTNET_EnableWriteXorExecute"]}."))
             .ToList();
 

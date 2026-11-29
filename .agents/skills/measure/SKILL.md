@@ -1,10 +1,25 @@
 ---
-name: measure-performance
-description: Measure Kiji build performance and validate an optimization. Use when changing anything on the build hot path, when asked to make something faster, or before writing any performance number into prose.
+name: measure
+description: Measure Kiji build performance, make it faster, and vet every number before it is reported. Use when changing anything on the build or dev server hot path, when asked to make something faster, or before writing any performance number into prose, a commit or a pull request.
 ---
 
 The cold publish path and the optimizations already measured and rejected are in
 `.agents/contracts/cold-publish.md`; read it before changing that path.
+
+## Make it faster
+
+1. Before running anything, write the claim you expect to ship ("a 1000-page OneEdited
+   publish is 20% faster"), the result that would change your decision, and the run-to-run
+   spread you expect. Stop when the spread is larger than the effect.
+2. Measure the baseline (below) and name what bounds it from a profile or phase timings
+   taken in a run you do not report. A guess from reading the code is not a limiter.
+3. Try changes in this order and stop at the first that meets the target: do not do the
+   work, do it once, do less of it, do it later, do it while nothing waits, do it
+   concurrently, do it cheaper.
+4. One change, one measurement, keep or revert. Revert a change that does not move the
+   number past the spread, even if it "might help"; keep a simplification that holds it.
+   Record each attempt, kept or reverted, in `artifacts/`; a rejection worth keeping goes in
+   the contract or as a ban reason in `src/BannedSymbols.txt`.
 
 ## Choose the measurement
 
@@ -19,9 +34,9 @@ The cold publish path and the optimizations already measured and rejected are in
 ```pwsh
 dotnet run -c Release --project benchmarks/Kiji.Benchmarks -- --filter "*SiteBuildBenchmarks*"
 dotnet run -c Release --project benchmarks/Kiji.SyntheticSite -- --pages 1000 --runs 5 --full --phases --root <dir> --out <json>
-dotnet pwsh .agents/skills/measure-performance/scripts/Measure-ColdPublish.ps1 -Baseline <revision> -Work <new directory> [-Phases]
-dotnet pwsh .agents/skills/measure-performance/scripts/Measure-Publish.ps1 -BaselinePackage <nupkg> -CandidatePackage <nupkg> -CorpusWriter <saved Kiji.SyntheticSite.dll>
-dotnet pwsh .agents/skills/measure-performance/scripts/Measure-DevServer.ps1 -BaselinePackage <nupkg> -CandidatePackage <nupkg> -CorpusWriter <saved Kiji.SyntheticSite.dll> -OutputDirectory <new directory>
+dotnet pwsh .agents/skills/measure/scripts/Measure-ColdPublish.ps1 -Baseline <revision> -Work <new directory> [-Phases]
+dotnet pwsh .agents/skills/measure/scripts/Measure-Publish.ps1 -BaselinePackage <nupkg> -CandidatePackage <nupkg> -CorpusWriter <saved Kiji.SyntheticSite.dll>
+dotnet pwsh .agents/skills/measure/scripts/Measure-DevServer.ps1 -BaselinePackage <nupkg> -CandidatePackage <nupkg> -CorpusWriter <saved Kiji.SyntheticSite.dll> -OutputDirectory <new directory>
 ```
 
 Keep maintained benchmarks on current production paths; temporary comparisons and rejected
@@ -57,6 +72,33 @@ performance gate.
   system and repeat on a disk for writes.
 - By hand, time the command `KijiGenerateSite` runs:
   `dotnet exec --runtimeconfig obj/Release/net10.0/<rid>/kiji/publish.runtimeconfig.json bin/Release/net10.0/<rid>/<Site>.dll`.
+
+## Vet the number
+
+Answer each from a run, not from the code:
+
+1. **What bounds it?** Name the resource or code path. A change that did not move the number
+   is explained by the limiter; find it before calling the change useless.
+2. **Were both sides tuned alike?** Release builds, the same packages, the same caches,
+   corpus and machine load. Interleave the sides (A, B, A, B) so warmup and drift favor
+   neither, and check `uptime` first.
+3. **Does it break a limit?** Removing a phase that takes 10% of a publish can make it at most
+   about 11% faster. A result past a limit measured a cache, a no-op or a bug.
+4. **Did it fail?** Count errors and check that the output is correct, not only present.
+5. **Does it reproduce?** At least 5 runs per side; report the median and range. A gap inside
+   the run-to-run range is no measurable difference.
+6. **Does it matter?** Next to a micro result, give the end-to-end publish or reload time and
+   the micro result's share of it.
+7. **Did the work happen?** Confirm the timed region rendered the pages, wrote the files and
+   hit the code you changed: the `Generated N pages` line and identical output are evidence.
+
+## Report
+
+Lead with the verdict: faster, slower, no measurable difference, or inconclusive. Give the
+number with its unit, the run count, the range and the limiter ("OneEdited 1000 pages
+412 ms to 351 ms, median of 7 per side, range 344 to 360 ms, bound by Markdown rendering").
+The verdict is inconclusive when the limiter is unknown, a side ran untuned, or questions 4
+and 7 went unchecked; say which. A pull request carries one primary number and links the runs.
 
 ## Reading Measure-Publish results
 

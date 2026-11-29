@@ -15,13 +15,14 @@ dotnet pwsh tests/CachePublish/Check-CachePublish.ps1
 
 The runner downloads the pinned TLA+ tools release and checks its SHA-256 digest.
 To use an existing copy, pass `-ToolsJar /path/to/tla2tools.jar`. A successful run
-checks all three configurations:
+checks every configuration:
 
 | Configuration | Expected result |
 | --- | --- |
 | `Ordered.cfg` | Every reachable state satisfies the invariants. |
 | `EarlyPublish.cfg` | Replacing the manifest while the new bundle is being written exposes a partial bundle. |
 | `EarlyCollect.cfg` | Deleting the old bundle before replacing the manifest leaves its current reference dangling. |
+| `NoLease.cfg` | Acquiring without the lease lets two attempts write at once, violating `OneWriter`. |
 
 ## Compare the model with the implementation
 

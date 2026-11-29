@@ -11,7 +11,8 @@ do not fix.
 2. Try to break it where grep stops: failure and cancellation paths, the dev server, Windows
    paths, another checkout reusing `.kiji/cache`, the packed package.
 3. For reuse, caching or publish changes, add the touched edit kind to
-   `IncrementalEquivalenceTests` and run it.
+   `IncrementalEquivalenceTests` and run it. When the diff touches source a model's README maps,
+   read that mapping against the diff and run the model's checker (`model`).
 4. Keep a finding only with its command, its output and the expected output.
 
 The safety fact and its proof go in the pull request's Blast radius section.

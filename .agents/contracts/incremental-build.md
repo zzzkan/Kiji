@@ -106,7 +106,8 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
 ## Publication
 
 The [TLA+ publication model](../../tests/CachePublish/README.md) checks the order of
-HTML bundle writes, manifest replacement and collection under process interruption.
+HTML bundle writes, manifest replacement and collection under process interruption; change
+that order with the `model` skill.
 
 - IncrementalBuildPlanner owns planning and manifest publication. [judgment]
 - Only `.kiji/cache` (pages) and `.kiji/jit` (publish JIT profile) travel between checkouts;
@@ -116,10 +117,11 @@ HTML bundle writes, manifest replacement and collection under process interrupti
   and abandoned work is removed before the next execution. (enforced by:
   IncrementalBuildTests.DevelopmentImageCleanupFailure_DoesNotPreventRefreshAndRetries)
 - Builds sharing a cache are serialized with a lease; page work stays parallel. (enforced by:
+  tests/CachePublish/Check-CachePublish.ps1,
   IncrementalBuildTests.ConcurrentPublish_SerializesCacheTransactions)
 - The complete immutable HTML bundle is published before its manifest is atomically replaced; a
   failure keeps the last successful manifest and bundle, and retired files are collected
-  afterward. (enforced by:
+  afterward. (enforced by: tests/CachePublish/Check-CachePublish.ps1,
   IncrementalBuildTests.FailedBuild_KeepsPreviousManifestAndCanRecover,
   IncrementalBuildTests.SuccessfulBuild_ReplacesCachedHtmlAndCollectsRetiredBlobs)
 - No-change builds keep manifest and bundle; cache-only restores may update output stamps

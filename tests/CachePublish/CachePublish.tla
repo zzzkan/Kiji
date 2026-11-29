@@ -3,7 +3,7 @@
 \* Each attempt has a fresh HTML bundle name. Only the manifest and HTML
 \* bundles survive process termination; stage describes volatile process state.
 CONSTANT Protocol
-ASSUME Protocol \in {"Ordered", "EarlyPublish", "EarlyCollect"}
+ASSUME Protocol \in {"Ordered", "EarlyPublish", "EarlyCollect", "NoLease"}
 VARIABLES stage, bundle, manifest
 
 Attempts == {"a", "b"}
@@ -22,7 +22,7 @@ Init ==
 \* publication and collection. An attempt waiting for it stays pending.
 Acquire(p) ==
     /\ stage[p] = "pending"
-    /\ Active = {}
+    /\ Protocol = "NoLease" \/ Active = {}
     /\ stage' = [stage EXCEPT ![p] = "holding"]
     /\ UNCHANGED <<bundle, manifest>>
 
@@ -50,9 +50,9 @@ OtherBundles(p) == {g \in Names : g # p /\ bundle[g] # "absent"}
 \* WriteManifest calls ArtifactCache.WriteAtomic. A same-directory file
 \* replacement is one atomic step; a failed attempt can terminate before it.
 ReplaceManifest(p) ==
-    /\ CASE Protocol = "Ordered"      -> stage[p] = "ready"
-         [] Protocol = "EarlyPublish" -> stage[p] = "writing"
+    /\ CASE Protocol = "EarlyPublish" -> stage[p] = "writing"
          [] Protocol = "EarlyCollect" -> stage[p] = "ready" /\ OtherBundles(p) = {}
+         [] OTHER                     -> stage[p] = "ready"
     /\ manifest' = p
     /\ stage' = [stage EXCEPT ![p] =
            IF Protocol = "EarlyPublish" THEN "publishedWriting" ELSE "collecting"]

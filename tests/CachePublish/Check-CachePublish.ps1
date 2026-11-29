@@ -17,19 +17,26 @@ if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne '936a262061c9146
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'CachePublish.tla') -Destination $run
 Push-Location $run
 try {
-    foreach ($model in 'Ordered', 'EarlyPublish', 'EarlyCollect') {
+    $violations = [ordered]@{
+        Ordered = $null
+        EarlyPublish = 'ManifestPointsToCompleteBundle'
+        EarlyCollect = 'ManifestPointsToCompleteBundle'
+        NoLease = 'OneWriter'
+    }
+    foreach ($model in $violations.Keys) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot "$model.cfg") -Destination $run
         Write-Output "Checking $model.cfg"
         & java -XX:+UseParallelGC -cp $jar tlc2.TLC -workers 1 -config "$model.cfg" CachePublish.tla 2>&1 |
             Tee-Object -FilePath "$model.log"
         $code = $LASTEXITCODE
         $lines = Get-Content -LiteralPath "$model.log"
-        if ($model -eq 'Ordered') {
+        $expected = $violations[$model]
+        if (-not $expected) {
             if ($code -ne 0 -or $lines -notcontains 'Model checking completed. No error has been found.') {
                 throw "$model did not complete successfully (exit $code)."
             }
-        } elseif ($code -ne 12 -or $lines -notcontains 'Error: Invariant ManifestPointsToCompleteBundle is violated.') {
-            throw "$model did not produce the expected invariant violation (exit $code)."
+        } elseif ($code -ne 12 -or $lines -notcontains "Error: Invariant $expected is violated.") {
+            throw "$model did not violate $expected (exit $code)."
         }
     }
 } finally {

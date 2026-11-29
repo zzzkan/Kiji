@@ -19,19 +19,6 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Analysis level
-        shell: pwsh
-        run: |
-          dotnet msbuild src/Kiji.Core -getProperty:EffectiveAnalysisLevel -getProperty:AnalysisMode -getProperty:_GlobalAnalyzerConfigFile -getProperty:_GlobalAnalyzerConfigFileName
-          $sdk = Join-Path (Split-Path (Get-Command dotnet).Source) 'sdk'
-          $files = Get-ChildItem $sdk -Recurse -Filter 'analysislevel_*recommended*.globalconfig'
-          $files.FullName
-          $ids = 'CA1000|CA1002|CA1003|CA1036|CA1050|CA1052|CA1067|CA1304|CA1305|CA1307|CA1309|CA1310|CA1311|CA1806|CA1812|CA1815|CA1819|CA1822|CA1825|CA1826|CA1827|CA1849|CA1852|CA1860|CA2000|CA2007|CA2012|CA2016|CA2022|CA2025|CA2200|CA2201|CA2208|CA2211|CA2214'
-          foreach ($file in $files | Where-Object Name -match '_(preview|10|11)_') {
-            "== $($file.Name)"
-            Select-String -Path $file.FullName -Pattern "^dotnet_diagnostic\.($ids)\.severity" | ForEach-Object Line
-          }
-
       - name: Analyzer survey
         shell: pwsh
         run: |
@@ -45,8 +32,11 @@ jobs:
           $groups = $lines | Group-Object { [regex]::Match($_, '(MA|SA)\d{4}').Value } | Sort-Object Count -Descending
           '== counts'
           $groups | ForEach-Object { '{0,6} {1}' -f $_.Count, $_.Name }
-          $detail = 'SA1208', 'SA1209', 'SA1210', 'SA1211', 'SA1216', 'SA1217', 'SA1402', 'SA1404', 'SA1505', 'SA1507', 'SA1508', 'SA1649'
-          foreach ($group in $groups | Where-Object { $_.Name -like 'MA*' -or $_.Name -in $detail }) {
-            "== $($group.Name) ($($group.Count))"
-            $group.Group | Select-Object -First 12
+          $ide = Get-Content build.log | Where-Object { $_ -match ': warning IDE2000' } | ForEach-Object { ($_ -replace ' \[[^\]]*\]$', '').Replace("$env:GITHUB_WORKSPACE/", '') } | Sort-Object -Unique
+          "== IDE2000 ($(@($ide).Count))"
+          $ide
+          foreach ($group in $groups | Where-Object { $_.Name -in 'MA0002', 'MA0075', 'MA0076', 'MA0015' }) {
+            $src = @($group.Group | Where-Object { $_ -like 'src/*' })
+            "== $($group.Name) ($($group.Count), src $($src.Count))"
+            $src -replace ' \(https:[^)]*\)', ''
           }

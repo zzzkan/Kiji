@@ -19,6 +19,6 @@ internal static class HotReloadHandler
     internal static void UpdateApplication(Type[]? updatedTypes)
     {
         _ = updatedTypes;
-        DevServer.NotifyCodeUpdated();
+        _ = DevServer.NotifyCodeUpdated();
     }
 }

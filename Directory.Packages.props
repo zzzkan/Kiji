@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="Markdig" Version="1.6.0" UsedBy="Kiji.Markdown" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.342" UsedBy="build" />
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" UsedBy="build" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.0" />
@@ -15,6 +16,7 @@
     <PackageVersion Include="ReferenceTrimmer" Version="3.5.13" UsedBy="build" />
     <PackageVersion Include="SkiaSharp" Version="4.156.1" UsedBy="Kiji.Images.Skia" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.156.1" UsedBy="Kiji" />
+    <PackageVersion Include="StyleCop.Analyzers" Version="1.3.180" UsedBy="build" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
     <PackageVersion Include="YamlDotNet" Version="18.1.0" UsedBy="Kiji.Markdown" />
   </ItemGroup>

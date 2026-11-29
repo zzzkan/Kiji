@@ -1,0 +1,38 @@
+name: TLA+ specs
+
+on:
+  push:
+    branches: [main]
+    paths: &spec-paths
+      - '.github/workflows/specs.yml'
+      - '.agents/contracts/incremental-build.md'
+      - 'specs/**'
+      - 'src/Kiji.Markdown/MarkdownContent.cs'
+      - 'src/Kiji.Hosting/DevServer.cs'
+      - 'src/Kiji.Core/Rendering/SharedRenderLifetime.cs'
+      - 'src/Kiji.Core/Generation/IncrementalBuildPlanner.cs'
+      - 'src/Kiji.Core/Incremental/**'
+      - 'src/Kiji.Hosting/SiteEngine.cs'
+  pull_request:
+    branches: [main]
+    paths: *spec-paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow_ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check TLA+ specs
+        run: java specs/Check.java

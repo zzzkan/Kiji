@@ -2,8 +2,16 @@
 \* Two publish attempts share a cache with one initially valid generation.
 \* Each attempt also serves as its unique bundle name and manifest write ID.
 CONSTANT Protocol
-ASSUME Protocol \in {"Ordered", "EarlyPublish", "EarlyCollect", "NoLease",
-                     "RewriteUnchanged", "SkipStampWrite", "LockByExistence"}
+\* specs/Check.java runs each mutation and requires it to violate the named invariant.
+Mutations == [
+    EarlyPublish     |-> "ManifestPointsToCompleteBundle",
+    EarlyCollect     |-> "ManifestPointsToCompleteBundle",
+    NoLease          |-> "OneWriter",
+    RewriteUnchanged |-> "ReuseKeepsPublication",
+    SkipStampWrite   |-> "ReuseKeepsPublication",
+    LockByExistence  |-> "RetryCanAdvance"
+]
+ASSUME Protocol \in {"Ordered"} \cup DOMAIN Mutations
 VARIABLES stage, bundle, manifest, previous
 
 Attempts == {"a", "b"}

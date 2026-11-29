@@ -1,7 +1,13 @@
 ------------------------------ MODULE PageReuse ------------------------------
 CONSTANT Protocol
-ASSUME Protocol \in {"Checked", "IgnoreFingerprint", "AcceptUnknown",
-                     "TrustCachedHtml", "SkipInputVerification"}
+\* specs/Check.java runs each mutation and requires it to violate the named invariant.
+Mutations == [
+    IgnoreFingerprint     |-> "PublishedPageMatchesFreshRender",
+    AcceptUnknown         |-> "CarriedDependencyIsKnown",
+    TrustCachedHtml       |-> "PublishedPageMatchesFreshRender",
+    SkipInputVerification |-> "PublishedPageMatchesFreshRender"
+]
+ASSUME Protocol \in {"Checked"} \cup DOMAIN Mutations
 
 VARIABLES phase, source, kind, loadedHtml, readFingerprint, pageHtml
 vars == <<phase, source, kind, loadedHtml, readFingerprint, pageHtml>>

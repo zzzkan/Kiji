@@ -6,32 +6,17 @@ checks the bundle reference after each step, including when the next publish reu
 HTML and when it only updates output stamps. It also checks whether a subsequent
 publish can keep making progress after the interrupted process releases its lease.
 
-## Run locally
+## Protocols
 
-From the repository root, with the repository's .NET SDK and Java 21 on your path, run:
-
-```sh
-dotnet tool restore
-dotnet pwsh tests/CachePublish/Check-CachePublish.ps1
-```
-
-The runner downloads the pinned TLA+ tools release and checks its SHA-256 digest.
-To use an existing copy, pass `-ToolsJar /path/to/tla2tools.jar`. A successful run
-checks every configuration:
-
-| Configuration | Expected result |
+| Protocol | Expected result |
 | --- | --- |
-| `Ordered.cfg` | Every reachable state satisfies the invariants. |
-| `EarlyPublish.cfg` | Replacing the manifest while the new bundle is being written exposes a partial bundle. |
-| `EarlyCollect.cfg` | Deleting the old bundle before replacing the manifest leaves its current reference dangling. |
-| `NoLease.cfg` | Acquiring without the lease lets two attempts write at once, violating `OneWriter`. |
-| `RewriteUnchanged.cfg` | Rewriting an unchanged manifest changes its write ID, violating `ReuseKeepsPublication`. |
-| `SkipStampWrite.cfg` | Skipping the required metadata write leaves the old manifest write ID, violating `ReuseKeepsPublication`. |
-| `LockByExistence.cfg` | Treating a retained lock file as a held lease blocks the next publisher after a crash, violating `RetryCanAdvance`. |
-
-Each violation's shortest trace is drawn as a Mermaid diagram in
-`artifacts/models/CachePublish/traces.md`, with the violating state in red and the values each
-step changed in bold. CI adds the same diagrams to the job summary.
+| `Ordered` | Every reachable state satisfies the invariants. |
+| `EarlyPublish` | Replacing the manifest while the new bundle is being written exposes a partial bundle. |
+| `EarlyCollect` | Deleting the old bundle before replacing the manifest leaves its current reference dangling. |
+| `NoLease` | Acquiring without the lease lets two attempts write at once, violating `OneWriter`. |
+| `RewriteUnchanged` | Rewriting an unchanged manifest changes its write ID, violating `ReuseKeepsPublication`. |
+| `SkipStampWrite` | Skipping the required metadata write leaves the old manifest write ID, violating `ReuseKeepsPublication`. |
+| `LockByExistence` | Treating a retained lock file as a held lease blocks the next publisher after a crash, violating `RetryCanAdvance`. |
 
 ## Compare the model with the implementation
 
@@ -64,5 +49,5 @@ Review these action boundaries when changing the corresponding C# methods. TLC e
 the finite protocol under the assumptions of exclusive file locking and atomic
 same-directory replacement. OS behavior, power-loss durability, image blobs, stamp
 calculation, the site's output directory and unbounded retries are outside the model.
-The [incremental build tests](../Kiji.Tests/IncrementalBuildTests.cs) exercise the
+The [incremental build tests](../../tests/Kiji.Tests/IncrementalBuildTests.cs) exercise the
 implementation's concurrent publishes, cache reuse and recovery on real files.

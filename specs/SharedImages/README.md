@@ -4,19 +4,14 @@ Two pages can share an immutable image hash. Removing or re-rendering one page m
 preserve every image still referenced by the committed manifest, even if publication
 stops mid-collection. A completed collection must remove every retired image blob.
 
-## Run
+## Protocols
 
-From the repository root with Java 21, run `dotnet tool restore` and then
-`dotnet pwsh tests/SharedImages/Check-SharedImages.ps1`. Pass `-ToolsJar <path>` to
-use a local copy of the pinned tools. The runner writes counterexamples to
-`artifacts/models/SharedImages/traces.md`.
-
-| Configuration | Expected result |
+| Protocol | Expected result |
 | --- | --- |
-| `Ordered.cfg` | The two properties hold for all reachable states. |
-| `OnlyFirstPage.cfg` | Taking the live hashes from one page lets collection delete an image still referenced by its neighbor. |
-| `CollectBeforeCommit.cfg` | Collecting against the candidate before committing can delete a blob named by the current manifest. |
-| `SkipCollection.cfg` | Returning before collection finishes can leave a retired blob after a successful publish. |
+| `Ordered` | The two properties hold for all reachable states. |
+| `OnlyFirstPage` | Taking the live hashes from one page lets collection delete an image still referenced by its neighbor. |
+| `CollectBeforeCommit` | Collecting against the candidate before committing can delete a blob named by the current manifest. |
+| `SkipCollection` | Returning before collection finishes can leave a retired blob after a successful publish. |
 
 ## Implementation boundaries
 
@@ -38,5 +33,5 @@ The abstraction assumes a single lease holder, complete initial blobs, exclusive
 ownership and atomic blob creation and manifest replacement. It projects the cache down
 to final image blob names and per-page hashes. Input tracking, recipe repair, HTML,
 output-directory reconciliation, temporary files, disk corruption and power loss lie
-outside these properties. The [shared-image integration tests](../Kiji.Tests/IncrementalBuildTests.cs)
+outside these properties. The [shared-image integration tests](../../tests/Kiji.Tests/IncrementalBuildTests.cs)
 exercise the reference bookkeeping, repair and coexistence of custom processor versions on disk.

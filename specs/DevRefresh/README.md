@@ -5,23 +5,13 @@ the render work is done, an HTTP client still receiving its response must allow
 the reload to proceed. A connected request whose unfinished render was canceled can retry against the refreshed snapshot. TLC checks these properties for one reload, one page
 request that can retry, and one shared Markdown render that can outlive that request.
 
-Run from the repository root with Java 21 and the repository's .NET SDK:
-
-```sh
-dotnet tool restore
-dotnet pwsh tests/DevRefresh/Check-DevRefresh.ps1
-```
-
-Pass `-ToolsJar /path/to/tla2tools.jar` to use a local copy of the pinned jar.
-Counterexample diagrams are written to `artifacts/models/DevRefresh/traces.md`.
-
-| Configuration | Expected outcome |
+| Protocol | Expected outcome |
 | --- | --- |
-| `Ordered.cfg` | Cleanup excludes active writers. A pending HTTP send allows the new snapshot to be installed once render work is done. |
-| `SkipSharedJoin.cfg` | A client disconnects while Markdown is still rendering. Joining only the top-level page leaves its shared writer active during cleanup. |
-| `AdmitBeforeCleanup.cfg` | A request starts writing against the new snapshot before the previous snapshot's images have been cleaned up. |
-| `DropRetry.cfg` | Ending a connected request on lifetime cancellation loses its opportunity to retry. |
-| `WaitForSend.cfg` | A completed render with a pending HTTP send disables installation of the new snapshot. |
+| `Ordered` | Cleanup excludes active writers. A pending HTTP send allows the new snapshot to be installed once render work is done. |
+| `SkipSharedJoin` | A client disconnects while Markdown is still rendering. Joining only the top-level page leaves its shared writer active during cleanup. |
+| `AdmitBeforeCleanup` | A request starts writing against the new snapshot before the previous snapshot's images have been cleaned up. |
+| `DropRetry` | Ending a connected request on lifetime cancellation loses its opportunity to retry. |
+| `WaitForSend` | A completed render with a pending HTTP send disables installation of the new snapshot. |
 
 | Model action | Corresponding operation |
 | --- | --- |
@@ -40,4 +30,4 @@ registration are atomic. The enabled-action check for response independence asks
 whether installation *can proceed* even if the client stops reading indefinitely.
 The retry check similarly tests eligibility after cancellation. Task scheduling fairness, consecutive reloads, I/O failures, routes and the contents
 of image files are outside the model. The cancellation and response tests exercise
-the corresponding server code. [SiteCancellationTests](../Kiji.Tests/SiteCancellationTests.cs) · [DevServerTests](../Kiji.Tests/DevServerTests.cs)
+the corresponding server code. [SiteCancellationTests](../../tests/Kiji.Tests/SiteCancellationTests.cs) · [DevServerTests](../../tests/Kiji.Tests/DevServerTests.cs)

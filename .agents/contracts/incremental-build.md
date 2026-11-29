@@ -5,7 +5,7 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
 
 ## Reuse
 
-The [page reuse model](../../tests/PageReuse/README.md) compares a carried or newly rendered
+The [page reuse model](../../specs/PageReuse/README.md) compares a carried or newly rendered
 page with a fresh render of one tracked input.
 
 - Ambiguity falls back to rendering: an unknown dependency kind or an unreadable manifest
@@ -76,7 +76,7 @@ page with a fresh render of one tracked input.
   ImageAssetProcessorRegistrationTests.CustomProcessor_PublishesReusesOutput_AndHonorsOwnership)
 - Every referring page records the shared `_images/` outputs and recipes sufficient for
   cache-only repair. (enforced by:
-  tests/SharedImages/Check-SharedImages.ps1,
+  specs/SharedImages/SharedImages.tla,
   IncrementalBuildTests.SharedImages_TrackAllReferrersRestoreRepairAndCollectOnlyAfterLastReference,
   IncrementalBuildTests.CacheOnly_RepairsImagesWithoutRenderingHtml)
 - Reused pages may keep older custom processor results while newly rendered pages reference
@@ -109,7 +109,7 @@ page with a fresh render of one tracked input.
 
 ## Publication
 
-The [TLA+ publication model](../../tests/CachePublish/README.md) checks the order of
+The [TLA+ publication model](../../specs/CachePublish/README.md) checks the order of
 HTML bundle writes, manifest replacement and collection under process interruption; change
 that order with the `model` skill.
 
@@ -121,16 +121,16 @@ that order with the `model` skill.
   and abandoned work is removed before the next execution. (enforced by:
   IncrementalBuildTests.DevelopmentImageCleanupFailure_DoesNotPreventRefreshAndRetries)
 - Builds sharing a cache are serialized with a lease; page work stays parallel. (enforced by:
-  tests/CachePublish/Check-CachePublish.ps1,
+  specs/CachePublish/CachePublish.tla,
   IncrementalBuildTests.ConcurrentPublish_SerializesCacheTransactions)
 - The complete immutable HTML bundle is published before its manifest is atomically replaced; a
   failure keeps the last successful manifest and bundle, and retired files are collected
-  afterward. (enforced by: tests/CachePublish/Check-CachePublish.ps1,
+  afterward. (enforced by: specs/CachePublish/CachePublish.tla,
   IncrementalBuildTests.FailedBuild_KeepsPreviousManifestAndCanRecover,
   IncrementalBuildTests.SuccessfulBuild_ReplacesCachedHtmlAndCollectsRetiredBlobs)
 - No-change builds keep manifest and bundle; cache-only restores may update output stamps
   without replacing HTML. (enforced by:
-  tests/CachePublish/Check-CachePublish.ps1,
+  specs/CachePublish/CachePublish.tla,
   IncrementalBuildTests.UnchangedBuild_PreservesManifest_AndRestoreOnlyUpdatesStamps,
   IncrementalBuildTests.SecondBuild_NoChanges_SkipsPagesAndKeepsOutputsIdentical)
 - Code changes need not load old HTML; uncacheable pages keep metadata only. [untested]
@@ -153,7 +153,8 @@ that order with the `model` skill.
   IncrementalBuildTests.DevelopmentBuiltInImages_ReusesVariantsAcrossReloadAndRestart,
   IncrementalBuildTests.DevelopmentCustomImages_CollectRetiredVariantsOnReload)
 - Dev reloads never wait for response transmission. (enforced by:
-  tests/DevRefresh/Check-DevRefresh.ps1, DevServerTests.ContentRefresh_DoesNotCancelOrWaitForResponseTransmission)
+  specs/DevRefresh/DevRefresh.tla,
+  DevServerTests.ContentRefresh_DoesNotCancelOrWaitForResponseTransmission)
 - Ordinary saves and watcher errors do not recreate native watchers; only retargeted content
   links replace theirs. (enforced by:
   DevServerTests.Serve_ReplacedContentDirectoryStillReceivesChanges,

@@ -1,6 +1,13 @@
 ---------------------------- MODULE DevRefresh ----------------------------
 CONSTANT Protocol
-ASSUME Protocol \in {"Ordered", "SkipSharedJoin", "AdmitBeforeCleanup", "WaitForSend", "DropRetry"}
+\* specs/Check.java runs each mutation and requires it to violate the named invariant.
+Mutations == [
+    SkipSharedJoin     |-> "CleanupExcludesWriters",
+    AdmitBeforeCleanup |-> "CleanupExcludesWriters",
+    WaitForSend        |-> "RefreshIndependentOfSend",
+    DropRetry          |-> "ConnectedRequestCanRetry"
+]
+ASSUME Protocol \in {"Ordered"} \cup DOMAIN Mutations
 VARIABLES refresh, request, sharedWriter
 
 Init ==

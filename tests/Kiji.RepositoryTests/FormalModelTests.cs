@@ -9,7 +9,7 @@ public sealed partial class FormalModelTests
     public void ModelWorkflowsRunWhenModeledSourceChanges()
     {
         var workflows = RepositoryFiles.List(".github/workflows").ToDictionary(path => path, RepositoryFiles.ReadText, StringComparer.Ordinal);
-        var models = RepositoryFiles.List("tests/*.tla").Select(path => path[..path.LastIndexOf('/')]).Distinct(StringComparer.Ordinal).ToList();
+        var models = RepositoryFiles.List("specs/*.tla").Select(path => path[..path.LastIndexOf('/')]).Distinct(StringComparer.Ordinal).ToList();
         Assert.NotEmpty(models);
 
         var failures = models.SelectMany(model => Failures(model, workflows)).ToList();
@@ -22,12 +22,12 @@ public sealed partial class FormalModelTests
     [Fact]
     public void UncoveredSourceFailsTheCheck()
     {
-        var workflow = ".github/workflows/cache-publish-model.yml";
+        var workflow = ".github/workflows/specs.yml";
         var text = RepositoryFiles.ReadText(workflow).Replace("      - 'src/Kiji.Hosting/SiteEngine.cs'\n", string.Empty, StringComparison.Ordinal);
 
-        var failures = Failures("tests/CachePublish", new Dictionary<string, string> { [workflow] = text }).ToList();
+        var failures = Failures("specs/CachePublish", new Dictionary<string, string> { [workflow] = text }).ToList();
 
-        Assert.Equal([$"{workflow}: add 'src/Kiji.Hosting/SiteEngine.cs' to the paths filter; tests/CachePublish/README.md maps the model to it."], failures);
+        Assert.Equal([$"{workflow}: add 'src/Kiji.Hosting/SiteEngine.cs' to the paths filter; specs/CachePublish/README.md maps the model to it."], failures);
     }
 
     private static IEnumerable<string> Failures(string model, IReadOnlyDictionary<string, string> workflows)
@@ -39,7 +39,7 @@ public sealed partial class FormalModelTests
             yield break;
         }
 
-        var runner = $"{model}/Check-{model[(model.LastIndexOf('/') + 1)..]}.ps1";
+        const string runner = "specs/Check.java";
         var workflow = workflows.FirstOrDefault(entry => entry.Value.Contains(runner, StringComparison.Ordinal));
         if (workflow.Key is null)
         {

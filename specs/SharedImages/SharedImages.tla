@@ -1,6 +1,12 @@
 ---------------------------- MODULE SharedImages ----------------------------
 CONSTANT Protocol
-ASSUME Protocol \in {"Ordered", "OnlyFirstPage", "CollectBeforeCommit", "SkipCollection"}
+\* specs/Check.java runs each mutation and requires it to violate the named invariant.
+Mutations == [
+    OnlyFirstPage       |-> "PublishedImagesAvailable",
+    CollectBeforeCommit |-> "PublishedImagesAvailable",
+    SkipCollection      |-> "RetiredImagesCollected"
+]
+ASSUME Protocol \in {"Ordered"} \cup DOMAIN Mutations
 
 Pages == {"article", "index"}
 Hashes == {"old", "new"}

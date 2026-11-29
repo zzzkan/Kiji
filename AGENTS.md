@@ -41,6 +41,7 @@ page reads, and `.agents/contracts/cold-publish.md` before touching publish star
 - Pass no extra flags to `dotnet test`: they reach Microsoft.Testing.Platform. Run it from a
   test project to select that level.
 - Scripts are PowerShell run with `dotnet tool restore` once, then `dotnet pwsh <script>.ps1`.
+  TLA+ specs are the exception: `java specs/Check.java` with JDK 17 or later.
 - Outside the C# that KR0004 checks, omit comments the code makes redundant. Keep only a fact
   the code cannot state and no check enforces, such as a security invariant or an external
   constraint, and directives that tools consume.

@@ -3,7 +3,8 @@
 Run `dotnet test -c Release` here for package tests, or at the repository root
 for every test project. The `*.Tests` projects check library behavior without building
 consumer projects. `Kiji.PackageTests` checks the NuGet package through `dotnet`
-and HTTP on Windows, Linux and macOS. The watch scenario is skipped on macOS:
+and HTTP. On pushes and pull requests to `main`, CI runs the same packed version of
+Kiji against both .NET 10 and .NET 11 sites on Windows, Linux and macOS. The watch scenario is skipped on macOS:
 on GitHub's runners it stopped the whole runner after `dotnet watch` reported
 the compilation error, for a reason not yet found. Run it locally on macOS to
 investigate; `KIJI_TEST_TRACE` shows the last step reached.
@@ -15,7 +16,8 @@ investigate; `KIJI_TEST_TRACE` shows the last step reached.
 | Windows cleanup | Cleanup waits for a held file lock to be released | Covers the workspace cleanup used after stopping the consumer's process tree. |
 
 `PackageFixture` packs Kiji once (or uses `KIJI_TEST_PACKAGE` from CI), prepares
-the consumer and cleans up. `Fixture/` holds its source template.
+the consumer and cleans up. Set `KIJI_TEST_CONSUMER_SDK=11.0.100` with the .NET 11
+SDK installed to run the same scenarios against a `net11.0` site. `Fixture/` holds its source template.
 `RunningCommand` runs `dotnet`, includes a bounded log tail in failures and
 stops the processes it started. Its waits are bounded: a process that outlives
 the command and keeps its output open is noted in the log tail, never awaited.

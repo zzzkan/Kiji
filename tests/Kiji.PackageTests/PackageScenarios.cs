@@ -22,7 +22,7 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         fixture.Write("Site/dist/previous.json", "{}");
         await fixture.DotnetAsync("publish", project, "-c", "Release");
         var (runtimeIdentifier, images) = await fixture.ResolveRuntimeImagesAsync(project);
-        var buildDirectory = Path.Combine(fixture.Site, "bin", "Release", "net10.0", runtimeIdentifier);
+        var buildDirectory = Path.Combine(fixture.Site, "bin", "Release", fixture.ConsumerFramework, runtimeIdentifier);
         Assert.True(File.Exists(Path.Combine(buildDirectory, "publish", "index.html")));
         Assert.False(File.Exists(Path.Combine(buildDirectory, "dist", "previous.json")));
         Assert.False(File.Exists(Path.Combine(fixture.Site, "dist", "index.html")));

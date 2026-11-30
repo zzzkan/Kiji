@@ -17,6 +17,8 @@ public sealed class PackageFixture : IAsyncLifetime
     private string _root = "";
     private string _version = "";
     private string _globalPackages = "";
+    private Version? _consumerSdk;
+    internal string ConsumerFramework => _consumerSdk is null ? "net10.0" : $"net{_consumerSdk.Major}.{_consumerSdk.Minor}";
     private string Work => Path.Combine(_root, "work");
     internal string Site => Path.Combine(Work, "Site");
     private string Packages => Path.Combine(_root, "packages");
@@ -35,6 +37,7 @@ public sealed class PackageFixture : IAsyncLifetime
         _root = Path.Combine(_repository, "artifacts", "package-tests");
         using var configuration = new ConfigurationManager();
         configuration.AddEnvironmentVariables();
+        if (configuration["KIJI_TEST_CONSUMER_SDK"] is { Length: > 0 } sdk) { _consumerSdk = Version.Parse(sdk); }
         _watchdog = new ScenarioWatchdog(configuration["KIJI_TEST_TRACE"] is { Length: > 0 } trace ? trace : null);
         RunningCommand.Trace = _watchdog.Trace;
         var locations = await RunningCommand.RunAsync(_repository, "nuget", "locals", "global-packages", "--list");
@@ -99,7 +102,8 @@ public sealed class PackageFixture : IAsyncLifetime
 
     private async Task PreparePackagesAsync(XElement metadata, JsonDocument runtimeGraph, string feed)
     {
-        Write("Directory.Build.props", "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>");
+        SelectConsumerSdk();
+        Write("Directory.Build.props", $"<Project><PropertyGroup><TargetFramework>{ConsumerFramework}</TargetFramework></PropertyGroup></Project>");
         Write("Directory.Build.targets", "<Project />");
         Write("Directory.Packages.props", "<Project><PropertyGroup><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup></Project>");
         Write("NuGet.Config", "<configuration><packageSources><clear/><add key=\"nuget\" value=\"https://api.nuget.org/v3/index.json\"/></packageSources><fallbackPackageFolders><clear/></fallbackPackageFolders></configuration>");
@@ -139,9 +143,10 @@ public sealed class PackageFixture : IAsyncLifetime
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 File.Copy(source, destination);
             }
+            SelectConsumerSdk();
             Write("Directory.Build.props", $"""
                 <Project><PropertyGroup>
-                  <TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+                  <TargetFramework>{ConsumerFramework}</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
                   <RestorePackagesPath>{SecurityElement.Escape(Packages)}</RestorePackagesPath>
                   <RestoreFallbackFolders>{SecurityElement.Escape(_globalPackages)}</RestoreFallbackFolders>
                   <CreateHardLinksForCopyLocalIfPossible>true</CreateHardLinksForCopyLocalIfPossible>
@@ -165,6 +170,14 @@ public sealed class PackageFixture : IAsyncLifetime
         {
             await DeleteOwnedAsync(Work);
             _watchdog?.Trace($"scenario {scenario} ({sdk}) cleaned up");
+        }
+    }
+
+    private void SelectConsumerSdk()
+    {
+        if (_consumerSdk is not null)
+        {
+            Write("global.json", JsonSerializer.Serialize(new { sdk = new { version = _consumerSdk.ToString(), rollForward = "latestFeature" } }));
         }
     }
 

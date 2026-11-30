@@ -21,7 +21,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       NUGET_PACKAGES: ${{ github.workspace }}/artifacts/nuget-packages
     steps:
@@ -33,6 +33,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+          dotnet-version: 11.0.x
 
       - name: Build
         run: dotnet build -c Release
@@ -80,6 +81,13 @@ jobs:
           }
           while ($null -ne ($line = $trace.ReadLine())) { $line }
           exit $test.ExitCode
+
+      - name: Package scenarios with a .NET 11 consumer
+        timeout-minutes: 10
+        working-directory: tests/Kiji.PackageTests
+        env:
+          KIJI_TEST_CONSUMER_SDK: 11.0.100
+        run: dotnet test -c Release
 
       - name: Build docs
         if: matrix.os == 'ubuntu-latest'

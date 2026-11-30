@@ -7,7 +7,9 @@ section: Introduction
 
 Start with the Blog template for a ready-to-customize site, or build a minimal blog from
 scratch. Both require the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-or later; run `dotnet --version` to check.
+or later. To use .NET 11, install the .NET 11 SDK and set the site project's
+`TargetFramework` to `net11.0`. Run `dotnet --version` in the project directory to check
+which SDK is active.
 
 ## Start from a template
 

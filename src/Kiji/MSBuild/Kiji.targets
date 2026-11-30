@@ -34,6 +34,11 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);content/**;dist/**</DefaultItemExcludes>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(_KijiIsSiteApp)' == 'true' and '$(HotReloadBrowserToolsAssetPrefix)' == '' and $([MSBuild]::VersionGreaterThanOrEquals('$(NETCoreSdkVersion)', '11.0.100'))">
+    <HotReloadBrowserToolsAssetPrefix>Microsoft.NET.Sdk.BlazorWeb.HotReload</HotReloadBrowserToolsAssetPrefix>
+    <HotReloadBrowserToolsInitializerFile>$(MSBuildSDKsPath)/Microsoft.NET.Sdk.Web/Targets/HotReload/Microsoft.NET.Sdk.BlazorWeb.HotReload.lib.module.js</HotReloadBrowserToolsInitializerFile>
+  </PropertyGroup>
+
   <Target Name="KijiRequireRuntimeIdentifier" BeforeTargets="ResolvePackageAssets"
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(RuntimeIdentifier)' == '' and '$(DesignTimeBuild)' != 'true'">
     <Error Code="KIJI1007"
@@ -71,7 +76,7 @@
     <RuntimeHostConfigurationOption Include="Kiji.ProjectDirectory" Value="$(MSBuildProjectDirectory)" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(_KijiIsSiteApp)' == 'true' and '$(DotNetWatchBuild)' == 'true'">
+  <ItemGroup Condition="'$(_KijiIsSiteApp)' == 'true'">
     <ProjectCapability Include="AspNetCore" />
   </ItemGroup>
 
@@ -114,7 +119,6 @@
                                        AdditionalProbingPaths="@(AdditionalProbingPath)"
                                        IsSelfContained="$(SelfContained)"
                                        WriteIncludedFrameworks="$(_WriteIncludedFrameworks)"
-                                       GenerateRuntimeConfigDevFile="false"
                                        AlwaysIncludeCoreFramework="$(AlwaysIncludeCoreFrameworkInRuntimeConfig)" />
 
     <Exec Command="&quot;$(_KijiDotNetHost)&quot; exec --runtimeconfig &quot;$(_KijiDir)publish.runtimeconfig.json&quot; &quot;$(TargetPath)&quot;"

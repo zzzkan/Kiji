@@ -5,4 +5,8 @@
     <ProjectReference Include="../Kiji.Testing/Kiji.Testing.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="../../specs/CachePublish/traces/*.trace" Link="specs/CachePublish/traces/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

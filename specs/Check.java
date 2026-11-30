@@ -28,9 +28,13 @@ public class Check {
     static final Path SPECS = Path.of("specs");
     static Path jar;
 
-    record Run(String spec, String protocol, String invariant) {
+    record Run(String spec, String protocol, String invariant, Path trace) {
+        Run(String spec, String protocol, String invariant) {
+            this(spec, protocol, invariant, null);
+        }
+
         String name() {
-            return spec + "/" + protocol;
+            return trace == null ? spec + "/" + protocol : spec + "/trace/" + scenario(trace);
         }
     }
 
@@ -93,7 +97,49 @@ public class Check {
         var runs = new ArrayList<Run>();
         runs.add(new Run(spec, protocolOf(cfg), null));
         mutations.forEach((protocol, invariant) -> runs.add(new Run(spec, protocol, invariant)));
+
+        var traces = traces(spec);
+        var traceSpec = Files.exists(SPECS.resolve(spec).resolve(spec + "Trace.tla"));
+        if (!traces.isEmpty() && !traceSpec) {
+            problems.add(spec + ": traces/ needs " + spec + "Trace.tla to map each event to an action.");
+        } else if (traceSpec && traces.isEmpty()) {
+            problems.add(spec + ": " + spec + "Trace.tla replays nothing; add traces/<scenario>.trace recorded by a test.");
+        }
+        traces.forEach(trace -> runs.add(new Run(spec, protocolOf(cfg), null, trace)));
         return runs;
+    }
+
+    static List<Path> traces(String spec) throws IOException {
+        var directory = SPECS.resolve(spec).resolve("traces");
+        if (!Files.isDirectory(directory)) {
+            return List.of();
+        }
+        try (var files = Files.list(directory)) {
+            return files.filter(file -> file.toString().endsWith(".trace")).sorted().collect(Collectors.toList());
+        }
+    }
+
+    static String scenario(Path trace) {
+        var name = trace.getFileName().toString();
+        return name.substring(0, name.length() - ".trace".length());
+    }
+
+    static List<String> events(Path trace) throws IOException {
+        return Files.readAllLines(trace, StandardCharsets.UTF_8).stream()
+            .map(String::trim).filter(line -> !line.isEmpty()).collect(Collectors.toList());
+    }
+
+    static String traceData(List<String> events) {
+        var tuples = events.stream().map(event -> Arrays.stream(event.split("\\s+"))
+                .map(token -> {
+                    if (!token.matches("\\w+")) {
+                        throw new IllegalArgumentException("Trace tokens are words: " + event);
+                    }
+                    return token.equals("TRUE") || token.equals("FALSE") ? token : "\"" + token + "\"";
+                })
+                .collect(Collectors.joining(", ", "<<", ">>")))
+            .collect(Collectors.joining(",\n    ", "<<\n    ", "\n>>"));
+        return "---- MODULE TraceData ----\nTrace == " + tuples + "\n====\n";
     }
 
     // The source-file launcher starts before the tools jar is on its classpath.
@@ -124,17 +170,38 @@ public class Check {
             Files.copy(source.resolve(run.spec() + ".tla"), work.resolve(run.spec() + ".tla"));
             var cfg = Files.readString(source.resolve(run.spec() + ".cfg"))
                 .replaceFirst("(?m)^CONSTANT Protocol = \"\\w+\"$", "CONSTANT Protocol = \"" + run.protocol() + "\"");
-            Files.writeString(work.resolve(run.spec() + ".cfg"), cfg);
+            var module = run.spec();
+            List<String> events = List.of();
+            if (run.trace() != null) {
+                module = run.spec() + "Trace";
+                events = events(run.trace());
+                Files.copy(source.resolve(module + ".tla"), work.resolve(module + ".tla"));
+                Files.writeString(work.resolve("TraceData.tla"), traceData(events));
+                cfg = cfg.replaceFirst("(?m)^INIT Init$", "INIT TraceInit").replaceFirst("(?m)^NEXT Next$", "NEXT TraceNext")
+                    + "\nINVARIANT Unconsumed\n";
+            }
+            Files.writeString(work.resolve(module + ".cfg"), cfg);
 
             var java = ProcessHandle.current().info().command().orElse("java");
             var process = new ProcessBuilder(java, "-XX:+UseParallelGC", "-cp", jar.toString(),
                     "tlc2.TLC", "-workers", "1", "-fp", "0", "-metadir", work.resolve("states").toString(),
-                    "-config", run.spec() + ".cfg", run.spec() + ".tla")
+                    "-config", module + ".cfg", module + ".tla")
                 .directory(work.toFile()).redirectErrorStream(true).start();
             var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             var code = process.waitFor();
             var lines = Arrays.asList(output.split("\\R"));
 
+            if (run.trace() != null) {
+                if (code == 12 && lines.contains("Error: Invariant Unconsumed is violated.")) {
+                    return new Result(run, true, "accepts all " + events.size() + " events", output);
+                }
+                var matched = Pattern.compile("^/\\\\ consumed = (\\d+)$", Pattern.MULTILINE).matcher(output).results()
+                    .mapToInt(match -> Integer.parseInt(match.group(1))).max();
+                return code == 11 && matched.isPresent() && matched.getAsInt() < events.size()
+                    ? new Result(run, false, "rejects event " + (matched.getAsInt() + 1) + " (" + events.get(matched.getAsInt())
+                        + "): no action of the model matches it", output)
+                    : new Result(run, false, "expected every event to match, TLC exited " + code, output);
+            }
             if (run.invariant() == null) {
                 var states = lines.stream().filter(line -> line.contains("distinct states found")).findFirst().orElse("");
                 return code == 0 && lines.contains("Model checking completed. No error has been found.")

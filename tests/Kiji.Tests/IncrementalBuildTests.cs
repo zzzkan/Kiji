@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Kiji.Tests;
 
-public sealed class IncrementalBuildTests : IDisposable
+public sealed partial class IncrementalBuildTests : IDisposable
 {
     private readonly string _testDir;
 

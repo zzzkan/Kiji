@@ -396,6 +396,7 @@ internal sealed class IncrementalBuildPlanner(
             {
                 using (var stream = new FileStream(htmlPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024))
                 {
+                    CachePublicationTrace.Record(CachePublicationStep.BeginBundle, htmlFile);
                     foreach (var page in manifest.Pages)
                     {
                         page.HtmlOffset = checked((int)stream.Position);
@@ -405,18 +406,27 @@ internal sealed class IncrementalBuildPlanner(
                         stream.Write(html.Span);
                     }
                 }
+                CachePublicationTrace.Record(CachePublicationStep.FinishBundle, htmlFile);
                 manifest = manifest with { HtmlFile = htmlFile };
                 WriteManifest(manifest);
             }
-            catch { File.Delete(htmlPath); throw; }
+            catch
+            {
+                File.Delete(htmlPath);
+                CachePublicationTrace.Record(CachePublicationStep.DiscardBundle, htmlFile);
+                throw;
+            }
+            CachePublicationTrace.Record(CachePublicationStep.ReplaceManifest, htmlFile);
         }
         else
         {
             manifest = manifest with { HtmlFile = previous.HtmlFile };
-            if (_stampsChanged || !OutputStampsValid)
+            var writeStamps = _stampsChanged || !OutputStampsValid;
+            if (writeStamps)
             {
                 WriteManifest(manifest);
             }
+            CachePublicationTrace.Record(writeStamps ? CachePublicationStep.ReuseBundleWritingStamps : CachePublicationStep.ReuseBundle, previous.HtmlFile);
         }
         Collect(manifest);
     }
@@ -433,7 +443,12 @@ internal sealed class IncrementalBuildPlanner(
         File.Delete(Path.Combine(cacheDirectory, "build-manifest.json"));
         foreach (var path in Directory.EnumerateFiles(cacheDirectory, "html-*.bin"))
         {
-            if (Path.GetFileName(path) != manifest.HtmlFile) { File.Delete(path); }
+            var name = Path.GetFileName(path);
+            if (name != manifest.HtmlFile)
+            {
+                File.Delete(path);
+                CachePublicationTrace.Record(CachePublicationStep.CollectOne, name);
+            }
         }
         var work = Path.GetFullPath(Path.Combine(cacheDirectory, "work"));
         var cacheRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cacheDirectory));

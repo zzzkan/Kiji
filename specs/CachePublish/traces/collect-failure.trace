@@ -1,0 +1,9 @@
+Acquire a
+BeginBundle a
+FinishBundle a
+ReplaceManifest a
+Abort a
+Acquire b
+ReuseBundle b a FALSE
+CollectOne b old
+Release b

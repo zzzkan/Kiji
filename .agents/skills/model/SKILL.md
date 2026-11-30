@@ -33,6 +33,24 @@ or splits, update the mapping and the workflow's path filter together.
   the guarantee changed; otherwise the code is the bug.
 - An action no longer has a corresponding operation: delete it.
 
+## Replay traces
+
+A model checks a design; a trace checks that the shipped code takes the model's paths. A
+model with `traces/` has a `<Name>Trace.tla` that maps each recorded event to its action, and
+`Check.java` requires every committed trace to be accepted with all invariants holding.
+
+- The code reports steps through an internal `AsyncLocal` observer that only tests set, at
+  the boundary its action names, while the lease or lock that orders it is held.
+- A test in the lowest project that can publish records each scenario and fails unless the
+  steps equal `traces/<scenario>.trace`. Name nondeterministic values by role (attempts by
+  lease order, bundles by writer), so the file is the same on every run.
+- Inject a failure by throwing from the observer after a step; name its release separately
+  (`Abort`), since the code's cleanup runs and a process kill's would not.
+- When the code's steps change on purpose, replace the file with the test's output and rerun
+  the checker. A rejected event is labeled like a violation below.
+
+`CachePublish` is the example.
+
 To see whether a model has the transitions you expect, run TLC with
 `-dump dot,actionlabels <file>` on its passing configuration and read the graph.
 

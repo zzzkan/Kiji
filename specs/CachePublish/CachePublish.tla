@@ -6,6 +6,7 @@ CONSTANT Protocol
 Mutations == [
     EarlyPublish     |-> "ManifestPointsToCompleteBundle",
     EarlyCollect     |-> "ManifestPointsToCompleteBundle",
+    DiscardPublished |-> "ManifestPointsToCompleteBundle",
     NoLease          |-> "OneWriter",
     RewriteUnchanged |-> "ReuseKeepsPublication",
     SkipStampWrite   |-> "ReuseKeepsPublication",
@@ -17,9 +18,9 @@ VARIABLES stage, bundle, manifest, previous
 Attempts == {"a", "b"}
 Names == Attempts \cup {"old"}
 ReuseStages == {"collectUnchanged", "collectStamps"}
-Terminal == {"done", "crashed"}
+Terminal == {"done", "failed", "crashed"}
 Stages == {"pending", "holding", "writing", "ready", "publishedWriting",
-           "collecting"} \cup ReuseStages \cup Terminal
+           "collecting", "discarded"} \cup ReuseStages \cup Terminal
 Contents == {"absent", "partial", "complete"}
 ManifestValues == [html : Names, writtenBy : Names]
 Active == {p \in Attempts : stage[p] \notin Terminal \cup {"pending"}}
@@ -90,10 +91,19 @@ CollectOne(p) ==
     /\ UNCHANGED <<stage, manifest, previous>>
 
 Release(p) ==
-    /\ stage[p] \in ReuseStages \cup {"collecting"}
-    /\ OtherBundles(p) = {}
-    /\ stage' = [stage EXCEPT ![p] = "done"]
+    /\ \/ stage[p] \in ReuseStages \cup {"collecting"} /\ OtherBundles(p) = {}
+          /\ stage' = [stage EXCEPT ![p] = "done"]
+       \/ stage[p] = "discarded" /\ stage' = [stage EXCEPT ![p] = "failed"]
     /\ UNCHANGED <<bundle, manifest, previous>>
+
+\* An exception before the manifest names the new bundle deletes it while the
+\* attempt still holds the lease; Release then unwinds as a failure.
+Discard(p) ==
+    /\ \/ stage[p] \in {"writing", "ready"}
+       \/ Protocol = "DiscardPublished" /\ stage[p] = "collecting"
+    /\ stage' = [stage EXCEPT ![p] = "discarded"]
+    /\ bundle' = [bundle EXCEPT ![p] = "absent"]
+    /\ UNCHANGED <<manifest, previous>>
 
 \* Process termination releases the lease and preserves the modeled disk state.
 Crash(p) ==
@@ -104,7 +114,7 @@ Crash(p) ==
 Advance(p) ==
     \/ Acquire(p) \/ BeginBundle(p) \/ FinishBundle(p) \/ ReplaceManifest(p)
     \/ \E stampsChanged \in BOOLEAN : ReuseBundle(p, stampsChanged)
-    \/ CollectOne(p) \/ Release(p)
+    \/ CollectOne(p) \/ Discard(p) \/ Release(p)
 
 Finished == \A p \in Attempts : stage[p] \in Terminal
 Next ==

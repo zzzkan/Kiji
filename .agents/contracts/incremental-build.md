@@ -120,7 +120,9 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
   failure before the replacement preserves the previous generation. Collection afterward
   must retain the newly referenced bundle. (enforced by:
   IncrementalBuildTests.FailedBuild_KeepsPreviousManifestAndCanRecover,
-  IncrementalBuildTests.SuccessfulBuild_ReplacesCachedHtmlAndCollectsRetiredBlobs)
+  IncrementalBuildTests.SuccessfulBuild_ReplacesCachedHtmlAndCollectsRetiredBlobs,
+  IncrementalBuildTests.CachePublish_RecordsTheTraceTheModelReplays,
+  specs/CachePublish/CachePublishTrace.tla)
 - No-change builds keep manifest and bundle; cache-only restores may update output stamps
   without replacing HTML. (enforced by:
   IncrementalBuildTests.UnchangedBuild_PreservesManifest_AndRestoreOnlyUpdatesStamps,

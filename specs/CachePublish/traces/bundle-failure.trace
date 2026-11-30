@@ -1,0 +1,10 @@
+Acquire a
+BeginBundle a
+DiscardBundle a
+Abort a
+Acquire b
+BeginBundle b
+FinishBundle b
+ReplaceManifest b
+CollectOne b old
+Release b

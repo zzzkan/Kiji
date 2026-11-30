@@ -12,6 +12,7 @@ releases the lease, the remaining publish must still be able to advance.
 | `Ordered` | Every invariant holds. |
 | `EarlyPublish` | Replacing the manifest while the bundle is being written exposes a partial bundle. |
 | `EarlyCollect` | Deleting the old bundle before replacing the manifest leaves its reference dangling. |
+| `DiscardPublished` | Deleting the new bundle on failure after the manifest names it leaves its reference dangling. |
 | `NoLease` | Two attempts write at once. |
 | `RewriteUnchanged` | Rewriting an unchanged manifest changes its write ID. |
 | `SkipStampWrite` | Changed stamps are not persisted. |
@@ -25,8 +26,25 @@ releases the lease, the remaining publish must still be able to advance.
 | `BeginBundle`, `FinishBundle` | [IncrementalBuildPlanner.SaveManifest](../../src/Kiji.Core/Generation/IncrementalBuildPlanner.cs) writes a fresh HTML bundle and closes the stream. |
 | `ReplaceManifest` | `WriteManifest` calls [ArtifactCache.WriteAtomic](../../src/Kiji.Core/Incremental/ArtifactCache.cs), which moves a temporary file over `manifest.json`. |
 | `ReuseBundle` | When options, code dependencies and entries match, `SaveManifest` keeps `previous.HtmlFile` and calls `WriteManifest` only when `_stampsChanged` is true or `OutputStampsValid` is false. |
+| `Discard` | `SaveManifest`'s `catch` deletes the new bundle when writing it or the manifest throws, before rethrowing. |
 | `CollectOne`, `Release` | `IncrementalBuildPlanner.Collect` keeps the bundle its manifest names and deletes the others one at a time; `SiteEngine` holds the lease until publication exits. |
 | `Crash` | Process termination closes the handle; `CacheLease.AcquireAsync` reopens the existing lock file with exclusive sharing. |
+
+## Traces
+
+[CachePublicationTrace](../../src/Kiji.Core/Incremental/CachePublicationTrace.cs) reports each
+step above, while the lease is held, to an observer that only tests set.
+`IncrementalBuildTests.CachePublish_RecordsTheTraceTheModelReplays` publishes real sites
+through each scenario in `traces/` and fails unless the recorded steps equal the committed
+file; `java specs/Check.java CachePublish` replays every file through `CachePublishTrace.tla`
+and fails unless each event is an enabled action and every invariant holds along the way.
+Together they check that the shipped code takes these paths of the model, not that it takes
+only paths of the model.
+
+Attempts are named in the order they take the lease and bundles by the attempt that wrote
+them (`old` for the one published before recording). `Abort` is the release of a publish that
+threw: tests inject the exception after a chosen step, which runs the `catch` and `finally`
+blocks that process termination would skip, so `Crash` without cleanup is not recorded.
 
 ## Assumptions
 

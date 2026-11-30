@@ -10,6 +10,9 @@ public sealed class StaticPagePlannerTests
     [InlineData("/blog/{slug?}/", "optional parameters")]
     [InlineData("/blog/{*slug}/", "catch-all parameters")]
     [InlineData("/blog/archive-{slug}/", "composite segment")]
+    [InlineData("/posts/..", "dot segments")]
+    [InlineData("/./posts/", "dot segments")]
+    [InlineData("/posts/../{slug}/", "dot segments")]
     public void UnsupportedRouteSyntax_FailsWithTemplateAndReason(string template, string reason)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => StaticPageDefinition.Create(template));

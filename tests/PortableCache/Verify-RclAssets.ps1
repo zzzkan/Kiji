@@ -34,7 +34,7 @@ $leafText | Set-Content (Join-Path $root 'leaf/wwwroot/leaf.txt')
 $dist = Join-Path $site 'dist'
 function Invoke-RclBuild([string] $label, [string[]] $arguments) {
     & dotnet @arguments "-p:RestorePackagesPath=$RunRoot/packages" *> (Join-Path $RunRoot "$label.log")
-    if ($LASTEXITCODE) { throw "RCL verification failed: $label. See $RunRoot." }
+    if ($LASTEXITCODE) { throw "RCL verification failed: $label." }
 }
 function Publish-Rcl([string] $label, [string] $color) {
     Invoke-RclBuild $label @('publish', $site, '-c', 'Release', '-o', $dist)

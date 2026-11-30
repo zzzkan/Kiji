@@ -12,7 +12,7 @@ authors are its users; `docs/content` specifies what they can rely on.
 | Same behavior, new structure | `refactor` |
 | Speed, or any performance number | `measure` |
 | A diff to review, your own before a pull request included | `review` |
-| An ordering, lease or interruption tests cannot reach, or code a TLA+ model covers | `model` |
+| An input space or an ordering, lease or interruption example tests cannot reach, or code a TLA+ model covers | `model` |
 | A correction, a broken rule, or lessons from a long task | `correct` |
 | docs/content, contracts or skills may have drifted | `audit` |
 

@@ -3,9 +3,6 @@
 What a publish or dev reload may reuse. Each statement names the tests or scripts that fail
 when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add the test).
 
-The TLA+ specs explore the operation orderings described in their READMEs. The checks
-listed under each contract below exercise the implementation.
-
 ## Reuse
 
 - Ambiguity falls back to rendering: an unknown dependency kind or an unreadable manifest
@@ -22,7 +19,8 @@ listed under each contract below exercise the implementation.
 - Route and deterministic parameter fingerprints must match; an unsupported value disables
   reuse. (enforced by: BuildFingerprintTests.SupportedScalars_HaveStableTypeSensitiveHashes,
   BuildFingerprintTests.UnsupportedValues_HaveNoFingerprint)
-- A carried page's recorded dependencies must match the inputs observed during planning. (enforced by:
+- A carried page's recorded dependencies must match the inputs observed during planning.
+  (enforced by:
   IncrementalBuildTests.IncrementalBuild_ChangedPost_MatchesFromScratchBuild,
   IncrementalEquivalenceTests.IncrementalBuild_AfterAnyEditSequence_MatchesFromScratchBuild)
 - Cached HTML bytes pass SHA-256 verification; missing or corrupt bytes rerender that page.
@@ -97,7 +95,8 @@ listed under each contract below exercise the implementation.
   reload. (enforced by:
   IncrementalBuildTests.ReusingAppForSameOutput_ReloadsContentAndMatchesFreshBuild)
 - Before publishing the manifest, the engine rechecks file inputs recorded by pages rendered
-  in this build. It joins verification on failure, and conflicting recorded reads fail. (enforced by:
+  in this build. It joins verification on failure, and conflicting recorded reads fail.
+  (enforced by:
   IncrementalBuildTests.InputChangedDuringRendering_DoesNotReplaceSuccessfulManifest)
 - A site-wide setting joins the options fingerprint, every new output is recorded, and
   identities stay source-relative so equivalent checkouts reuse the cache. (enforced by:

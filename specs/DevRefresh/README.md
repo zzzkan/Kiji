@@ -26,6 +26,6 @@ and a page starts against the new snapshot, relative to the cleanup interval.
 
 One reload, one page request and one shared render. Each registered render can write the
 same custom image throughout its lifetime. Snapshot-lock sections and registration are
-atomic. Client-visible retry and HTTP transmission are exercised by
-[ContentRefresh_RetriesAnUnsentResponseAgainstTheNewSnapshot](../../tests/Kiji.Tests/SiteCancellationTests.cs)
-and [ContentRefresh_DoesNotCancelOrWaitForResponseTransmission](../../tests/Kiji.Tests/DevServerTests.cs).
+atomic. Client-visible retry and HTTP transmission are covered by the `ContentRefresh_` tests in
+[SiteCancellationTests](../../tests/Kiji.Tests/SiteCancellationTests.cs) and
+[DevServerTests](../../tests/Kiji.Tests/DevServerTests.cs).

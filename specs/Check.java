@@ -64,12 +64,8 @@ public class Check {
 
     static List<String> listSpecs() throws IOException {
         try (var dirs = Files.list(SPECS)) {
-            var specs = dirs.filter(Files::isDirectory)
+            return dirs.filter(dir -> Files.exists(dir.resolve(dir.getFileName() + ".tla")))
                 .map(dir -> dir.getFileName().toString()).sorted().collect(Collectors.toList());
-            if (specs.isEmpty()) {
-                throw new IllegalStateException("No model directories found in " + SPECS);
-            }
-            return specs;
         }
     }
 

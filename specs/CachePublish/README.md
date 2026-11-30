@@ -34,9 +34,5 @@ One valid bundle and two attempts. File locking is exclusive and a same-director
 atomic. `writtenBy` stands for the stamp values, so retaining a manifest differs from
 rewriting one that names the same bundle. `RetryCanAdvance` asks only that a step is
 enabled; scheduling, time bounds and whether the host starts another publish are outside the
-model, as are power-loss durability, image blobs and the output directory.
-
-The model abstracts the planner’s choice of pages to reuse. A carried page uses the inputs
-observed during planning. Before publication, `VerifyInputs` rechecks file
-inputs recorded by pages rendered in this build. An edit to a file used only by a carried
-page after planning can therefore first appear in the next publish.
+model, as are power-loss durability, image blobs, the output directory and which pages the
+planner reuses.

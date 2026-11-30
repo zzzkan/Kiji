@@ -24,9 +24,8 @@ a README that maps each action to the C# it follows and states the assumptions. 
 
 ## When covered code changes
 
-Read the README's mapping table against the diff before running anything. The repository
-check verifies that linked source files exist and are covered by the CI path filter. When logic moves or splits, update the
-mapping and filter together and review the new action boundaries against the C# code.
+Read the README's mapping table against the diff before running anything. When logic moves
+or splits, update the mapping and the workflow's path filter together.
 
 - The model still describes the code: run the checker and cite its output.
 - The code now does something the model does not: update the action and the table in the

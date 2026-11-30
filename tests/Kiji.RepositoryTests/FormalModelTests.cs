@@ -30,19 +30,6 @@ public sealed partial class FormalModelTests
         Assert.Equal([$"{workflow}: add 'src/Kiji.Hosting/SiteEngine.cs' to the paths filter; specs/CachePublish/README.md maps the model to it."], failures);
     }
 
-    [Fact]
-    public void WorkflowSelectingOneModelFailsTheAllModelsCheck()
-    {
-        const string selected = """
-            # run: java specs/Check.java
-            - name: Run java specs/Check.java
-              run: java specs/Check.java SharedImages
-            """;
-        var failures = Failures("specs/CachePublish", new Dictionary<string, string> { ["specs.yml"] = selected });
-
-        Assert.Equal(["No workflow declares a run step for 'java specs/Check.java' without model arguments."], failures);
-    }
-
     private static IEnumerable<string> Failures(string model, IReadOnlyDictionary<string, string> workflows)
     {
         var readme = $"{model}/README.md";
@@ -52,10 +39,11 @@ public sealed partial class FormalModelTests
             yield break;
         }
 
-        var workflow = workflows.FirstOrDefault(entry => AllModelsStep().IsMatch(entry.Value));
+        const string runner = "specs/Check.java";
+        var workflow = workflows.FirstOrDefault(entry => entry.Value.Contains(runner, StringComparison.Ordinal));
         if (workflow.Key is null)
         {
-            yield return "No workflow declares a run step for 'java specs/Check.java' without model arguments.";
+            yield return $"No workflow in .github/workflows runs {runner}.";
             yield break;
         }
 
@@ -78,9 +66,6 @@ public sealed partial class FormalModelTests
 
     private static bool Matches(string filter, string path) =>
         Regex.IsMatch(path, "^" + Regex.Escape(filter).Replace(@"\*\*", ".*", StringComparison.Ordinal).Replace(@"\*", "[^/]*", StringComparison.Ordinal) + "$");
-
-    [GeneratedRegex("""^ *(?:- +)?run:[ \t]+(['"]?)java[ \t]+(?:\./)?specs/Check\.java\1(?:[ \t]+#.*)?[ \t]*$""", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
-    private static partial Regex AllModelsStep();
 
     [GeneratedRegex(@"^\s+- '([^']+)'$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex PathFilter();

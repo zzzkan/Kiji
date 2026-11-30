@@ -35,7 +35,7 @@ foreach ($mode in @('publish', 'no-build', 'compressed', 'compressed-no-build', 
     }
     $compressed = $mode -in @('compressed', 'compressed-no-build', 'project-compressed')
     & dotnet publish $site -c Release -o (Join-Path $site 'dist') "-p:RestorePackagesPath=$RunRoot/packages" @extra *> (Join-Path $RunRoot "minimal-$mode.log")
-    if ($LASTEXITCODE) { throw "Minimal site failed: $mode. See $RunRoot." }
+    if ($LASTEXITCODE) { throw "Minimal site failed: $mode." }
     $files = @(Get-ChildItem (Join-Path $site 'dist') -Recurse -File)
     $expected = if ($compressed) { @('index.html', 'index.html.br', 'index.html.gz') } else { @('index.html') }
     if (Compare-Object $expected @($files.Name | Sort-Object)) {

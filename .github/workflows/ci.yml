@@ -20,7 +20,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        dotnet: [10, 11]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -34,18 +33,16 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-          dotnet-version: ${{ matrix.dotnet }}.0.x
+          dotnet-version: 11.0.x
 
       - name: Build
         run: dotnet build -c Release
 
       - name: Repository checks
-        if: matrix.dotnet == 10
         working-directory: tests/Kiji.RepositoryTests
         run: dotnet test -c Release
 
       - name: Library tests
-        if: matrix.dotnet == 10
         shell: pwsh
         run: |
           foreach ($project in Get-ChildItem tests -Directory -Filter '*.Tests') {
@@ -57,6 +54,7 @@ jobs:
           }
 
       - name: Pack
+        id: pack
         shell: pwsh
         run: |
           dotnet pack src/Kiji -c Release --no-build -o artifacts/packages
@@ -67,29 +65,24 @@ jobs:
           if ($runtimePackages.Count -ne 6) { throw "Expected six Kiji.Runtime packages, found $($runtimePackages.Count)." }
           "KIJI_TEST_PACKAGE=$($packages[0].FullName)" >> $env:GITHUB_ENV
 
-      - name: Select consumer SDK
-        run: dotnet new globaljson --output artifacts/package-tests --sdk-version ${{ matrix.dotnet }}.0.100 --roll-forward latestFeature
+      - name: Restore tools
+        run: dotnet tool restore
 
-      - name: Package scenarios
+      - name: Package scenarios (.NET 10 SDK)
         timeout-minutes: 10
-        working-directory: tests/Kiji.PackageTests
-        shell: pwsh
         env:
-          KIJI_TEST_TRACE: ${{ runner.temp }}/package-scenarios.log
-        run: |
-          New-Item -ItemType File -Force $env:KIJI_TEST_TRACE | Out-Null
-          $test = Start-Process dotnet -ArgumentList 'test', '-c', 'Release' -NoNewWindow -PassThru
-          $null = $test.Handle
-          $trace = [IO.StreamReader]::new([IO.FileStream]::new($env:KIJI_TEST_TRACE, 'Open', 'Read', 'ReadWrite'))
-          while (-not $test.HasExited) {
-            while ($null -ne ($line = $trace.ReadLine())) { $line }
-            Start-Sleep -Milliseconds 500
-          }
-          while ($null -ne ($line = $trace.ReadLine())) { $line }
-          exit $test.ExitCode
+          KIJI_TEST_TRACE: ${{ runner.temp }}/package-scenarios-10.log
+        run: dotnet pwsh tests/Kiji.PackageTests/Invoke-PackageScenarios.ps1 -Sdk 10.0.100
+
+      - name: Package scenarios (.NET 11 SDK)
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          KIJI_TEST_TRACE: ${{ runner.temp }}/package-scenarios-11.log
+        run: dotnet pwsh tests/Kiji.PackageTests/Invoke-PackageScenarios.ps1 -Sdk 11.0.100
 
       - name: Build docs
-        if: matrix.os == 'ubuntu-latest' && matrix.dotnet == 10
+        if: matrix.os == 'ubuntu-latest'
         shell: pwsh
         run: |
           dotnet publish docs -c Release --no-build -o docs/dist
@@ -99,7 +92,7 @@ jobs:
           if ($republish -notmatch 'Generated 0 pages') { $republish; throw 'A publish with no changes rendered pages.' }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.os == 'ubuntu-latest' && matrix.dotnet == 10 && github.event_name == 'pull_request'
+        if: matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request'
         with:
           name: docs-site
           path: docs/dist
@@ -107,11 +100,9 @@ jobs:
           retention-days: 1
 
       - name: Repository scripts
-        if: matrix.dotnet == 10
         timeout-minutes: 10
         shell: bash
         run: |
-          dotnet tool restore
           dotnet pwsh tests/Scripts/Verify-ScriptSyntax.ps1
           if [ "$RUNNER_OS" = Linux ]; then
             npm install --no-save --no-package-lock playwright@1.64.1

@@ -3,8 +3,8 @@
 Run `dotnet test -c Release` here for package tests, or at the repository root
 for every test project. The `*.Tests` projects check library behavior without building
 consumer projects. `Kiji.PackageTests` checks the NuGet package through `dotnet`
-and HTTP. CI runs these scenarios on pushes and pull requests to `main`, using a matrix
-of Windows, Linux and macOS with .NET 10 and .NET 11. The watch scenario is skipped on macOS:
+and HTTP. CI runs these scenarios on Windows, Linux and macOS for pushes and pull requests
+to `main`, once with the .NET 10 SDK and once with the .NET 11 SDK. The watch scenario is skipped on macOS:
 on GitHub's runners it stopped the whole runner after `dotnet watch` reported
 the compilation error, for a reason not yet found. Run it locally on macOS to
 investigate; `KIJI_TEST_TRACE` shows the last step reached.
@@ -16,11 +16,10 @@ investigate; `KIJI_TEST_TRACE` shows the last step reached.
 | Windows cleanup | Cleanup waits for a held file lock to be released | Covers the workspace cleanup used after stopping the consumer's process tree. |
 
 `PackageFixture` packs Kiji once (or uses `KIJI_TEST_PACKAGE` from CI), prepares
-the consumer and cleans up. The consumer targets the SDK selected in
-`artifacts/package-tests`. To reproduce the .NET 11 CI run, run
-`dotnet new globaljson --output artifacts/package-tests --sdk-version 11.0.100 --roll-forward latestFeature`
-from the repository root before running the tests. Remove that `global.json` to use the
-repository SDK again. `Fixture/` holds its source template.
+the consumer and cleans up. The consumer uses, and targets, the SDK that
+`artifacts/package-tests/global.json` selects; without that file it uses the repository SDK.
+`dotnet pwsh tests/Kiji.PackageTests/Invoke-PackageScenarios.ps1 -Sdk 11.0.100` writes that
+file and runs the tests as CI does. `Fixture/` holds its source template.
 `RunningCommand` runs `dotnet`, includes a bounded log tail in failures and
 stops the processes it started. Its waits are bounded: a process that outlives
 the command and keeps its output open is noted in the log tail, never awaited.

@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageVersion Include="CsCheck" Version="4.9.1" />
     <PackageVersion Include="Markdig" Version="1.6.0" UsedBy="Kiji.Markdown" />
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.342" UsedBy="build" />
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" UsedBy="build" />

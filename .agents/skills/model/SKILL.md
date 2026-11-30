@@ -21,8 +21,9 @@ scope: they prove a hand-written model, not the C# that runs.
    threaten it: surrogates split across writes, `..` and separators, edit sequences.
 2. Break the code the way the property guards against and show the test fails; say so in
    the pull request.
-3. Seed every generator. A failure prints the seed and the smallest failing input, and the
-   fix commits that input as an example test.
+3. Write it with CsCheck. Its runs differ each time; a failure prints the seed and the
+   smallest failing input, `CsCheck_Seed` replays it, and the fix commits that input as an
+   example test.
 4. Do not generate inputs for library behavior. A generator does not replace the edit
    kinds `IncrementalEquivalenceTests` needs.
 

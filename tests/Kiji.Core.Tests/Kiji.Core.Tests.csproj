@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="CsCheck" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Kiji.Core/Kiji.Core.csproj" />
     <ProjectReference Include="../Kiji.Testing/Kiji.Testing.csproj" />
   </ItemGroup>

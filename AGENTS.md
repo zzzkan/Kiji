@@ -12,6 +12,7 @@ authors are its users; `docs/content` specifies what they can rely on.
 | Same behavior, new structure | `refactor` |
 | Speed, or any performance number | `measure` |
 | A diff to review, your own before a pull request included | `review` |
+| An ordering, lease or interruption tests cannot reach, or code a TLA+ model covers | `model` |
 | A correction, a broken rule, or lessons from a long task | `correct` |
 | docs/content, contracts or skills may have drifted | `audit` |
 
@@ -40,6 +41,8 @@ page reads, and `.agents/contracts/cold-publish.md` before touching publish star
 - Pass no extra flags to `dotnet test`: they reach Microsoft.Testing.Platform. Run it from a
   test project to select that level.
 - Scripts are PowerShell run with `dotnet tool restore` once, then `dotnet pwsh <script>.ps1`.
+  TLA+ specs are the exception: `java specs/Check.java` with JDK 17 or later and mise, which
+  fetches the pinned tla2tools.jar (or set `TLA2TOOLS` to that jar).
 - Outside the C# that KR0004 checks, omit comments the code makes redundant. Keep only a fact
   the code cannot state and no check enforces, such as a security invariant or an external
   constraint, and directives that tools consume.

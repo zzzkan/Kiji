@@ -4,7 +4,8 @@ description: Fix a Kiji defect, such as wrong or stale output, a crash, a failed
 ---
 
 1. Reproduce it first, with a test in the lowest project that can hold it or with
-   `verify-site`. No reproduction, no fix.
+   `verify-site`. No reproduction, no fix. When only a schedule or an interruption triggers
+   it, find the trace with `model`, then force that schedule in the test.
 2. Fix the first wrong decision, not where the symptom surfaced. If the triggering state
    should never exist, a guard hides the bug; find what produced it.
 3. After two failed fixes that share a premise, write the premise down and test it.

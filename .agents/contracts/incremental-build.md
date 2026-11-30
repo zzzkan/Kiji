@@ -19,7 +19,8 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
 - Route and deterministic parameter fingerprints must match; an unsupported value disables
   reuse. (enforced by: BuildFingerprintTests.SupportedScalars_HaveStableTypeSensitiveHashes,
   BuildFingerprintTests.UnsupportedValues_HaveNoFingerprint)
-- Recorded dependencies must match the current snapshot. (enforced by:
+- A carried page's recorded dependencies must match the inputs observed during planning.
+  (enforced by:
   IncrementalBuildTests.IncrementalBuild_ChangedPost_MatchesFromScratchBuild,
   IncrementalEquivalenceTests.IncrementalBuild_AfterAnyEditSequence_MatchesFromScratchBuild)
 - Cached HTML bytes pass SHA-256 verification; missing or corrupt bytes rerender that page.
@@ -93,8 +94,9 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
 - Content, file hashes and value resolutions are invalidated before each publish and dev
   reload. (enforced by:
   IncrementalBuildTests.ReusingAppForSameOutput_ReloadsContentAndMatchesFreshBuild)
-- Inputs are verified before the manifest is published, including joining verification on
-  failure, and conflicting reads within one build fail. (enforced by:
+- Before publishing the manifest, the engine rechecks file inputs recorded by pages rendered
+  in this build. It joins verification on failure, and conflicting recorded reads fail.
+  (enforced by:
   IncrementalBuildTests.InputChangedDuringRendering_DoesNotReplaceSuccessfulManifest)
 - A site-wide setting joins the options fingerprint, every new output is recorded, and
   identities stay source-relative so equivalent checkouts reuse the cache. (enforced by:
@@ -115,8 +117,8 @@ when it breaks, or is `[judgment]` (no check can decide it) or `[untested]` (add
 - Builds sharing a cache are serialized with a lease; page work stays parallel. (enforced by:
   IncrementalBuildTests.ConcurrentPublish_SerializesCacheTransactions)
 - The complete immutable HTML bundle is published before its manifest is atomically replaced; a
-  failure keeps the last successful manifest and bundle, and retired files are collected
-  afterward. (enforced by:
+  failure before the replacement preserves the previous generation. Collection afterward
+  must retain the newly referenced bundle. (enforced by:
   IncrementalBuildTests.FailedBuild_KeepsPreviousManifestAndCanRecover,
   IncrementalBuildTests.SuccessfulBuild_ReplacesCachedHtmlAndCollectsRetiredBlobs)
 - No-change builds keep manifest and bundle; cache-only restores may update output stamps

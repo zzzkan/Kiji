@@ -11,4 +11,4 @@ rules:
   adhoc-packages:
     ignore:
       # The screenshot check installs one exact Playwright version; there is no lockfile for it.
-      - ci.yml:108
+      - ci.yml:76

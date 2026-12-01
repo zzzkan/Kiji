@@ -15,7 +15,7 @@
 <!-- List the commands you ran and the output they printed, such as
 dotnet build -c Release and dotnet test -c Release. For user-visible changes, add the
 evidence from driving a real site (publish/serve output, generated files, screenshots) and
-name the docs/content pages it covers; see .claude/skills/verify-kiji/SKILL.md. Name anything left
+name the docs/content pages it covers; see .agents/skills/verify-kiji/SKILL.md. Name anything left
 unverified and why. -->
 
 ## Compatibility

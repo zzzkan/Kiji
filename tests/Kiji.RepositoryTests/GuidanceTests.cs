@@ -5,6 +5,9 @@ namespace Kiji.RepositoryTests;
 
 public sealed partial class GuidanceTests
 {
+    private const string SkillsLink = ".claude/skills";
+    private const string SkillsLinkTarget = "../.agents/skills";
+
     [Fact]
     public void ReferencedPathsExist()
     {
@@ -62,8 +65,54 @@ public sealed partial class GuidanceTests
             + Environment.NewLine + string.Join(Environment.NewLine, failures));
     }
 
+    [Fact]
+    public void SkillsDeclareTheirNameAndWhenToUseThem()
+    {
+        var failures = new List<string>();
+        foreach (var directory in Directory.GetDirectories(Path.Combine(RepositoryFiles.Root, ".agents", "skills")).Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(directory);
+            var path = $".agents/skills/{name}/SKILL.md";
+            if (!File.Exists(Path.Combine(RepositoryFiles.Root, path)))
+            {
+                failures.Add($"{path} is missing.");
+                continue;
+            }
+
+            var frontMatter = FrontMatter().Match(RepositoryFiles.ReadText(path));
+            if (!frontMatter.Success)
+            {
+                failures.Add($"{path} does not start with --- front matter.");
+                continue;
+            }
+
+            if (!Regex.IsMatch(frontMatter.Groups[1].Value, $@"^name: {Regex.Escape(name)}$", RegexOptions.Multiline))
+            {
+                failures.Add($"{path}: name must be {name}, the directory name.");
+            }
+
+            if (!Regex.IsMatch(frontMatter.Groups[1].Value, @"^description: \S", RegexOptions.Multiline))
+            {
+                failures.Add($"{path}: description must say what the skill does and when to use it.");
+            }
+        }
+
+        Assert.True(failures.Count == 0,
+            "Agents find a skill only through its front matter:" + Environment.NewLine + string.Join(Environment.NewLine, failures));
+    }
+
+    [Fact]
+    public void ClaudeCodeSeesTheSkills()
+    {
+        var link = new FileInfo(Path.Combine(RepositoryFiles.Root, SkillsLink));
+        var target = link.LinkTarget ?? RepositoryFiles.SymbolicLinks().GetValueOrDefault(SkillsLink);
+
+        Assert.True(target?.Replace('\\', '/') == SkillsLinkTarget,
+            $"Claude Code reads skills only from {SkillsLink}. Make it a symbolic link to {SkillsLinkTarget}: ln -s {SkillsLinkTarget} {SkillsLink}");
+    }
+
     private static IEnumerable<string> GuidanceFiles() =>
-        RepositoryFiles.List(".claude/skills").Where(path => path.EndsWith(".md", StringComparison.Ordinal))
+        RepositoryFiles.List(".agents/skills").Where(path => path.EndsWith(".md", StringComparison.Ordinal))
             .Concat(["AGENTS.md", ".github/PULL_REQUEST_TEMPLATE.md", "benchmarks/README.md"]);
 
     private static bool Exists(string path)
@@ -91,7 +140,7 @@ public sealed partial class GuidanceTests
         [.. RepositoryFiles.List("*.targets").Concat(RepositoryFiles.List("*.csproj")).Concat(RepositoryFiles.List("tools/Kiji.Analyzers/*.cs"))
             .SelectMany(path => CheckDeclaration().Matches(RepositoryFiles.ReadText(path)).Select(match => match.Groups[1].Value))];
 
-    [GeneratedRegex(@"(?<![\w./-])(?:src|tests|docs|benchmarks|specs|tools|\.claude|\.github)/[\w./-]*\w", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\w./-])(?:src|tests|docs|benchmarks|specs|tools|\.agents|\.claude|\.github)/[\w./-]*\w", RegexOptions.CultureInvariant)]
     private static partial Regex RepositoryPath();
 
     [GeneratedRegex(@"(?<![\w.])(?<type>[A-Z]\w*(?:Tests|Benchmarks))\b(?:\.(?<member>[A-Z]\w*))?", RegexOptions.CultureInvariant)]
@@ -105,4 +154,7 @@ public sealed partial class GuidanceTests
 
     [GeneratedRegex(@"(?:Code=""|id: "")(KR\d{4})""", RegexOptions.CultureInvariant)]
     private static partial Regex CheckDeclaration();
+
+    [GeneratedRegex(@"\A---\n(.*?)\n---\n", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+    private static partial Regex FrontMatter();
 }

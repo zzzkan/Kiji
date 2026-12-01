@@ -36,11 +36,11 @@ may reuse; read them before touching reuse, caching or anything a page reads.
 - A test belongs to the lowest project it can reference. Library tests do not pack or build
   consumers; `tests/Kiji.PackageTests` does, serially (see its README).
 - Scripts are PowerShell run with `dotnet tool restore` once, then `dotnet pwsh <script>.ps1`.
-  TLA+ specs are the exception; see `.claude/skills/verify-protocols/SKILL.md`.
+  TLA+ specs are the exception; see `.agents/skills/verify-protocols/SKILL.md`.
 - `docs/` and the package consumer fixture are author-style usage examples (.razor files, the
   Razor SDK) outside the repository checks. Docs references the local Kiji project, so it runs
   IL; ReadyToRun and restore behavior need a consumer of the packed package.
-- Driving a real site: `.claude/skills/verify-kiji/SKILL.md`. Performance numbers:
+- Driving a real site: `.agents/skills/verify-kiji/SKILL.md`. Performance numbers:
   `benchmarks/README.md`.
 
 ## Design

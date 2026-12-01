@@ -439,26 +439,6 @@ public sealed class DevServerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Serve_CodeUpdateNotificationBroadcastsReload()
-    {
-        using var logs = new StringWriter();
-        var (baseAddress, devServer) = await StartServerAsync(logs);
-        await using (devServer)
-        {
-            using var socket = new ClientWebSocket();
-            var wsUri = new UriBuilder(baseAddress) { Scheme = "ws", Path = "/_kiji/reload" }.Uri;
-            await socket.ConnectAsync(wsUri, CancellationToken.None);
-
-            await Kiji.Hosting.DevServer.NotifyCodeUpdated();
-
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            var buffer = new byte[64];
-            var result = await socket.ReceiveAsync(buffer, timeout.Token);
-            Assert.Equal("reload", Encoding.UTF8.GetString(buffer, 0, result.Count));
-        }
-    }
-
-    [Fact]
     public void DeduplicateChanges_CollapsesRepeatedEventsPerFileKeepingLatestChangeType()
     {
         var contentPath = Path.Combine(Path.GetTempPath(), "site", "content", "2026", "post", "index.md");

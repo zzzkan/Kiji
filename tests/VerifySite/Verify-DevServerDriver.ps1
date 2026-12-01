@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-$driver = Join-Path $repository '.agents/skills/verify-site/scripts/dev-server.ps1'
+$driver = Join-Path $repository 'tests/VerifySite/dev-server.ps1'
 
 function Get-Status([string] $path) {
     try { [int](Invoke-WebRequest -Uri "$Url$path" -TimeoutSec 10 -SkipHttpErrorCheck).StatusCode } catch { 0 }
@@ -25,7 +25,7 @@ try {
         $status = Get-Status $Page
         if ($status -ne 200) { throw "GET $Url$Page returned $status from the server the driver started." }
         if ($Screenshot) {
-            & node (Join-Path $repository '.agents/skills/verify-site/scripts/screenshot.mjs') "$Url$Page" $Screenshot
+            & node (Join-Path $repository 'tests/VerifySite/screenshot.mjs') "$Url$Page" $Screenshot
             if ($LASTEXITCODE) { throw "screenshot.mjs failed on $Url$Page with exit code $LASTEXITCODE." }
             if (-not (Test-Path -LiteralPath $Screenshot)) { throw "screenshot.mjs did not write $Screenshot." }
         }

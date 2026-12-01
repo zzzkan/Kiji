@@ -1,7 +1,7 @@
 # Cold publish contract
 
 A publish is one short process whose time is mostly first use of code. Statements are tagged
-as in `incremental-build.md`. Measure changes here with the `measure` skill.
+as in `incremental-build.md`. Measure changes here as `benchmarks/README.md` describes.
 
 ## Path
 

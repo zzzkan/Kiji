@@ -8,7 +8,7 @@ public sealed class ScriptLanguageTests
 
     private static readonly Dictionary<string, string> Exceptions = new(StringComparer.Ordinal)
     {
-        [".agents/skills/verify-site/scripts/screenshot.mjs"] = "Node's Playwright drives the preinstalled browser; Playwright for .NET would download another.",
+        ["tests/VerifySite/screenshot.mjs"] = "Node's Playwright drives the preinstalled browser; Playwright for .NET would download another.",
         ["src/Kiji.Hosting/livereload.js"] = "The dev server injects it into pages the browser runs.",
     };
 

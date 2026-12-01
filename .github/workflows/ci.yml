@@ -142,4 +142,16 @@ jobs:
         run: dotnet tool restore
 
       - name: Portable cache
-        run: dotnet pwsh tests/PortableCache/Verify-PortableCache.ps1
+        shell: pwsh
+        run: |
+          try {
+            dotnet pwsh tests/PortableCache/Verify-PortableCache.ps1
+          } finally {
+            $runs = @(Get-ChildItem -LiteralPath artifacts/portable-cache-check -Directory)
+            if ($runs.Count -ne 1) { throw 'Expected one portable cache verification run.' }
+            $entries = @(Get-ChildItem -LiteralPath $runs[0].FullName -Force)
+            if ($entries.Name -notcontains 'result.log' -or ($entries | Where-Object { $_.PSIsContainer -or $_.Extension -ne '.log' })) {
+              throw 'Portable cache verification must retain only logs. Check the verification cleanup.'
+            }
+          }
+          exit $LASTEXITCODE

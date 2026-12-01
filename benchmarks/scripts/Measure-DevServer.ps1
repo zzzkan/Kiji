@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)][string] $OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
-$repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../..'))
+$repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $root = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $root) { throw "Use a new run directory: $root" }
 New-Item -ItemType Directory $root | Out-Null

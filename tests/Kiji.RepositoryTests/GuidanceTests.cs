@@ -64,7 +64,7 @@ public sealed partial class GuidanceTests
 
     private static IEnumerable<string> GuidanceFiles() =>
         RepositoryFiles.List(".claude/skills").Where(path => path.EndsWith(".md", StringComparison.Ordinal))
-            .Concat(["AGENTS.md", ".github/PULL_REQUEST_TEMPLATE.md", "benchmarks/README.md", "specs/README.md"]);
+            .Concat(["AGENTS.md", ".github/PULL_REQUEST_TEMPLATE.md", "benchmarks/README.md"]);
 
     private static bool Exists(string path)
     {

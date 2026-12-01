@@ -99,9 +99,10 @@ receive one parameter set, which replaces its default values.
 
 Kiji must know every output path in advance, so it rejects optional parameters (`{id?}`),
 constraints (`{id:int}`), catch-all parameters (`{*path}`), and composite segments
-(`post-{id}`). Kiji also rejects `.` and `..` as literal segments and as route parameter
-values. Missing values, values of the wrong type, unknown names, and duplicate output
-paths also fail before any page is rendered.
+(`post-{id}`). Kiji rejects `.` and `..` in literal segments and route parameter values
+after ignoring surrounding whitespace. For literal segments, Kiji checks the URL-decoded
+form, so `%2E%2E` and `.%2E` are rejected too. Missing values, values of the wrong type,
+unknown names, and duplicate output paths also fail before any page is rendered.
 
 ## Not-found pages
 

@@ -70,7 +70,7 @@ public sealed partial class GuidanceTests
         var types = TypeSources();
         var failures = new List<string>();
         var untested = 0;
-        foreach (var file in RepositoryFiles.List(".agents/contracts").Where(path => path.EndsWith(".md", StringComparison.Ordinal)))
+        foreach (var file in RepositoryFiles.List("contracts").Where(path => path.EndsWith(".md", StringComparison.Ordinal)))
         {
             foreach (var statement in Statements(RepositoryFiles.ReadText(file)))
             {
@@ -145,7 +145,7 @@ public sealed partial class GuidanceTests
     }
 
     private static IEnumerable<string> GuidanceFiles() =>
-        RepositoryFiles.List(".agents").Where(path => path.EndsWith(".md", StringComparison.Ordinal))
+        RepositoryFiles.List("contracts").Where(path => path.EndsWith(".md", StringComparison.Ordinal))
             .Append("AGENTS.md")
             .Append(".github/PULL_REQUEST_TEMPLATE.md")
             .Append("benchmarks/README.md")
@@ -177,7 +177,7 @@ public sealed partial class GuidanceTests
         [.. RepositoryFiles.List("*.targets").Concat(RepositoryFiles.List("*.csproj")).Concat(RepositoryFiles.List("tools/Kiji.Analyzers/*.cs"))
             .SelectMany(path => CheckDeclaration().Matches(RepositoryFiles.ReadText(path)).Select(match => match.Groups[1].Value))];
 
-    [GeneratedRegex(@"(?<![\w./-])(?:src|tests|docs|benchmarks|specs|tools|\.agents|\.github)/[\w./-]*\w", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\w./-])(?:src|tests|docs|benchmarks|specs|tools|contracts|\.github)/[\w./-]*\w", RegexOptions.CultureInvariant)]
     private static partial Regex RepositoryPath();
 
     [GeneratedRegex(@"(?<![\w.])(?<type>[A-Z]\w*(?:Tests|Benchmarks))\b(?:\.(?<member>[A-Z]\w*))?", RegexOptions.CultureInvariant)]

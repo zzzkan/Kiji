@@ -3,8 +3,8 @@
 A .NET static site generator: Razor components rendered with Blazor's HtmlRenderer. Site
 authors are its users; `docs/content` specifies what they can rely on.
 
-Read `.agents/contracts/incremental-build.md` before touching reuse, caching or anything a
-page reads, and `.agents/contracts/cold-publish.md` before touching publish startup.
+Read `contracts/incremental-build.md` before touching reuse, caching or anything a
+page reads, and `contracts/cold-publish.md` before touching publish startup.
 
 ## Rules
 

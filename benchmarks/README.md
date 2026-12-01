@@ -1,6 +1,6 @@
 # Benchmarks
 
-Read `.agents/contracts/cold-publish.md` before changing the cold publish path; it also lists
+Read `contracts/cold-publish.md` before changing the cold publish path; it also lists
 the optimizations already measured and rejected.
 
 ## Harnesses

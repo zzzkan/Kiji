@@ -138,6 +138,11 @@ internal sealed record StaticPageDefinition
             throw CreateUnsupportedRouteTemplateException(routeTemplate, segment, "composite segment syntax");
         }
 
+        if (Uri.UnescapeDataString(segment).Trim() is "." or "..")
+        {
+            throw CreateUnsupportedRouteTemplateException(routeTemplate, segment, "dot segments");
+        }
+
         return new PageLiteralSegment(segment);
     }
 

@@ -40,7 +40,7 @@ may reuse; read them before touching reuse, caching or anything a page reads.
 - `docs/` and the package consumer fixture are author-style usage examples (.razor files, the
   Razor SDK) outside the repository checks. Docs references the local Kiji project, so it runs
   IL; ReadyToRun and restore behavior need a consumer of the packed package.
-- Driving a real site: `tests/VerifySite/README.md`. Performance numbers:
+- Driving a real site: `.claude/skills/verify-kiji/SKILL.md`. Performance numbers:
   `benchmarks/README.md`.
 
 ## Design

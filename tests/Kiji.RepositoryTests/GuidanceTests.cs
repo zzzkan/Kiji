@@ -63,13 +63,8 @@ public sealed partial class GuidanceTests
     }
 
     private static IEnumerable<string> GuidanceFiles() =>
-        [
-            "AGENTS.md",
-            ".github/PULL_REQUEST_TEMPLATE.md",
-            "benchmarks/README.md",
-            "specs/README.md",
-            "tests/VerifySite/README.md",
-        ];
+        RepositoryFiles.List(".claude/skills").Where(path => path.EndsWith(".md", StringComparison.Ordinal))
+            .Concat(["AGENTS.md", ".github/PULL_REQUEST_TEMPLATE.md", "benchmarks/README.md", "specs/README.md"]);
 
     private static bool Exists(string path)
     {
@@ -96,7 +91,7 @@ public sealed partial class GuidanceTests
         [.. RepositoryFiles.List("*.targets").Concat(RepositoryFiles.List("*.csproj")).Concat(RepositoryFiles.List("tools/Kiji.Analyzers/*.cs"))
             .SelectMany(path => CheckDeclaration().Matches(RepositoryFiles.ReadText(path)).Select(match => match.Groups[1].Value))];
 
-    [GeneratedRegex(@"(?<![\w./-])(?:src|tests|docs|benchmarks|specs|tools|\.github)/[\w./-]*\w", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\w./-])(?:src|tests|docs|benchmarks|specs|tools|\.claude|\.github)/[\w./-]*\w", RegexOptions.CultureInvariant)]
     private static partial Regex RepositoryPath();
 
     [GeneratedRegex(@"(?<![\w.])(?<type>[A-Z]\w*(?:Tests|Benchmarks))\b(?:\.(?<member>[A-Z]\w*))?", RegexOptions.CultureInvariant)]

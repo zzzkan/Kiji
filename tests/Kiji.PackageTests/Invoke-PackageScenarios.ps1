@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $Sdk
+    [Parameter(Mandatory)] [string] $Sdk,
+    [switch] $NoBuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,7 +12,9 @@ dotnet new globaljson --output (Join-Path $repository 'artifacts/package-tests')
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 if ($env:KIJI_TEST_TRACE) { New-Item -ItemType File -Force $env:KIJI_TEST_TRACE | Out-Null }
-$test = Start-Process dotnet -ArgumentList 'test', '-c', 'Release' -WorkingDirectory $PSScriptRoot -NoNewWindow -PassThru
+$testArguments = @('test', '-c', 'Release')
+if ($NoBuild) { $testArguments += '--no-build' }
+$test = Start-Process dotnet -ArgumentList $testArguments -WorkingDirectory $PSScriptRoot -NoNewWindow -PassThru
 $null = $test.Handle
 if ($env:KIJI_TEST_TRACE) {
     $trace = [IO.StreamReader]::new([IO.FileStream]::new($env:KIJI_TEST_TRACE, 'Open', 'Read', 'ReadWrite'))

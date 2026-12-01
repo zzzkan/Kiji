@@ -40,14 +40,14 @@ jobs:
 
       - name: Repository checks
         working-directory: tests/Kiji.RepositoryTests
-        run: dotnet test -c Release
+        run: dotnet test -c Release --no-build
 
       - name: Library tests
         shell: pwsh
         run: |
           foreach ($project in Get-ChildItem tests -Directory -Filter '*.Tests') {
             Push-Location $project.FullName
-            dotnet test -c Release
+            dotnet test -c Release --no-build
             $code = $LASTEXITCODE
             Pop-Location
             if ($code) { exit $code }
@@ -72,14 +72,14 @@ jobs:
         timeout-minutes: 10
         env:
           KIJI_TEST_TRACE: ${{ runner.temp }}/package-scenarios-10.log
-        run: dotnet pwsh tests/Kiji.PackageTests/Invoke-PackageScenarios.ps1 -Sdk 10.0.100
+        run: dotnet pwsh tests/Kiji.PackageTests/Invoke-PackageScenarios.ps1 -Sdk 10.0.100 -NoBuild
 
       - name: Package scenarios (.NET 11 SDK)
         if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
         timeout-minutes: 10
         env:
           KIJI_TEST_TRACE: ${{ runner.temp }}/package-scenarios-11.log
-        run: dotnet pwsh tests/Kiji.PackageTests/Invoke-PackageScenarios.ps1 -Sdk 11.0.100
+        run: dotnet pwsh tests/Kiji.PackageTests/Invoke-PackageScenarios.ps1 -Sdk 11.0.100 -NoBuild
 
       - name: Build docs
         if: matrix.os == 'ubuntu-latest'

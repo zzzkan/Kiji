@@ -1,7 +1,7 @@
 # Benchmarks
 
-Read `contracts/cold-publish.md` before changing the cold publish path; it also lists
-the optimizations already measured and rejected.
+Runtime settings and APIs already measured and rejected for publish keep their measurement in
+`PublishRuntimeSettingsTests` and `src/BannedSymbols.txt`.
 
 ## Harnesses
 

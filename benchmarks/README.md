@@ -1,41 +1,29 @@
----
-name: measure
-description: Measure Kiji build performance, make it faster, and vet every number before it is reported. Use when changing anything on the build or dev server hot path, when asked to make something faster, or before writing any performance number into prose, a commit or a pull request.
----
+# Benchmarks
 
-The cold publish path and the optimizations already measured and rejected are in
-`.agents/contracts/cold-publish.md`; read it before changing that path.
+Runtime settings and APIs already measured and rejected for publish keep their measurement in
+`PublishRuntimeSettingsTests` and `src/BannedSymbols.txt`.
 
-## Make it faster
-
-1. Write the claim you expect to ship and the spread that would make it no difference.
-2. Name what bounds the baseline from a profile or phase timings, not from reading code.
-3. Try, in order: skip the work, do it once, do less, do it later, do it concurrently, do it
-   cheaper. Stop at the first that meets the target.
-4. One change, one measurement, keep or revert. Record attempts in `artifacts/`; a rejection
-   worth keeping goes in the contract or as a ban reason in `src/BannedSymbols.txt`.
-
-## Choose the measurement
+## Harnesses
 
 | Harness | Use for |
 | --- | --- |
 | BenchmarkDotNet (`benchmarks/Kiji.Benchmarks`) | Implementation comparisons. `SiteBuildBenchmarks` is the authoritative whole-build result (200/1000 pages; Full, NoChange, CacheOnly, OneEdited, CodeChanged). `ImageProcessingBenchmarks` and `ContentLoadBenchmarks` isolate images and content loading. |
 | `benchmarks/Kiji.SyntheticSite --phases` | Attributing time to build phases with saved binaries. Its absolute times are not comparable with BDN. |
-| `scripts/Measure-ColdPublish.ps1` | What a user's `dotnet publish` runs. Most of that time is first use of code, which the warm, repeated builds above do not show. |
-| `scripts/Measure-Publish.ps1` | Whole-publish regressions through real Razor SDK consumers, including SDK work outside Kiji. |
-| `scripts/Measure-DevServer.ps1` | Dev server startup, first response and edit-to-reload. |
+| `benchmarks/scripts/Measure-ColdPublish.ps1` | What a user's `dotnet publish` runs. Most of that time is first use of code, which the warm, repeated builds above do not show. |
+| `benchmarks/scripts/Measure-Publish.ps1` | Whole-publish regressions through real Razor SDK consumers, including SDK work outside Kiji. It fails when a generated file differs between the two packages, so it also pins publish output during a refactor. |
+| `benchmarks/scripts/Measure-DevServer.ps1` | Dev server startup, first response and edit-to-reload. |
 
 ```pwsh
 dotnet run -c Release --project benchmarks/Kiji.Benchmarks -- --filter "*SiteBuildBenchmarks*"
 dotnet run -c Release --project benchmarks/Kiji.SyntheticSite -- --pages 1000 --runs 5 --full --phases --root <dir> --out <json>
-dotnet pwsh .agents/skills/measure/scripts/Measure-ColdPublish.ps1 -Baseline <revision> -Work <new directory> [-Phases]
-dotnet pwsh .agents/skills/measure/scripts/Measure-Publish.ps1 -BaselinePackage <nupkg> -CandidatePackage <nupkg> -CorpusWriter <saved Kiji.SyntheticSite.dll>
-dotnet pwsh .agents/skills/measure/scripts/Measure-DevServer.ps1 -BaselinePackage <nupkg> -CandidatePackage <nupkg> -CorpusWriter <saved Kiji.SyntheticSite.dll> -OutputDirectory <new directory>
+dotnet pwsh benchmarks/scripts/Measure-ColdPublish.ps1 -Baseline <revision> -Work <new directory> [-Phases]
+dotnet pwsh benchmarks/scripts/Measure-Publish.ps1 -BaselinePackage <nupkg> -CandidatePackage <nupkg> -CorpusWriter <saved Kiji.SyntheticSite.dll>
+dotnet pwsh benchmarks/scripts/Measure-DevServer.ps1 -BaselinePackage <nupkg> -CandidatePackage <nupkg> -CorpusWriter <saved Kiji.SyntheticSite.dll> -OutputDirectory <new directory>
 ```
 
-Keep maintained benchmarks on current production paths; temporary comparisons and rejected
-experiments go in `artifacts/`. `.github/workflows/benchmarks.yml` runs weekly and on demand, and
-also runs the three scripts on a 20-page site so they keep working; there is no automatic
+Maintained benchmarks stay on current production paths; temporary comparisons and rejected
+experiments go in `artifacts/`. `.github/workflows/benchmarks.yml` runs weekly and on demand,
+and runs the three scripts on a 20-page site so they keep working. There is no automatic
 performance gate.
 
 ## Comparing builds
@@ -67,14 +55,13 @@ performance gate.
 - By hand, time the command `KijiGenerateSite` runs:
   `dotnet exec --runtimeconfig obj/Release/net10.0/<rid>/kiji/publish.runtimeconfig.json bin/Release/net10.0/<rid>/<Site>.dll`.
 
-## Report
+## Reporting a number
 
 Run each side at least 5 times, interleaved (A, B, A, B), and report the verdict (faster,
-slower, no measurable difference, inconclusive) with the median, range, run count and limiter.
-Check that a result does not beat its limit: removing a phase that takes 10% can save at most
-about 11%. The verdict is inconclusive when the limiter is unknown, a side ran untuned, or
-errors and the `Generated N pages` count went unchecked. A pull request carries one number and
-links the runs.
+slower, no measurable difference, inconclusive) with the median, range, run count and what
+bounds the time. A result cannot beat its limit: removing a phase that takes 10% can save at
+most about 11%. The verdict is inconclusive when that bound is unknown, a side ran untuned, or
+errors and the `Generated N pages` count went unchecked.
 
 ## Reading Measure-Publish results
 

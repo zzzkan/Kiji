@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string] $BaselinePackage,
     [Parameter(Mandatory)][string] $CandidatePackage,
     [Parameter(Mandatory)][string] $CorpusWriter,
-    [string] $Repository = (Join-Path $PSScriptRoot '../../../..'),
+    [string] $Repository = (Join-Path $PSScriptRoot '../..'),
     [string] $OutputDirectory,
     [int] $Pages = 1000,
     [ValidateRange(3, 30)][int] $Rounds = 5,

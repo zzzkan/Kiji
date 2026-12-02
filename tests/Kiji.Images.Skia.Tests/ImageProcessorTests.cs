@@ -440,14 +440,16 @@ public sealed class ImageProcessorTests : IDisposable
     {
         using var image = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
 
+        var pixels = image.GetPixelSpan();
         for (var y = 0; y < height; y++)
         {
+            var row = pixels.Slice(y * image.RowBytes, width * 4);
             for (var x = 0; x < width; x++)
             {
-                var r = (byte)(x * 255 / width);
-                var g = (byte)(y * 255 / height);
-                var b = (byte)((x + y) * 128 / (width + height));
-                image.SetPixel(x, y, new SKColor(r, g, b));
+                row[x * 4] = (byte)(x * 255 / width);
+                row[(x * 4) + 1] = (byte)(y * 255 / height);
+                row[(x * 4) + 2] = (byte)((x + y) * 128 / (width + height));
+                row[(x * 4) + 3] = byte.MaxValue;
             }
         }
 

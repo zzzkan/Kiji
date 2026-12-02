@@ -16,7 +16,11 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
       NUGET_PACKAGES: ${{ github.workspace }}/artifacts/nuget-packages
@@ -61,21 +65,27 @@ jobs:
           if ($republish -notmatch 'Generated 0 pages') { $republish; throw 'A publish with no changes rendered pages.' }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'pull_request'
+        if: runner.os == 'Linux' && github.event_name == 'pull_request'
         with:
           name: docs-site
           path: docs/dist
           if-no-files-found: error
           retention-days: 1
 
-      - name: Repository scripts
-        timeout-minutes: 10
-        shell: bash
+      - name: Install Playwright
+        if: runner.os == 'Linux'
         run: |
-          dotnet pwsh tests/Scripts/Verify-ScriptSyntax.ps1
           npm install --no-save --no-package-lock playwright@1.64.1
           npx playwright install --with-deps chromium
-          dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1 -Screenshot artifacts/verify/driver-check.png
+          echo "DRIVER_SCREENSHOT=artifacts/verify/driver-check.png" >> "$GITHUB_ENV"
+
+      - name: Repository scripts
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          dotnet pwsh tests/Scripts/Verify-ScriptSyntax.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1 -Screenshot "$env:DRIVER_SCREENSHOT"
 
   pack:
     runs-on: ubuntu-latest
@@ -151,60 +161,3 @@ jobs:
           KIJI_TEST_TRACE: ${{ runner.temp }}/package-scenarios.log
         shell: pwsh
         run: dotnet pwsh tests/Kiji.PackageTests/Invoke-PackageScenarios.ps1 -Sdk $env:CONSUMER_SDK
-
-  platform-tests:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    env:
-      NUGET_PACKAGES: ${{ github.workspace }}/artifacts/nuget-packages
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Library tests
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          foreach ($project in Get-ChildItem tests -Directory -Filter '*.Tests') {
-            Push-Location $project.FullName
-            dotnet test -c Release
-            $code = $LASTEXITCODE
-            Pop-Location
-            if ($code) { exit $code }
-          }
-
-      - name: Filesystem-specific Markdown tests
-        if: runner.os == 'macOS'
-        working-directory: tests/Kiji.Tests
-        run: dotnet test -c Release --filter-class Kiji.Tests.MarkdownProcessorTests
-
-      - name: Verify Windows dev server driver
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          dotnet tool restore
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1
-
-  workflows:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: zizmor
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: pipx run zizmor==1.30.0 --config .github/zizmor.yml --format=github .

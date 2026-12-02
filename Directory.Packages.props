@@ -9,7 +9,7 @@
     <PackageVersion Include="Markdig" Version="1.6.0" UsedBy="Kiji.Markdown" />
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.342" UsedBy="build" />
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" UsedBy="build" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Testing.Platform" Version="2.5.3" />
     <PackageVersion Include="MinVer" Version="8.0.0" UsedBy="build" />

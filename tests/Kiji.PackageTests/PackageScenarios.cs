@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Net;
 using System.Net.WebSockets;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -18,11 +20,18 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         var portable = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             fixture.DotnetAsync("build", project, "-c", "Release", "-p:UseCurrentRuntimeIdentifier=false"));
         Assert.Contains("KIJI1007", portable.Message, StringComparison.Ordinal);
+        var disabledAssets = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.DotnetAsync("build", project, "-c", "Release", "-p:StaticWebAssetsEnabled=false"));
+        Assert.Contains("KIJI1003", disabledAssets.Message, StringComparison.Ordinal);
+        fixture.Replace(project, "\"Microsoft.NET.Sdk.Razor\"", "\"Microsoft.NET.Sdk\"");
+        var plainSdk = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.DotnetAsync("build", project, "-c", "Release"));
+        Assert.Contains("KIJI1003", plainSdk.Message, StringComparison.Ordinal);
+        fixture.Replace(project, "\"Microsoft.NET.Sdk\"", "\"Microsoft.NET.Sdk.Razor\"");
 
         fixture.Write("Site/dist/previous.json", "{}");
         await fixture.DotnetAsync("publish", project, "-c", "Release");
         var (runtimeIdentifier, images) = await fixture.ResolveRuntimeImagesAsync(project);
-        var buildDirectory = Path.Combine(fixture.Site, "bin", "Release", "net10.0", runtimeIdentifier);
+        var buildDirectory = Path.Combine(fixture.Site, "bin", "Release", fixture.ConsumerFramework, runtimeIdentifier);
         Assert.True(File.Exists(Path.Combine(buildDirectory, "publish", "index.html")));
         Assert.False(File.Exists(Path.Combine(buildDirectory, "dist", "previous.json")));
         Assert.False(File.Exists(Path.Combine(fixture.Site, "dist", "index.html")));
@@ -181,6 +190,149 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         Assert.Contains("external-value-2", Read("index.html"), StringComparison.Ordinal);
     });
 
+    [Fact]
+    public Task PortableCache_ReusesPagesAcrossCheckouts() => fixture.ScenarioAsync(async () =>
+    {
+        Assert.Equal(2, Rendered(await PublishPortableAsync("Portable", "-p:SourceRevisionId=first")));
+        Assert.Contains("/_/source/Article.razor", ReadPortable("Portable", "first/index.html"), StringComparison.Ordinal);
+
+        fixture.CopyProject("Portable", "Checkout/Portable");
+        Assert.Equal(0, Rendered(await PublishPortableAsync("Checkout/Portable", "-p:SourceRevisionId=second")));
+        Assert.Equal(PublishedFiles("Portable"), PublishedFiles("Checkout/Portable"));
+
+        fixture.Replace("Checkout/Portable/Article.razor.css", "navy", "teal");
+        Assert.Equal(0, Rendered(await PublishPortableAsync("Checkout/Portable")));
+        Assert.Contains("color: teal", ReadPortable("Checkout/Portable", "Portable.styles.css"), StringComparison.Ordinal);
+
+        fixture.Replace("Checkout/Portable/Article.razor", "<strong>", "<p>Changed code</p><strong>");
+        Assert.Equal(2, Rendered(await PublishPortableAsync("Checkout/Portable")));
+
+        fixture.Replace("Portable/Portable.csproj", "</Project>", """<ItemGroup><ProjectReference Include="../Library/Library.csproj" /></ItemGroup></Project>""");
+        fixture.Write("Library/Label.cs", """namespace Library; public static class Label { public static string Text => "Library first"; }""");
+        fixture.Replace("Portable/Article.razor", "<small>", "<p>@Library.Label.Text</p><small>");
+        Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
+        fixture.Replace("Library/Label.cs", "Library first", "Library edited");
+        Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
+        Assert.Contains("Library edited", ReadPortable("Portable", "first/index.html"), StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public Task PortableCache_ReusesPagesAcrossContinuousIntegrationClones() => fixture.ScenarioAsync(async () =>
+    {
+        const string ci = "-p:ContinuousIntegrationBuild=true";
+        fixture.CopyProject("Portable", "Repository/site");
+        await GitAsync("Repository", "init", "--quiet");
+        await GitAsync("Repository", "config", "core.autocrlf", "false");
+        await GitAsync("Repository", "remote", "add", "origin", "https://github.com/example/kiji-cache-fixture.git");
+        await GitAsync("Repository", "add", "--", "site");
+        await GitAsync("Repository", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", "Fixture");
+        Assert.Equal(2, Rendered(await PublishPortableAsync("Repository/site", ci)));
+        Assert.Contains("/_/source/Article.razor", ReadPortable("Repository/site", "first/index.html"), StringComparison.Ordinal);
+
+        await GitAsync(".", "-c", "core.autocrlf=false", "clone", "--quiet", "--local", "Repository", "Clone");
+        await GitAsync("Clone", "remote", "set-url", "origin", "https://github.com/example/kiji-cache-fixture.git");
+        CopyDirectory(fixture.WorkPath("Repository/site/.kiji"), fixture.WorkPath("Clone/site/.kiji"));
+        Assert.Equal(0, Rendered(await PublishPortableAsync("Clone/site", ci)));
+        Assert.Equal(PublishedFiles("Repository/site"), PublishedFiles("Clone/site"));
+
+        fixture.Write("Clone/site/Directory.Build.targets", """
+            <Project>
+              <Target Name="UseRepositoryPathMap" BeforeTargets="_SetPathMapFromSourceRoots">
+                <PropertyGroup><PathMap /></PropertyGroup>
+              </Target>
+            </Project>
+            """);
+        Assert.Equal(2, Rendered(await PublishPortableAsync("Clone/site", ci)));
+        Assert.Contains("/_/site/Article.razor", ReadPortable("Clone/site", "first/index.html"), StringComparison.Ordinal);
+
+        fixture.CopyProject("Clone/site", "Clone/moved");
+        Assert.Equal(2, Rendered(await PublishPortableAsync("Clone/moved", ci)));
+        Assert.Contains("/_/moved/Article.razor", ReadPortable("Clone/moved", "first/index.html"), StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public Task BuildModes_KeepSiteIdentity_AndLeaveOtherProjectsUnchanged() => fixture.ScenarioAsync(async () =>
+    {
+        const string project = "Portable/Portable.csproj";
+        await fixture.DotnetAsync("build", project, "-c", "Release", "-p:SourceRevisionId=modes");
+        var release = ReadIdentity("Release");
+        Assert.Null(release.PdbPath);
+        await fixture.DotnetAsync("publish", project, "-c", "Release", "-p:SourceRevisionId=modes");
+        Assert.Equal(release, ReadIdentity("Release"));
+        await fixture.DotnetAsync("publish", project, "-c", "Release", "-p:SourceRevisionId=modes", "--no-build");
+        Assert.Equal(release, ReadIdentity("Release"));
+
+        await fixture.DotnetAsync("build", project, "-c", "Debug");
+        var (_, debugPdb) = ReadIdentity("Debug");
+        Assert.NotNull(debugPdb);
+        Assert.DoesNotContain("/_/source", debugPdb, StringComparison.Ordinal);
+
+        fixture.Write("NonSite/NonSite.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <ItemGroup><PackageReference Include="Kiji" Version="$(KijiPackageVersion)" /></ItemGroup>
+            </Project>
+            """);
+        await fixture.DotnetAsync("restore", "NonSite/NonSite.csproj");
+        foreach (var mode in (string[])["-p:OutputType=Library", "-p:IsTestProject=true", "-p:TestProject=true", "-p:IsTestingPlatformApplication=true"])
+        {
+            var output = await fixture.DotnetAsync("msbuild", "NonSite/NonSite.csproj", "-p:Configuration=Release", "-p:OutputType=Exe", mode,
+                "-getProperty:DebugType", "-getProperty:PathMap");
+            using var properties = JsonDocument.Parse(output[output.IndexOf('{', StringComparison.Ordinal)..]);
+            var values = properties.RootElement.GetProperty("Properties");
+            Assert.NotEqual("none", values.GetProperty("DebugType").GetString());
+            Assert.DoesNotContain("/_/source", values.GetProperty("PathMap").GetString(), StringComparison.Ordinal);
+        }
+    });
+
+    [Fact]
+    public Task RazorClassLibraryPackage_PublishesAssetsUnderPackageId() => fixture.ScenarioAsync(async () =>
+    {
+        fixture.Replace("Library/Library.csproj", "<ItemGroup>", "<PropertyGroup><PackageId>Different.Library.Package</PackageId><Version>1.0.0</Version></PropertyGroup><ItemGroup>");
+        await fixture.DotnetAsync("pack", "Library/Library.csproj", "-c", "Release", "-o", fixture.Feed);
+        fixture.Replace("Site/PackageSite.csproj", """<ProjectReference Include="../Library/Library.csproj" />""",
+            """<PackageReference Include="Different.Library.Package" Version="1.0.0" />""");
+        fixture.Replace("Site/Home.razor", "_content/Library/library.js", "_content/Different.Library.Package/library.js");
+
+        await fixture.PublishAsync();
+
+        var html = Read("index.html");
+        Assert.Matches("<p b-[a-z0-9]+>Hello</p>", html);
+        Assert.StartsWith("/kiji/_content/Different.Library.Package/", AssetUrl(html, "library"), StringComparison.Ordinal);
+        Assert.Contains("export const library = true", File.ReadAllText(PublicFile(AssetUrl(html, "library"))), StringComparison.Ordinal);
+        var rclCss = Regex.Match(Read("PackageSite.styles.css"), "@import '([^']+)'").Groups[1].Value;
+        Assert.StartsWith("_content/Different.Library.Package/", rclCss, StringComparison.Ordinal);
+        Assert.Contains("color: purple", Read(rclCss), StringComparison.Ordinal);
+    });
+
+    [Theory]
+    [InlineData("Microsoft.NET.Sdk.Razor")]
+    [InlineData("Microsoft.NET.Sdk.Web")]
+    public Task Publish_SiteWithoutOwnAssets_WritesUncompressedPages(string sdk) => fixture.ScenarioAsync(async () =>
+    {
+        fixture.Write("Minimal/Minimal.csproj", $"""
+            <Project Sdk="{sdk}">
+              <PropertyGroup><OutputType>Exe</OutputType><UseCurrentRuntimeIdentifier>true</UseCurrentRuntimeIdentifier></PropertyGroup>
+              <ItemGroup><PackageReference Include="Kiji" Version="$(KijiPackageVersion)" /></ItemGroup>
+            </Project>
+            """);
+        fixture.Write("Minimal/Program.cs", """
+            using Kiji;
+            using Microsoft.Extensions.Hosting;
+            var builder = StaticSite.CreateBuilder(args);
+            builder.UseSiteInfo(new SiteInfo { Name = "Minimal", BaseUrl = new Uri("https://example.test/") });
+            await builder.Build().RunAsync();
+            """);
+        fixture.Write("Minimal/Home.razor", "@page \"/\"\n<h1>Minimal site</h1>");
+
+        await fixture.DotnetAsync("publish", "Minimal/Minimal.csproj", "-c", "Release", "-o", fixture.WorkPath("Minimal/dist"));
+
+        var dist = fixture.WorkPath("Minimal/dist");
+        var files = Directory.GetFiles(dist, "*", SearchOption.AllDirectories).Select(Path.GetFileName).ToArray();
+        Assert.Contains("<h1>Minimal site</h1>", File.ReadAllText(Path.Combine(dist, "index.html")), StringComparison.Ordinal);
+        Assert.DoesNotContain(files, file => Path.GetExtension(file) is ".gz" or ".br");
+        if (sdk == "Microsoft.NET.Sdk.Razor") { Assert.Equal(["index.html"], files); }
+    }, sdk);
+
     [Theory]
     [InlineData("Microsoft.NET.Sdk.Razor")]
     [InlineData("Microsoft.NET.Sdk.Web")]
@@ -219,6 +371,12 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
             Assert.Contains("Updated Razor", await client.GetStringAsync("/kiji/"), StringComparison.Ordinal);
             await ReloadAsync(client, () => fixture.Replace("Site/Home.razor.css", "teal", "magenta"));
             Assert.Contains("magenta", await client.GetStringAsync(AssetUrl(html, "scoped")), StringComparison.Ordinal);
+            await ReloadAsync(client, () => fixture.Replace("Library/Card.razor.css", "purple", "orange"));
+            var styles = new Uri(client.BaseAddress!, AssetUrl(html, "scoped"));
+            var libraryStyles = Regex.Match(await client.GetStringAsync(styles), "@import '([^']+)'").Groups[1].Value;
+            Assert.Contains("orange", await client.GetStringAsync(new Uri(styles, libraryStyles)), StringComparison.Ordinal);
+            await ReloadAsync(client, () => fixture.Write("Library/wwwroot/added.txt", "Added library asset"));
+            Assert.Equal("Added library asset", await client.GetStringAsync("/kiji/_content/Library/added.txt"));
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             using var socket = await ConnectReloadAsync(client, timeout.Token);
@@ -264,6 +422,50 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
             await cleanup;
         }
         Assert.False(Directory.Exists(fixture.Site));
+    }
+
+    private Task<string> PublishPortableAsync(string project, params string[] options) =>
+        fixture.DotnetAsync(["publish", project, "-c", "Release", "-o", fixture.WorkPath(Path.Combine(project, "dist")), .. options]);
+
+    private static int Rendered(string output)
+    {
+        var summary = Regex.Match(output, @"Generated (\d+) pages \((\d+) unchanged, skipped, (\d+) re-rendered but unchanged\)");
+        Assert.True(summary.Success, output);
+        return int.Parse(summary.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)
+            + int.Parse(summary.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private string ReadPortable(string project, string relative) => File.ReadAllText(fixture.WorkPath(Path.Combine(project, "dist", relative)));
+
+    private string[] PublishedFiles(string project)
+    {
+        var dist = fixture.WorkPath(Path.Combine(project, "dist"));
+        return [.. Directory.GetFiles(dist, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(dist, file).Replace('\\', '/') + ":" + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))))
+            .Order(StringComparer.Ordinal)];
+    }
+
+    private (Guid Mvid, string? PdbPath) ReadIdentity(string configuration)
+    {
+        var assembly = Assert.Single(Directory.GetFiles(fixture.WorkPath(Path.Combine("Portable", "bin", configuration)), "Portable.dll", SearchOption.AllDirectories),
+            path => Path.GetFileName(Path.GetDirectoryName(path)) != "publish");
+        using var stream = File.OpenRead(assembly);
+        using var reader = new PEReader(stream);
+        var metadata = reader.GetMetadataReader();
+        var codeView = reader.ReadDebugDirectory().Where(entry => entry.Type == DebugDirectoryEntryType.CodeView).ToArray();
+        return (metadata.GetGuid(metadata.GetModuleDefinition().Mvid), codeView.Length == 0 ? null : reader.ReadCodeViewDebugDirectoryData(codeView[0]).Path);
+    }
+
+    private Task<string> GitAsync(string directory, params string[] arguments) => RunningCommand.RunProgramAsync("git", fixture.WorkPath(directory), arguments);
+
+    private static void CopyDirectory(string from, string to)
+    {
+        foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var destination = Path.Combine(to, Path.GetRelativePath(from, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(file, destination);
+        }
     }
 
     private string Read(string relative) => File.ReadAllText(Path.Combine(fixture.Site, "dist", relative));

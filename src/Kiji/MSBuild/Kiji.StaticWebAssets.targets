@@ -9,6 +9,13 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="KijiPinWatchProviderKey" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache"
+          DependsOnTargets="_DefineHotReloadBrowserToolsAssetsCore" Condition="'$(_HotReloadBrowserToolsEnabled)' == 'true'">
+    <ItemGroup Condition="'$(_HotReloadBrowserToolsPublicKey)' != ''">
+      <RuntimeHostConfigurationOption Include="Kiji.WatchProviderKey" Value="$(_HotReloadBrowserToolsPublicKey)" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="KijiWatchAssets" AfterTargets="GenerateComputedBuildStaticWebAssets"
           Condition="'$(DesignTimeBuild)' == 'true'">
     <PropertyGroup>

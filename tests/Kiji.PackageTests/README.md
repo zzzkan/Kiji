@@ -3,31 +3,41 @@
 Run `dotnet test -c Release` here for package tests, or at the repository root
 for every test project. The `*.Tests` projects check library behavior without building
 consumer projects. `Kiji.PackageTests` checks the NuGet package through `dotnet`
-and HTTP on Windows, Linux and macOS. The watch scenario is skipped on macOS:
+and HTTP. CI packs Kiji and the six runtime packages once on Linux. Independent jobs test those same packages on Windows, Linux and macOS for pushes and pull requests
+to `main`, with the .NET 10 and .NET 11 SDKs in parallel. The watch scenario is skipped on macOS:
 on GitHub's runners it stopped the whole runner after `dotnet watch` reported
 the compilation error, for a reason not yet found. Run it locally on macOS to
 investigate; `KIJI_TEST_TRACE` shows the last step reached.
 
 | Scenario | What it checks | Why a package test? |
 | --- | --- | --- |
+| SDK default destination | Publishing without `-o` writes to the SDK's publish directory with ReadyToRun images and no symbols; a portable build fails with KIJI1007, and the plain SDK or disabled static web assets fail with KIJI1003 | Checks the shipped MSBuild targets and runtime packages. |
 | Publish, edit, clean | Razor/Markdown/images, library assets, updated output, service-worker hashes, uncompressed default and opt-in compressed HTML, boundary warnings, logs that never fail a publish, and regeneration after clean | Exercises the shipped MSBuild targets, console output and native dependencies in a real consumer. |
-| Watch and reload (Razor/Web SDKs) | Markdown edits, additions and deletions under Kiji's default `content/**` exclusion update article lists/routes; JS, Razor and scoped CSS edits reach the browser with one reload; Razor compilation errors appear on open and newly opened same-origin pages and clear with one reload after the fix; default Host/Origin restrictions block foreign/opaque origins and rebinding hosts | Requires the SDK's `dotnet watch` integration and generated asset manifests; content outside the SDK's items must still reload exactly once. Compilation errors rely on an undocumented `dotnet watch` protocol that SDK updates can change. |
+| Watch and reload (Razor/Web SDKs) | Markdown edits, additions and deletions under Kiji's default `content/**` exclusion update article lists/routes; JS, Razor, scoped CSS and referenced-library CSS edits and new library assets reach the browser with one reload; Razor compilation errors appear on open and newly opened same-origin pages and clear with one reload after the fix; default Host/Origin restrictions block foreign/opaque origins and rebinding hosts | Requires the SDK's `dotnet watch` integration and generated asset manifests; content outside the SDK's items must still reload exactly once. Compilation errors rely on an undocumented `dotnet watch` protocol that SDK updates can change. |
+| Portable cache across checkouts | A copied `.kiji` cache renders no pages in another checkout and revision and publishes identical files; CSS-only edits render nothing, Razor edits render every page, and an edit in a referenced project re-renders its pages | Cache reuse depends on the compiler's deterministic output and Kiji's `PathMap`, which only a real build of a consumer shows. |
+| Portable cache across CI clones | With `ContinuousIntegrationBuild`, a git clone reuses the cache; a repository-wide `PathMap` and a moved project render again instead of reusing stale source paths | Exercises the SDK's source-root mapping together with Kiji's. |
+| Build modes | Release build, publish and `publish --no-build` keep one assembly identity without symbols; Debug keeps symbols and real paths; libraries and test projects that reference Kiji keep the SDK defaults | Checks the shipped MSBuild properties. |
+| Razor class library package | A library consumed as a NuGet package publishes its assets and scoped CSS under `_content/{PackageId}/` | Package-provided static web assets come from the SDK's package manifests. |
+| Site without its own assets (Razor/Web SDKs) | A site with no `wwwroot` or scoped CSS publishes its pages, uncompressed even with the Web SDK | Covers absent asset manifests and Kiji's compression default. |
 | Windows cleanup | Cleanup waits for a held file lock to be released | Covers the workspace cleanup used after stopping the consumer's process tree. |
 
 `PackageFixture` packs Kiji once (or uses `KIJI_TEST_PACKAGE` from CI), prepares
-the consumer and cleans up. `Fixture/` holds its source template.
-`RunningCommand` runs `dotnet`, includes a bounded log tail in failures and
+the consumer and cleans up. The consumer uses, and targets, the SDK that
+`artifacts/package-tests/global.json` selects; without that file it uses the repository SDK.
+`dotnet pwsh tests/Kiji.PackageTests/Invoke-PackageScenarios.ps1 -Sdk 11.0.100` writes that
+file and runs the tests as CI does. `Fixture/` holds its source template.
+`RunningCommand` runs `dotnet` (and `git`), includes a bounded log tail in failures and
 stops the processes it started. Its waits are bounded: a process that outlives
 the command and keeps its output open is noted in the log tail, never awaited.
 `ScenarioWatchdog` writes each scenario and command to the file named by
-`KIJI_TEST_TRACE`, which CI follows, and ends a run that exceeds six minutes
+`KIJI_TEST_TRACE`, which CI follows, and ends a run that exceeds nine minutes, before CI's ten-minute step timeout,
 with the running commands' output and the process list.
 
 All scenarios run serially in `artifacts/package-tests/work`. A file lock also
 prevents separate test runs from using it at the same time. Work, the local feed
 and the private Kiji package are removed after success or failure; the next run
-cleans up an interrupted run. Only the empty lock file remains.
-On Windows, cleanup retries access-denied, sharing/lock violations and
+cleans up an interrupted run. The fixture leaves its lock file and preserves any SDK selection in `global.json`.
+On Windows, cleanup clears read-only attributes (git writes its objects read-only) and retries access-denied, sharing/lock violations and
 directory-not-empty errors for up to ten seconds: waiting for the `dotnet`
 parent to exit does not guarantee its children have released their executables.
 Persistent failures still fail the test with the deletion exception.

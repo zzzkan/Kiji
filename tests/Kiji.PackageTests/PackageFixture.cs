@@ -17,6 +17,7 @@ public sealed class PackageFixture : IAsyncLifetime
     private string _root = "";
     private string _version = "";
     private string _globalPackages = "";
+    internal string ConsumerFramework { get; private set; } = "";
     private string Work => Path.Combine(_root, "work");
     internal string Site => Path.Combine(Work, "Site");
     private string Packages => Path.Combine(_root, "packages");
@@ -53,7 +54,10 @@ public sealed class PackageFixture : IAsyncLifetime
         try
         {
             await DeleteGeneratedFilesAsync();
-            var feed = Path.Combine(_root, "feed");
+            var sdkVersion = await RunningCommand.RunAsync(_root, "--version");
+            var consumerSdk = Version.Parse(sdkVersion.Trim().Split('-')[0]);
+            ConsumerFramework = $"net{consumerSdk.Major}.{consumerSdk.Minor}";
+            var feed = Feed;
             Directory.CreateDirectory(feed);
             string package;
             if (configuration["KIJI_TEST_PACKAGE"] is { Length: > 0 } supplied)
@@ -99,7 +103,7 @@ public sealed class PackageFixture : IAsyncLifetime
 
     private async Task PreparePackagesAsync(XElement metadata, JsonDocument runtimeGraph, string feed)
     {
-        Write("Directory.Build.props", "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>");
+        Write("Directory.Build.props", $"<Project><PropertyGroup><TargetFramework>{ConsumerFramework}</TargetFramework></PropertyGroup></Project>");
         Write("Directory.Build.targets", "<Project />");
         Write("Directory.Packages.props", "<Project><PropertyGroup><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup></Project>");
         Write("NuGet.Config", "<configuration><packageSources><clear/><add key=\"nuget\" value=\"https://api.nuget.org/v3/index.json\"/></packageSources><fallbackPackageFolders><clear/></fallbackPackageFolders></configuration>");
@@ -141,7 +145,7 @@ public sealed class PackageFixture : IAsyncLifetime
             }
             Write("Directory.Build.props", $"""
                 <Project><PropertyGroup>
-                  <TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+                  <TargetFramework>{ConsumerFramework}</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
                   <RestorePackagesPath>{SecurityElement.Escape(Packages)}</RestorePackagesPath>
                   <RestoreFallbackFolders>{SecurityElement.Escape(_globalPackages)}</RestoreFallbackFolders>
                   <CreateHardLinksForCopyLocalIfPossible>true</CreateHardLinksForCopyLocalIfPossible>
@@ -150,9 +154,12 @@ public sealed class PackageFixture : IAsyncLifetime
                 """);
             Write("Directory.Packages.props", "<Project><PropertyGroup><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup></Project>");
             Write("Directory.Build.targets", "<Project />");
-            Write("NuGet.Config", $"<configuration><packageSources><clear/><add key=\"local\" value=\"{SecurityElement.Escape(Path.Combine(_root, "feed"))}\"/></packageSources><fallbackPackageFolders><clear/></fallbackPackageFolders></configuration>");
+            Write("NuGet.Config", $"<configuration><packageSources><clear/><add key=\"local\" value=\"{SecurityElement.Escape(Feed)}\"/></packageSources><fallbackPackageFolders><clear/></fallbackPackageFolders></configuration>");
             Replace("Site/PackageSite.csproj", "Microsoft.NET.Sdk.Razor", sdk);
-            File.WriteAllBytes(Path.Combine(Site, "content", "source.png"), Convert.FromBase64String(File.ReadAllText(Path.Combine(Site, "content", "source.png.base64"))));
+            foreach (var encoded in Directory.GetFiles(Work, "*.base64", SearchOption.AllDirectories))
+            {
+                File.WriteAllBytes(encoded[..^".base64".Length], Convert.FromBase64String(File.ReadAllText(encoded)));
+            }
             await action();
             _watchdog?.Trace($"scenario {scenario} ({sdk}) passed; cleaning up");
         }
@@ -173,6 +180,22 @@ public sealed class PackageFixture : IAsyncLifetime
         var path = Path.Combine(Work, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text);
+    }
+
+    internal string Feed => Path.Combine(_root, "feed");
+    internal string WorkPath(string relative) => Path.Combine(Work, relative);
+
+    internal void CopyProject(string from, string to)
+    {
+        var source = WorkPath(from);
+        foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(source, file);
+            if (relative.Split(Path.DirectorySeparatorChar)[0] is "bin" or "obj" or "dist") { continue; }
+            var destination = Path.Combine(WorkPath(to), relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(file, destination);
+        }
     }
 
     internal void Replace(string relative, string before, string after)
@@ -240,15 +263,25 @@ public sealed class PackageFixture : IAsyncLifetime
                 && (exception.HResult & 0xffff) is 5 or 32 or 33 or 145
                 && elapsed.Elapsed < TimeSpan.FromSeconds(10))
             {
+                if (exception is UnauthorizedAccessException) { ClearReadOnly(full); }
                 await Task.Delay(100);
             }
+        }
+    }
+
+    private static void ClearReadOnly(string directory)
+    {
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+        {
+            var attributes = File.GetAttributes(file);
+            if (attributes.HasFlag(FileAttributes.ReadOnly)) { File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly); }
         }
     }
 
     private async Task DeleteGeneratedFilesAsync()
     {
         await DeleteOwnedAsync(Work);
-        await DeleteOwnedAsync(Path.Combine(_root, "feed"));
+        await DeleteOwnedAsync(Feed);
         await DeleteOwnedAsync(Packages);
     }
 

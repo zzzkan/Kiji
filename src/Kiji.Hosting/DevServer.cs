@@ -188,6 +188,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         await web.StartAsync(cancellationToken);
         ActiveServers.TryAdd(this, 0);
         _diagnosticsRelay = WatchDiagnosticsRelay.RunAsync(
+            web.Configuration[WatchDiagnosticsRelay.ProviderKey],
             web.Configuration[WatchDiagnosticsRelay.EndpointKey],
             web.Configuration[WatchDiagnosticsRelay.ServerKeyKey],
             diagnostics => _hub.ReportDiagnosticsAsync(diagnostics, CancellationToken.None),

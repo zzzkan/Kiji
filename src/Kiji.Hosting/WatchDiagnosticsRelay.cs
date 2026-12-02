@@ -6,16 +6,33 @@ namespace Kiji.Hosting;
 
 internal static class WatchDiagnosticsRelay
 {
+    internal const string ProviderKey = "ASPNETCORE_AUTO_RELOAD_PROVIDER_ADDRESS";
     internal const string EndpointKey = "ASPNETCORE_AUTO_RELOAD_WS_ENDPOINT";
     internal const string ServerKeyKey = "ASPNETCORE_AUTO_RELOAD_WS_KEY";
 
     internal static async Task RunAsync(
+        string? provider,
         string? endpoints,
         string? serverKey,
         Func<string[], Task> report,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(endpoints) || string.IsNullOrEmpty(serverKey))
+        Uri? endpoint;
+        var awaitingInitialization = !string.IsNullOrEmpty(provider);
+        if (awaitingInitialization)
+        {
+            if (!Uri.TryCreate(provider, UriKind.Absolute, out var address) || !address.IsLoopback || address.Scheme != Uri.UriSchemeHttp)
+            {
+                return;
+            }
+            endpoint = new UriBuilder(address) { Scheme = "ws", Path = "/_framework/dotnet-browser-tools/connect" }.Uri;
+            serverKey = AppContext.GetData("Kiji.WatchProviderKey") as string;
+        }
+        else
+        {
+            Uri.TryCreate(endpoints?.Split(',')[0], UriKind.Absolute, out endpoint);
+        }
+        if (endpoint is null || string.IsNullOrEmpty(serverKey))
         {
             return;
         }
@@ -23,14 +40,15 @@ internal static class WatchDiagnosticsRelay
         try
         {
             using var socket = new ClientWebSocket();
+            var challenge = RandomNumberGenerator.GetBytes(32);
             using (var rsa = RSA.Create())
             {
                 rsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(serverKey), out _);
-                var secret = rsa.Encrypt(RandomNumberGenerator.GetBytes(32), RSAEncryptionPadding.OaepSHA256);
+                var secret = rsa.Encrypt(challenge, RSAEncryptionPadding.OaepSHA256);
                 socket.Options.AddSubProtocol(Uri.EscapeDataString(Convert.ToBase64String(secret)));
             }
             socket.Options.SetRequestHeader("Origin", "http://localhost");
-            await socket.ConnectAsync(new Uri(endpoints.Split(',')[0]), cancellationToken);
+            await socket.ConnectAsync(endpoint, cancellationToken);
 
             var buffer = new byte[16 * 1024];
             using var message = new MemoryStream();
@@ -48,8 +66,21 @@ internal static class WatchDiagnosticsRelay
                     continue;
                 }
 
-                var diagnostics = ReadDiagnostics(message.GetBuffer().AsMemory(0, (int)message.Length));
+                using var json = JsonDocument.Parse(message.GetBuffer().AsMemory(0, (int)message.Length));
+                var root = json.RootElement;
                 message.SetLength(0);
+                if (awaitingInitialization)
+                {
+                    if (!root.GetProperty("type").ValueEquals("InitializeSession")
+                        || !root.GetProperty("sharedSecret").ValueEquals(Convert.ToBase64String(challenge)))
+                    {
+                        return;
+                    }
+                    await socket.SendAsync("""{"success":true,"log":[]}"""u8.ToArray(), WebSocketMessageType.Text, true, cancellationToken);
+                    awaitingInitialization = false;
+                    continue;
+                }
+                var diagnostics = ReadDiagnostics(root);
                 if (diagnostics is not null)
                 {
                     await report(diagnostics);
@@ -65,10 +96,8 @@ internal static class WatchDiagnosticsRelay
         }
     }
 
-    private static string[]? ReadDiagnostics(ReadOnlyMemory<byte> message)
+    private static string[]? ReadDiagnostics(JsonElement root)
     {
-        using var json = JsonDocument.Parse(message);
-        var root = json.RootElement;
         if (!root.GetProperty("type").ValueEquals("ReportDiagnostics"))
         {
             return null;

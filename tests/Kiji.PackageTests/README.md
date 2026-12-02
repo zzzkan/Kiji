@@ -37,7 +37,7 @@ All scenarios run serially in `artifacts/package-tests/work`. A file lock also
 prevents separate test runs from using it at the same time. Work, the local feed
 and the private Kiji package are removed after success or failure; the next run
 cleans up an interrupted run. The fixture leaves its lock file and preserves any SDK selection in `global.json`.
-On Windows, cleanup retries access-denied, sharing/lock violations and
+On Windows, cleanup clears read-only attributes (git writes its objects read-only) and retries access-denied, sharing/lock violations and
 directory-not-empty errors for up to ten seconds: waiting for the `dotnet`
 parent to exit does not guarantee its children have released their executables.
 Persistent failures still fail the test with the deletion exception.

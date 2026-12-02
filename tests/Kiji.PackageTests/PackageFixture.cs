@@ -263,8 +263,18 @@ public sealed class PackageFixture : IAsyncLifetime
                 && (exception.HResult & 0xffff) is 5 or 32 or 33 or 145
                 && elapsed.Elapsed < TimeSpan.FromSeconds(10))
             {
+                if (exception is UnauthorizedAccessException) { ClearReadOnly(full); }
                 await Task.Delay(100);
             }
+        }
+    }
+
+    private static void ClearReadOnly(string directory)
+    {
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+        {
+            var attributes = File.GetAttributes(file);
+            if (attributes.HasFlag(FileAttributes.ReadOnly)) { File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly); }
         }
     }
 

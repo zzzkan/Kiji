@@ -208,34 +208,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: pipx run zizmor==1.30.0 --config .github/zizmor.yml --format=github .
-
-  portable-cache:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Restore tools
-        run: dotnet tool restore
-
-      - name: Portable cache
-        shell: pwsh
-        run: |
-          try {
-            dotnet pwsh tests/PortableCache/Verify-PortableCache.ps1
-          } finally {
-            $runs = @(Get-ChildItem -LiteralPath artifacts/portable-cache-check -Directory)
-            if ($runs.Count -ne 1) { throw 'Expected one portable cache verification run.' }
-            $entries = @(Get-ChildItem -LiteralPath $runs[0].FullName -Force)
-            if ($entries.Name -notcontains 'result.log' -or ($entries | Where-Object { $_.PSIsContainer -or $_.Extension -ne '.log' })) {
-              throw 'Portable cache verification must retain only logs. Check the verification cleanup.'
-            }
-          }
-          exit $LASTEXITCODE

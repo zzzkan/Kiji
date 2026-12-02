@@ -45,3 +45,5 @@ Preconditions:
 - A publish to a new directory reuses the cache; output-directory names do not reset it.
 - Code changes render every page. Verify reuse after the build that includes your code
   change, not across it.
+- Restoring `.kiji` in another checkout, a CI clone or another OS is not a journey on `docs/`;
+  the portable cache scenarios in `tests/Kiji.PackageTests` cover it with a packed consumer.

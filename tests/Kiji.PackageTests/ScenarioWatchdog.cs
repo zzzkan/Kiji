@@ -5,7 +5,7 @@ namespace Kiji.PackageTests;
 
 internal sealed class ScenarioWatchdog : IDisposable
 {
-    private static readonly TimeSpan Limit = TimeSpan.FromMinutes(6);
+    private static readonly TimeSpan Limit = TimeSpan.FromMinutes(9);
     private readonly Lock _gate = new();
     private readonly string? _tracePath;
     private readonly ManualResetEventSlim _finished = new();

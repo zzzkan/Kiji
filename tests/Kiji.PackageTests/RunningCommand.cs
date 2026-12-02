@@ -18,11 +18,11 @@ internal sealed class RunningCommand : IAsyncDisposable
 
     private readonly bool _traceOutput;
 
-    private RunningCommand(string directory, string[] arguments, bool traceOutput = false)
+    private RunningCommand(string program, string directory, string[] arguments, bool traceOutput = false)
     {
         _traceOutput = traceOutput;
-        _description = $"dotnet {string.Join(' ', arguments)} (in {directory})";
-        var start = new ProcessStartInfo("dotnet")
+        _description = $"{program} {string.Join(' ', arguments)} (in {directory})";
+        var start = new ProcessStartInfo(program)
         {
             WorkingDirectory = directory,
             UseShellExecute = false,
@@ -44,11 +44,13 @@ internal sealed class RunningCommand : IAsyncDisposable
 
     internal string Output { get { lock (_gate) { return _tail.ToString(); } } }
 
-    internal static RunningCommand Start(string directory, params string[] arguments) => new(directory, arguments, traceOutput: true);
+    internal static RunningCommand Start(string directory, params string[] arguments) => new("dotnet", directory, arguments, traceOutput: true);
 
-    internal static async Task<string> RunAsync(string directory, params string[] arguments)
+    internal static Task<string> RunAsync(string directory, params string[] arguments) => RunProgramAsync("dotnet", directory, arguments);
+
+    internal static async Task<string> RunProgramAsync(string program, string directory, params string[] arguments)
     {
-        await using var command = new RunningCommand(directory, arguments);
+        await using var command = new RunningCommand(program, directory, arguments);
         return await command.CompleteAsync();
     }
 

@@ -1,0 +1,12 @@
+@page "/{Slug}/"
+@using Kiji.Markdown
+<strong>@Content.FrontMatter.Title</strong>
+@((MarkupString)body)
+<small>@SourcePath()</small>
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    [Parameter] public MarkdownContent<FrontMatter> Content { get; set; } = default!;
+    private string body = "";
+    protected override async Task OnInitializedAsync() => body = await Content.RenderAsync();
+    private static string SourcePath([System.Runtime.CompilerServices.CallerFilePath] string source = "") => source;
+}

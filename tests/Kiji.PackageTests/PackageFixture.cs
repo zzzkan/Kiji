@@ -57,7 +57,7 @@ public sealed class PackageFixture : IAsyncLifetime
             var sdkVersion = await RunningCommand.RunAsync(_root, "--version");
             var consumerSdk = Version.Parse(sdkVersion.Trim().Split('-')[0]);
             ConsumerFramework = $"net{consumerSdk.Major}.{consumerSdk.Minor}";
-            var feed = Path.Combine(_root, "feed");
+            var feed = Feed;
             Directory.CreateDirectory(feed);
             string package;
             if (configuration["KIJI_TEST_PACKAGE"] is { Length: > 0 } supplied)
@@ -154,9 +154,12 @@ public sealed class PackageFixture : IAsyncLifetime
                 """);
             Write("Directory.Packages.props", "<Project><PropertyGroup><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup></Project>");
             Write("Directory.Build.targets", "<Project />");
-            Write("NuGet.Config", $"<configuration><packageSources><clear/><add key=\"local\" value=\"{SecurityElement.Escape(Path.Combine(_root, "feed"))}\"/></packageSources><fallbackPackageFolders><clear/></fallbackPackageFolders></configuration>");
+            Write("NuGet.Config", $"<configuration><packageSources><clear/><add key=\"local\" value=\"{SecurityElement.Escape(Feed)}\"/></packageSources><fallbackPackageFolders><clear/></fallbackPackageFolders></configuration>");
             Replace("Site/PackageSite.csproj", "Microsoft.NET.Sdk.Razor", sdk);
-            File.WriteAllBytes(Path.Combine(Site, "content", "source.png"), Convert.FromBase64String(File.ReadAllText(Path.Combine(Site, "content", "source.png.base64"))));
+            foreach (var encoded in Directory.GetFiles(Work, "*.base64", SearchOption.AllDirectories))
+            {
+                File.WriteAllBytes(encoded[..^".base64".Length], Convert.FromBase64String(File.ReadAllText(encoded)));
+            }
             await action();
             _watchdog?.Trace($"scenario {scenario} ({sdk}) passed; cleaning up");
         }
@@ -177,6 +180,22 @@ public sealed class PackageFixture : IAsyncLifetime
         var path = Path.Combine(Work, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text);
+    }
+
+    internal string Feed => Path.Combine(_root, "feed");
+    internal string WorkPath(string relative) => Path.Combine(Work, relative);
+
+    internal void CopyProject(string from, string to)
+    {
+        var source = WorkPath(from);
+        foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(source, file);
+            if (relative.Split(Path.DirectorySeparatorChar)[0] is "bin" or "obj" or "dist") { continue; }
+            var destination = Path.Combine(WorkPath(to), relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(file, destination);
+        }
     }
 
     internal void Replace(string relative, string before, string after)
@@ -252,7 +271,7 @@ public sealed class PackageFixture : IAsyncLifetime
     private async Task DeleteGeneratedFilesAsync()
     {
         await DeleteOwnedAsync(Work);
-        await DeleteOwnedAsync(Path.Combine(_root, "feed"));
+        await DeleteOwnedAsync(Feed);
         await DeleteOwnedAsync(Packages);
     }
 

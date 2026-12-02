@@ -9,11 +9,6 @@ updates:
     cooldown:
       default-days: 3
     open-pull-requests-limit: 10
-    ignore:
-      # The .NET 10 SDK compiler loads Kiji.Analyzers and supports Roslyn through 5.9.
-      - dependency-name: Microsoft.CodeAnalysis.CSharp
-        versions:
-          - "[5.10.0,)"
     groups:
       test-framework:
         patterns:

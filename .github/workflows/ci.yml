@@ -52,23 +52,6 @@ jobs:
             if ($code) { exit $code }
           }
 
-      - name: Build docs
-        shell: pwsh
-        run: |
-          dotnet publish docs -c Release --no-build -o docs/dist
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $republish = dotnet publish docs -c Release --no-build -o docs/dist | Out-String
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if ($republish -notmatch 'Generated 0 pages') { $republish; throw 'A publish with no changes rendered pages.' }
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: runner.os == 'Linux' && github.event_name == 'pull_request'
-        with:
-          name: docs-site
-          path: docs/dist
-          if-no-files-found: error
-          retention-days: 1
-
   pack:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -102,6 +85,23 @@ jobs:
         with:
           name: packages
           path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Build docs
+        shell: pwsh
+        run: |
+          dotnet publish docs -c Release -o docs/dist
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $republish = dotnet publish docs -c Release --no-build -o docs/dist | Out-String
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($republish -notmatch 'Generated 0 pages') { $republish; throw 'A publish with no changes rendered pages.' }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: docs-site
+          path: docs/dist
           if-no-files-found: error
           retention-days: 1
 

@@ -98,7 +98,5 @@ never deletes `artifacts/verify/<run>/`; the evidence stays there.
   `http://127.0.0.1:8080`. State and the `dotnet watch` log live in
   `artifacts/verify/dev-server-<port>/`.
 - `tests/VerifySite/screenshot.mjs <url> <out.png> [width] [height]`.
-- CI checks both helpers against docs with
-  `dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1 [-Screenshot <png>]` on Windows and
-  Linux; it skips itself on GitHub's macOS runners, where `dotnet watch` stalls. Run it after
-  changing either.
+- CI does not run the helpers. After changing either, drive `docs` with them: `start`,
+  `doctor`, a screenshot of one page, then `stop`, and confirm the URL no longer answers.

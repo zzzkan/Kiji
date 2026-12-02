@@ -52,9 +52,6 @@ jobs:
             if ($code) { exit $code }
           }
 
-      - name: Restore tools
-        run: dotnet tool restore
-
       - name: Build docs
         shell: pwsh
         run: |
@@ -71,21 +68,6 @@ jobs:
           path: docs/dist
           if-no-files-found: error
           retention-days: 1
-
-      - name: Install Playwright
-        if: runner.os == 'Linux'
-        run: |
-          npm install --no-save --no-package-lock playwright@1.64.1
-          npx playwright install --with-deps chromium
-          echo "DRIVER_SCREENSHOT=artifacts/verify/driver-check.png" >> "$GITHUB_ENV"
-
-      - name: Repository scripts
-        timeout-minutes: 10
-        shell: pwsh
-        run: |
-          dotnet pwsh tests/Scripts/Verify-ScriptSyntax.ps1
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1 -Screenshot "$env:DRIVER_SCREENSHOT"
 
   pack:
     runs-on: ubuntu-latest

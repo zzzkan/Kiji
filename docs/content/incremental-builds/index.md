@@ -107,4 +107,5 @@ runtime also restores a `Kiji.Runtime` package of ReadyToRun (precompiled) image
 of the Markdig and YamlDotNet versions it uses, for Windows, Linux and macOS on x64 and Arm64.
 A site that resolves those versions builds with the images instead of compiling the code on
 every publish; set the `KijiReadyToRunDependencies` property to `false` to keep the libraries'
-own assemblies.
+own assemblies. The same package carries the SkiaSharp image library and its native library
+for that runtime, so restoring downloads no other platform's.

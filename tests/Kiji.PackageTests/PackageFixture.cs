@@ -25,6 +25,7 @@ public sealed class PackageFixture : IAsyncLifetime
         Path.Combine(Packages, "kiji", _version.ToLowerInvariant(), "lib", "net10.0"), "*.dll");
 
     private readonly Dictionary<string, string?> _runtimePackages = new(StringComparer.Ordinal);
+    internal string SkiaSharpVersion { get; private set; } = "";
     private string Template => Path.Combine(_repository, "tests", "Kiji.PackageTests", "Fixture");
 
     public async ValueTask InitializeAsync()
@@ -88,7 +89,8 @@ public sealed class PackageFixture : IAsyncLifetime
                 _runtimePackages[runtime.Name] = runtime.Value.GetProperty("Kiji").EnumerateObject()
                     .Select(dependency => dependency.Name).SingleOrDefault(id => id.StartsWith("Kiji.Runtime.", StringComparison.Ordinal));
             }
-            foreach (var runtimePackage in _runtimePackages.Values.OfType<string>())
+            SkiaSharpVersion = runtimeGraph.RootElement.GetProperty("runtimes").GetProperty("any").GetProperty("Kiji").GetProperty("SkiaSharp").GetString()!;
+            foreach (var runtimePackage in _runtimePackages.Values.OfType<string>().Distinct())
             {
                 Assert.True(File.Exists(Path.Combine(feed, $"{runtimePackage}.{_version}.nupkg")), $"{runtimePackage} was not packed.");
             }
@@ -122,7 +124,7 @@ public sealed class PackageFixture : IAsyncLifetime
         await DotnetAsync("restore", "restore/dependencies/Dependencies.csproj", "--packages", _globalPackages, "--configfile", Path.Combine(Work, "NuGet.Config"));
         Write("restore/kiji/Kiji.csproj", $"""
             <Project Sdk="Microsoft.NET.Sdk"><ItemGroup>
-              <PackageDownload Include="Kiji{string.Concat(_runtimePackages.Values.OfType<string>().Select(id => ";" + id))}" Version="[{SecurityElement.Escape(_version)}]" />
+              <PackageDownload Include="Kiji{string.Concat(_runtimePackages.Values.OfType<string>().Distinct().Select(id => ";" + id))}" Version="[{SecurityElement.Escape(_version)}]" />
             </ItemGroup></Project>
             """);
         await DotnetAsync("restore", "restore/kiji/Kiji.csproj", "--packages", Packages, "--source", feed, "--configfile", Path.Combine(Work, "NuGet.Config"));
@@ -204,7 +206,7 @@ public sealed class PackageFixture : IAsyncLifetime
         File.WriteAllText(path, File.ReadAllText(path).Replace(before, after, StringComparison.Ordinal));
     }
 
-    internal async Task<(string RuntimeIdentifier, string? Images)> ResolveRuntimeImagesAsync(string project)
+    internal async Task<(string RuntimeIdentifier, string? RuntimePackage, string? Images)> ResolveRuntimePackageAsync(string project)
     {
         var output = await DotnetAsync("msbuild", project, "-getProperty:RuntimeIdentifier", "-getProperty:BundledRuntimeIdentifierGraphFile");
         using var properties = JsonDocument.Parse(output[output.IndexOf('{', StringComparison.Ordinal)..]);
@@ -219,7 +221,7 @@ public sealed class PackageFixture : IAsyncLifetime
             if (!visited.Add(runtime)) { continue; }
             if (_runtimePackages.TryGetValue(runtime, out var runtimePackage))
             {
-                return (runtimeIdentifier, runtimePackage is null ? null
+                return (runtimeIdentifier, runtimePackage, runtimePackage is null ? null
                     : Path.Combine(Packages, runtimePackage.ToLowerInvariant(), _version.ToLowerInvariant(), "runtimes", runtimePackage["Kiji.Runtime.".Length..], "native", "kiji-r2r"));
             }
             if (runtimes.TryGetProperty(runtime, out var entry) && entry.TryGetProperty("#import", out var imports))
@@ -227,7 +229,7 @@ public sealed class PackageFixture : IAsyncLifetime
                 foreach (var import in imports.EnumerateArray()) { pending.Enqueue(import.GetString()!); }
             }
         }
-        return (runtimeIdentifier, null);
+        return (runtimeIdentifier, null, null);
     }
 
     internal Task<string> DotnetAsync(params string[] arguments) => RunningCommand.RunAsync(Work, arguments);

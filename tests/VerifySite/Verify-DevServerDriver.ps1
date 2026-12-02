@@ -9,6 +9,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+if ($IsMacOS -and $env:GITHUB_ACTIONS -eq 'true') {
+    Write-Output "Skipped: dotnet watch stalls GitHub's macOS runners; see tests/Kiji.PackageTests/README.md."
+    return
+}
+
 $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $driver = Join-Path $repository 'tests/VerifySite/dev-server.ps1'
 

@@ -4,7 +4,7 @@ Run `dotnet test -c Release` here for package tests, or at the repository root
 for every test project. The `*.Tests` projects check library behavior without building
 consumer projects. `Kiji.PackageTests` checks the NuGet package through `dotnet`
 and HTTP. CI packs Kiji and the six runtime packages once on Linux. Independent jobs test those same packages on Windows, Linux and macOS for pushes and pull requests
-to `main`, with the .NET 10 and .NET 11 SDKs in parallel. The watch scenario is skipped on macOS:
+to `main`, with the .NET 10 and .NET 11 SDKs in parallel. The watch scenario, and `tests/VerifySite/Verify-DevServerDriver.ps1` in CI, are skipped on macOS:
 on GitHub's runners it stopped the whole runner after `dotnet watch` reported
 the compilation error, for a reason not yet found. Run it locally on macOS to
 investigate; `KIJI_TEST_TRACE` shows the last step reached.

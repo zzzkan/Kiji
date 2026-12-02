@@ -99,5 +99,6 @@ never deletes `artifacts/verify/<run>/`; the evidence stays there.
   `artifacts/verify/dev-server-<port>/`.
 - `tests/VerifySite/screenshot.mjs <url> <out.png> [width] [height]`.
 - CI checks both helpers against docs with
-  `dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1 [-Screenshot <png>]`. Run it after
+  `dotnet pwsh tests/VerifySite/Verify-DevServerDriver.ps1 [-Screenshot <png>]` on Windows and
+  Linux; it skips itself on GitHub's macOS runners, where `dotnet watch` stalls. Run it after
   changing either.

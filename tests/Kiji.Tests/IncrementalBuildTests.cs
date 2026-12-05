@@ -646,6 +646,55 @@ public sealed class IncrementalBuildTests : IDisposable
         Assert.False(File.Exists(Path.Combine(distDir, "index.html")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OutputLinks_AreRemovedWithoutTouchingWhatTheyPointTo(bool directoryLink)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
+        var root = CreateSiteRoot("output-link");
+        await BuildAsync(root);
+        var outside = Path.Combine(_testDir, "outside");
+        var photo = Path.Combine(outside, "photo.jpg");
+        var nested = Path.Combine(outside, "nested", "photo.jpg");
+        var empty = Path.Combine(outside, "empty");
+        Directory.CreateDirectory(Path.GetDirectoryName(nested)!);
+        Directory.CreateDirectory(empty);
+        await File.WriteAllTextAsync(photo, "keep");
+        await File.WriteAllTextAsync(nested, "keep");
+        var link = Path.Combine(root, "dist", "linked");
+        if (directoryLink) { Directory.CreateSymbolicLink(link, outside); }
+        else { File.CreateSymbolicLink(link, photo); }
+
+        await BuildAsync(root);
+
+        Assert.False(Path.Exists(link));
+        Assert.Equal("keep", await File.ReadAllTextAsync(photo));
+        Assert.Equal("keep", await File.ReadAllTextAsync(nested));
+        Assert.True(Directory.Exists(empty));
+    }
+
+    [Fact]
+    public async Task OutputLinkWhereTheSiteWrites_IsRefusedBeforeAnythingIsRemoved()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
+        var root = CreateSiteRoot("output-link-written");
+        var distDir = Path.Combine(root, "dist");
+        var outside = Path.Combine(_testDir, "outside-md");
+        var stray = Path.Combine(distDir, "stray.txt");
+        var link = Path.Combine(distDir, "md");
+        Directory.CreateDirectory(outside);
+        Directory.CreateDirectory(distDir);
+        await File.WriteAllTextAsync(stray, "not produced");
+        Directory.CreateSymbolicLink(link, outside);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+
+        Assert.Contains("'md'", error.Message, StringComparison.Ordinal);
+        Assert.Equal(outside, new DirectoryInfo(link).LinkTarget);
+        Assert.Equal("not produced", await File.ReadAllTextAsync(stray));
+    }
+
     [Fact]
     public async Task DerivedOutputs_AreKeptOnlyWhileListedForTheOutputDirectory()
     {

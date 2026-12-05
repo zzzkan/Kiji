@@ -245,12 +245,12 @@ function Install-DocsSites {
 
 function Install-DotNetSites([Collections.Specialized.OrderedDictionary] $generators) {
     $site = Get-SiteName
-    foreach ($name in 'kiji', 'kiji-gen', 'kiji-warm') {
+    foreach ($name in @($generators.Keys) -like 'kiji*') {
         New-KijiSite "$sites/$name"
         Initialize-Run "$sites/$name" $generators[$name] $Sizes[0]
         Invoke-In "$sites/$name" { dotnet publish -c Release -o dist | Out-Null }
     }
-    foreach ($name in 'blazorstatic', 'blazorstatic-gen') {
+    foreach ($name in @($generators.Keys) -like 'blazorstatic*') {
         New-BlazorStaticSite "$sites/$name"
         Initialize-Run "$sites/$name" $generators[$name] $Sizes[0]
         Invoke-In "$sites/$name" { dotnet build -c Release | Out-Null }
@@ -281,9 +281,13 @@ function Get-Generators {
             'astro' = @{ Content = 'src/content/blog'; Clean = 'dist', '.astro', 'node_modules/.astro', 'node_modules/.vite'; Command = 'npx astro build --silent'; Out = 'dist'; Pages = 'blog/*/index.html' }
             'jekyll' = @{ Content = '_posts'; Prefix = '2022-07-29-'; Clean = '_site', '.jekyll-cache', '.sass-cache'; Command = 'bundle exec jekyll build --quiet'; Out = '_site'; Pages = '2022/07/29/*.html' }
             'kiji' = @{ Content = 'content/blog'; Clean = $kijiClean; Command = 'dotnet publish -c Release -o dist'; Out = 'dist'; Pages = 'blog/*/index.html' }
+            'kiji-compile' = @{ Content = 'content/blog'; Touch = 'Program.cs'; Clean = $kijiClean; Command = 'dotnet publish -c Release -o dist'; Out = 'dist'; Pages = 'blog/*/index.html' }
+            'kiji-clean' = @{ Content = 'content/blog'; Clean = 'dist', '.kiji', 'bin', 'obj'; Command = 'dotnet publish -c Release -o dist'; Out = 'dist'; Pages = 'blog/*/index.html' }
             'kiji-gen' = @{ Content = 'content/blog'; Clean = $kijiClean; Command = $kijiExec; Out = $kijiStaging; Pages = 'blog/*/index.html' }
             'kiji-warm' = @{ Content = 'content/blog'; Clean = $kijiClean; Command = $kijiExec; Out = $kijiStaging; Pages = 'blog/*/index.html'; Warm = $true }
             'blazorstatic' = @{ Content = 'Content/Blog'; Clean = 'output', 'bin/Release/net10.0/Content'; Command = 'dotnet run -c Release'; Out = 'output'; Pages = 'blog/*.html'; Exclude = 'index.html'; Env = $blazorUrls }
+            'blazorstatic-compile' = @{ Content = 'Content/Blog'; Touch = 'Program.cs'; Clean = 'output', 'bin/Release/net10.0/Content'; Command = 'dotnet run -c Release'; Out = 'output'; Pages = 'blog/*.html'; Exclude = 'index.html'; Env = $blazorUrls }
+            'blazorstatic-clean' = @{ Content = 'Content/Blog'; Clean = 'output', 'bin', 'obj'; Command = 'dotnet run -c Release'; Out = 'output'; Pages = 'blog/*.html'; Exclude = 'index.html'; Env = $blazorUrls }
             'blazorstatic-gen' = @{ Content = 'Content/Blog'; Mirror = 'bin/Release/net10.0'; Clean = 'output', 'bin/Release/net10.0/Content'; Command = "dotnet bin/Release/net10.0/$site.dll"; Out = 'output'; Pages = 'blog/*.html'; Exclude = 'index.html'; Env = $blazorUrls }
         }
     }
@@ -300,9 +304,13 @@ function Get-Generators {
             'jekyll' = @{ Content = 'docs'; Data = '_data'; Clean = '_site', '.jekyll-cache', '.sass-cache', '.jekyll-metadata'; Command = 'bundle exec jekyll build --quiet'; Out = '_site'; Pages = 'docs/*/index.html'; Token = '<span class="(k|kd|kn|kt|nt|nb|nx|nf|nc|na|nv|s|s1|s2|p|o|c|c1|mi)">' }
             'jekyll-warm' = @{ Content = 'docs'; Data = '_data'; Clean = '_site', '.jekyll-cache', '.sass-cache', '.jekyll-metadata'; Command = 'bundle exec jekyll build --quiet --incremental'; Out = '_site'; Pages = 'docs/*/index.html'; Token = '<span class="(k|kd|kn|kt|nt|nb|nx|nf|nc|na|nv|s|s1|s2|p|o|c|c1|mi)">'; Warm = $true }
             'kiji' = @{ Content = 'content/docs'; Data = 'data'; Clean = $kijiClean; Command = 'dotnet publish -c Release -o dist'; Out = 'dist'; Pages = 'docs/*/index.html'; Token = $styled }
+            'kiji-compile' = @{ Content = 'content/docs'; Data = 'data'; Touch = 'Program.cs'; Clean = $kijiClean; Command = 'dotnet publish -c Release -o dist'; Out = 'dist'; Pages = 'docs/*/index.html'; Token = $styled }
+            'kiji-clean' = @{ Content = 'content/docs'; Data = 'data'; Clean = 'dist', '.kiji', 'bin', 'obj'; Command = 'dotnet publish -c Release -o dist'; Out = 'dist'; Pages = 'docs/*/index.html'; Token = $styled }
             'kiji-gen' = @{ Content = 'content/docs'; Data = 'data'; Clean = $kijiClean; Command = $kijiExec; Out = $kijiStaging; Pages = 'docs/*/index.html'; Token = $styled }
             'kiji-warm' = @{ Content = 'content/docs'; Data = 'data'; Clean = $kijiClean; Command = $kijiExec; Out = $kijiStaging; Pages = 'docs/*/index.html'; Token = $styled; Warm = $true }
             'blazorstatic' = @{ Content = 'Content/Docs'; Data = 'Data'; Clean = 'output', 'bin/Release/net10.0/Content'; Command = 'dotnet run -c Release'; Out = 'output'; Pages = 'docs/*.html'; Token = $styled; Env = $blazorUrls }
+            'blazorstatic-compile' = @{ Content = 'Content/Docs'; Data = 'Data'; Touch = 'Program.cs'; Clean = 'output', 'bin/Release/net10.0/Content'; Command = 'dotnet run -c Release'; Out = 'output'; Pages = 'docs/*.html'; Token = $styled; Env = $blazorUrls }
+            'blazorstatic-clean' = @{ Content = 'Content/Docs'; Data = 'Data'; Clean = 'output', 'bin', 'obj'; Command = 'dotnet run -c Release'; Out = 'output'; Pages = 'docs/*.html'; Token = $styled; Env = $blazorUrls }
             'blazorstatic-gen' = @{ Content = 'Content/Docs'; Data = 'Data'; Mirror = 'bin/Release/net10.0'; Clean = 'output', 'bin/Release/net10.0/Content'; Command = "dotnet bin/Release/net10.0/$site.dll"; Out = 'output'; Pages = 'docs/*.html'; Token = $styled; Env = $blazorUrls }
         }
     }
@@ -326,6 +334,7 @@ function Initialize-Run([string] $directory, [hashtable] $generator, [int] $size
         New-Item -ItemType Directory -Force $data | Out-Null
         Copy-Item "$corpus/$size/sidebar.json" $data
     }
+    if ($generator.ContainsKey('Touch')) { (Get-Item (Join-Path $directory $generator.Touch)).LastWriteTimeUtc = [DateTime]::UtcNow }
     if ($generator.ContainsKey('Mirror')) {
         foreach ($folder in @($generator.Content) + @(if ($generator.ContainsKey('Data')) { $generator.Data })) {
             $target = Join-Path $directory $generator.Mirror $folder
@@ -357,11 +366,26 @@ function Invoke-Timed([string] $directory, [hashtable] $generator, [string] $log
     }
 }
 
+function Get-PageFiles([string] $out, [string] $pattern) {
+    $parts = $pattern -split '/\*/'
+    if ($parts.Count -eq 2) {
+        $parent = Join-Path $out $parts[0]
+        if (-not (Test-Path $parent)) { return }
+        foreach ($directory in [IO.Directory]::EnumerateDirectories($parent)) {
+            $file = Join-Path $directory $parts[1]
+            if ([IO.File]::Exists($file)) { $file }
+        }
+        return
+    }
+    $directory = Join-Path $out ([IO.Path]::GetDirectoryName($pattern))
+    if (Test-Path $directory) { [IO.Directory]::EnumerateFiles($directory, [IO.Path]::GetFileName($pattern)) }
+}
+
 function Measure-Output([string] $directory, [hashtable] $generator, [int] $size) {
     $out = Join-Path $directory $generator.Out
-    $pages = @(if (Test-Path $out) { Get-ChildItem -Path (Join-Path $out $generator.Pages) -File -ErrorAction SilentlyContinue })
-    if ($generator.ContainsKey('Exclude')) { $pages = @($pages | Where-Object Name -ne $generator.Exclude) }
-    $html = if (Test-Path $out) { @(Get-ChildItem $out -Recurse -File -Filter '*.html').Count } else { 0 }
+    $pages = @(Get-PageFiles $out $generator.Pages)
+    if ($generator.ContainsKey('Exclude')) { $pages = @($pages | Where-Object { [IO.Path]::GetFileName($_) -ne $generator.Exclude }) }
+    $html = if (Test-Path $out) { @([IO.Directory]::EnumerateFiles($out, '*.html', [IO.SearchOption]::AllDirectories)).Count } else { 0 }
     $result = [ordered]@{ html = $html; pages = $pages.Count }
     $ok = $pages.Count -eq $size
     if ($Scenario -eq 'docs') {
@@ -369,7 +393,7 @@ function Measure-Output([string] $directory, [hashtable] $generator, [int] $size
         $highlighted = 0
         $ids = 0
         foreach ($page in $pages) {
-            $text = [IO.File]::ReadAllText($page.FullName)
+            $text = [IO.File]::ReadAllText($page)
             if ($token.IsMatch($text)) { $highlighted++ }
             if ($text.Contains('<h2 id="')) { $ids++ }
         }

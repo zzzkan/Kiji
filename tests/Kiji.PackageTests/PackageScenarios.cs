@@ -129,7 +129,9 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         fixture.Replace("Site/wwwroot/app.js", "original", "modified");
         fixture.Replace("Site/assets/linked.txt", "original", "modified");
         fixture.Replace("Library/Card.resx", "Hello", "Welcome");
+        fixture.Write("Site/dist/stray/manual.txt", "Not published");
         await fixture.PublishAsync("-p:CompressionEnabled=true");
+        Assert.False(Directory.Exists(Path.Combine(fixture.Site, "dist", "stray")));
         html = Read("index.html");
         Assert.Contains("Edited body.", html, StringComparison.Ordinal);
         Assert.Contains("Linked asset modified.", Read("nested/linked.txt"), StringComparison.Ordinal);
@@ -157,6 +159,9 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         using (var reader = new StreamReader(gzip))
         { Assert.Equal(Read("index.html"), await reader.ReadToEndAsync()); }
         Assert.True(File.Exists(PublicFile(AssetUrl(Read("index.html"), "library")) + ".gz"));
+        var compressedStamps = CompressedStamps();
+        await fixture.PublishAsync("-p:CompressionEnabled=true");
+        Assert.Equal(compressedStamps, CompressedStamps());
 
         fixture.Write("Site/UnregisteredPage.razor", """
             @page "/unregistered/{Slug}/"
@@ -181,18 +186,25 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         Assert.Contains("Log-only result", Read("logging/index.html"), StringComparison.Ordinal);
         Assert.Contains("published worker", Read("worker/service-worker.js"), StringComparison.Ordinal);
         Assert.DoesNotContain("published worker", File.ReadAllText(Path.Combine(fixture.Site, "worker", "service-worker.js")), StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(fixture.Site, "dist", "service-worker.js")));
+        Assert.Empty(CompressedStamps());
 
-        var stagingDirectory = Assert.Single(Directory.GetDirectories(Path.Combine(fixture.Site, "obj"), "site", SearchOption.AllDirectories));
-        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(stagingDirectory)!, "publish.jitprofile")));
+        var jitProfile = Assert.Single(Directory.GetFiles(Path.Combine(fixture.Site, "obj"), "publish.jitprofile", SearchOption.AllDirectories));
         Assert.True(File.Exists(Path.Combine(fixture.Site, ".kiji", "jit", "publish.jitprofile")));
         Assert.True(File.Exists(Path.Combine(fixture.Site, ".kiji", "jit", "publish.jitprofile.stamp")));
         Assert.Contains("external-value-1", Read("index.html"), StringComparison.Ordinal);
         fixture.Write("Site/value.txt", "external-value-2");
         await fixture.DotnetAsync("clean", "Site/PackageSite.csproj", "-c", "Release");
         Assert.False(Directory.Exists(Path.Combine(fixture.Site, ".kiji")));
-        Assert.False(Directory.Exists(stagingDirectory));
+        Assert.False(File.Exists(jitProfile));
         await fixture.PublishAsync();
         Assert.Contains("external-value-2", Read("index.html"), StringComparison.Ordinal);
+
+        fixture.Write("Site/dist/.git", "gitdir: ../.git/worktrees/dist");
+        var worktree = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PublishAsync());
+        Assert.Contains("contains .git", worktree.Message, StringComparison.Ordinal);
+        Assert.Contains("external-value-2", Read("index.html"), StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(fixture.Site, "dist", ".git")));
     });
 
     [Fact]
@@ -523,6 +535,8 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     }
 
     private string Read(string relative) => File.ReadAllText(Path.Combine(fixture.Site, "dist", relative));
+    private Dictionary<string, DateTime> CompressedStamps() => Directory.EnumerateFiles(Path.Combine(fixture.Site, "dist"), "*", SearchOption.AllDirectories)
+        .Where(path => Path.GetExtension(path) is ".gz" or ".br").ToDictionary(path => path, File.GetLastWriteTimeUtc);
     private string PublicFile(string url) => Path.Combine(fixture.Site, "dist", Uri.UnescapeDataString(url["/kiji/".Length..]));
     private static string AssetUrl(string html, string id = "asset") => WebUtility.HtmlDecode(Regex.Match(html, $"id=\"{id}\" href=\"([^\"]+)\"").Groups[1].Value);
 

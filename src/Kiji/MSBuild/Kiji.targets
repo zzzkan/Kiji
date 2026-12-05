@@ -118,14 +118,16 @@
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(DesignTimeBuild)' != 'true'" Returns="@(KijiSiteFile)">
     <PropertyGroup>
       <_KijiDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'kiji'))</_KijiDir>
-      <_KijiStagingDir>$(_KijiDir)site$([System.IO.Path]::DirectorySeparatorChar)</_KijiStagingDir>
+      <_KijiPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_KijiPublishDir>
+      <_KijiDerivedOutputs>$(_KijiDir)derived-outputs.txt</_KijiDerivedOutputs>
     </PropertyGroup>
     <Error Condition="!Exists('$(TargetPath)')" Code="KIJI1001"
            Text="Kiji cannot generate the site: '$(TargetPath)' does not exist. Build the project before publishing." />
 
     <ItemGroup>
       <_KijiHostConfigurationOption Include="@(RuntimeHostConfigurationOption)" />
-      <_KijiHostConfigurationOption Include="Kiji.OutputPath" Value="$(_KijiStagingDir)" />
+      <_KijiHostConfigurationOption Include="Kiji.OutputPath" Value="$(_KijiPublishDir)" />
+      <_KijiHostConfigurationOption Include="Kiji.DerivedOutputsPath" Value="$(_KijiDerivedOutputs)" />
       <_KijiHostConfigurationOption Include="System.Runtime.TieredPGO" Value="false" Condition="'$(TieredPGO)' == ''" />
       <_KijiHostConfigurationOption Include="Kiji.JitProfileDirectory" Value="$(_KijiDir)" />
     </ItemGroup>
@@ -150,18 +152,20 @@
           IgnoreStandardErrorWarningFormat="true"
           StandardOutputImportance="high" StandardErrorImportance="high" />
 
+    <ReadLinesFromFile File="$(_KijiDerivedOutputs)">
+      <Output TaskParameter="Lines" ItemName="_KijiPreviousDerivedFile" />
+    </ReadLinesFromFile>
     <ItemGroup>
-      <KijiSiteFile Include="$(_KijiStagingDir)**\*" />
+      <KijiSiteFile Include="$(_KijiPublishDir)**\*" Exclude="@(_KijiPreviousDerivedFile)" />
       <KijiSiteFile RelativePath="%(RecursiveDir)%(Filename)%(Extension)" />
     </ItemGroup>
 
     <Error Condition="'@(KijiSiteFile)' == ''" Code="KIJI1002"
-           Text="Kiji generated no files into '$(_KijiStagingDir)'. The site exited successfully without writing anything — check that its entry point awaits StaticSite.RunAsync." />
+           Text="Kiji generated no files into '$(_KijiPublishDir)'. The site exited successfully without writing anything — check that its entry point awaits StaticSite.RunAsync." />
   </Target>
 
   <Target Name="KijiGenerateServiceWorker" Condition="'$(ServiceWorkerAssetsManifest)' != ''">
     <PropertyGroup>
-      <_KijiWorkerDir>$(_KijiDir)service-worker$([System.IO.Path]::DirectorySeparatorChar)</_KijiWorkerDir>
       <_KijiParentPath>..$([System.IO.Path]::DirectorySeparatorChar)</_KijiParentPath>
       <_KijiWorkerSource>@(ServiceWorker->'%(FullPath)')</_KijiWorkerSource>
       <_KijiWorkerPublishedSource>@(ServiceWorker->'%(PublishedContent)')</_KijiWorkerPublishedSource>
@@ -178,18 +182,19 @@
     </GetFileHash>
     <ItemGroup>
       <_KijiWorkerAsset AssetUrl="$([System.String]::Copy('%(RelativePath)').Replace('\', '/'))" />
-      <KijiSiteFile Include="$(_KijiWorkerDir)$(ServiceWorkerAssetsManifest)" RelativePath="$(ServiceWorkerAssetsManifest)" />
-      <KijiSiteFile Include="$(_KijiWorkerDir)$(_KijiWorkerPath)" RelativePath="$(_KijiWorkerPath)" Condition="'$(_KijiWorkerPath)' != ''" />
+      <_KijiWorkerFile Include="$(_KijiPublishDir)$(ServiceWorkerAssetsManifest)" RelativePath="$(ServiceWorkerAssetsManifest)" />
+      <_KijiWorkerFile Include="$(_KijiPublishDir)$(_KijiWorkerPath)" RelativePath="$(_KijiWorkerPath)" Condition="'$(_KijiWorkerPath)' != ''" />
+      <KijiSiteFile Include="@(_KijiWorkerFile)" />
     </ItemGroup>
-    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_KijiWorkerDir)$(ServiceWorkerAssetsManifest)'));$([System.IO.Path]::GetDirectoryName('$(_KijiWorkerDir)$(_KijiWorkerPath)'))" />
+    <MakeDir Directories="@(_KijiWorkerFile->'%(RootDir)%(Directory)')" />
 
     <GenerateServiceWorkerAssetsManifest Version="$(ServiceWorkerAssetsManifestVersion)" Assets="@(_KijiWorkerAsset)"
-                                         OutputPath="$(_KijiWorkerDir)$(ServiceWorkerAssetsManifest)">
+                                         OutputPath="$(_KijiPublishDir)$(ServiceWorkerAssetsManifest)">
       <Output TaskParameter="CalculatedVersion" PropertyName="_KijiWorkerVersion" />
     </GenerateServiceWorkerAssetsManifest>
     <UpdateServiceWorkerFileWithVersion Condition="'$(_KijiWorkerPath)' != ''"
                                         ServiceWorkerSource="$(_KijiWorkerPublishedSource)"
-                                        ServiceWorkerDestination="$(_KijiWorkerDir)$(_KijiWorkerPath)"
+                                        ServiceWorkerDestination="$(_KijiPublishDir)$(_KijiWorkerPath)"
                                         ManifestVersion="$(_KijiWorkerVersion)" />
   </Target>
 
@@ -200,9 +205,9 @@
                                     '%(Extension)' == '.mjs' or '%(Extension)' == '.json' or '%(Extension)' == '.xml' or
                                     '%(Extension)' == '.svg' or '%(Extension)' == '.txt'" />
       <_KijiCompressible RelatedAsset="%(FullPath)" />
-      <_KijiGzipFile Include="@(_KijiCompressible->'$(_KijiDir)compressed\%(RelativePath).gz')" />
+      <_KijiGzipFile Include="@(_KijiCompressible->'$(_KijiPublishDir)%(RelativePath).gz')" />
       <_KijiGzipFile RelativePath="%(RelativePath).gz" />
-      <_KijiBrotliFile Include="@(_KijiCompressible->'$(_KijiDir)compressed\%(RelativePath).br')" />
+      <_KijiBrotliFile Include="@(_KijiCompressible->'$(_KijiPublishDir)%(RelativePath).br')" />
       <_KijiBrotliFile RelativePath="%(RelativePath).br" />
     </ItemGroup>
     <GZipCompress Condition="'@(_KijiGzipFile)' != ''" FilesToCompress="@(_KijiGzipFile)" />
@@ -215,9 +220,11 @@
           DependsOnTargets="KijiGenerateSite;KijiGenerateServiceWorker;KijiCompressSite"
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(DesignTimeBuild)' != 'true'">
     <ItemGroup>
+      <_KijiDerivedFile Include="@(_KijiWorkerFile);@(_KijiGzipFile);@(_KijiBrotliFile)" />
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" />
-      <ResolvedFileToPublish Include="@(KijiSiteFile);@(_KijiGzipFile);@(_KijiBrotliFile)" CopyToPublishDirectory="Always" />
+      <ResolvedFileToPublish Include="@(KijiSiteFile);@(_KijiGzipFile);@(_KijiBrotliFile)" CopyToPublishDirectory="Never" />
     </ItemGroup>
+    <WriteLinesToFile File="$(_KijiDerivedOutputs)" Lines="@(_KijiDerivedFile->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
 
   <Target Name="KijiClean" AfterTargets="Clean" Condition="'$(_KijiIsSiteApp)' == 'true'">

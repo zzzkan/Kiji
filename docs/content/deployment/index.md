@@ -9,6 +9,11 @@ section: Guides
 static host. Before publishing, set `SiteInfo.BaseUrl` to the site's final public URL;
 Kiji uses it for page, feed, sitemap, and image URLs.
 
+Publishing makes `dist/` match the site: it removes files in `dist/` that the publish did not
+produce. Put files that the host needs, such as `CNAME`, in `wwwroot/` so that every publish
+includes them. Publishing refuses an output directory that contains `.git`, such as a
+`gh-pages` worktree. Publish to another directory and copy the site from there.
+
 ## Publish under a subpath
 
 When the site is not at the domain root, such as a GitHub Pages project site, include the

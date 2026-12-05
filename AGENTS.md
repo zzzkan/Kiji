@@ -51,8 +51,8 @@ may reuse; read them before touching reuse, caching or anything a page reads.
   only composes: content loads, options are validated and publish or serve start (as hosted
   services after ApplicationStarted) when the site runs.
 - Kiji adds no command-line options: watch serves, publish generates, clean removes the
-  caches and staging directory. Configuration stays project-local; publish's environment
-  name, from DOTNET_ENVIRONMENT, is the one machine-dependent input.
+  caches. Configuration stays project-local; publish's environment name, from
+  DOTNET_ENVIRONMENT, is the one machine-dependent input.
 - Publish logs with the standard console formatter; MSBuild receives every line as a
   high-importance message and ignores its error/warning format. Only the exit code fails a
   publish: failed or canceled runs make RunAsync throw from the hosted service's StopAsync

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Net;
 using System.Net.WebSockets;
@@ -154,14 +155,15 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         using var manifest = JsonDocument.Parse(manifestText[manifestText.IndexOf('{')..].Trim().TrimEnd(';'));
         var page = Assert.Single(manifest.RootElement.GetProperty("assets").EnumerateArray(), asset => asset.GetProperty("url").GetString() == "index.html");
         Assert.Equal("sha256-" + Convert.ToBase64String(SHA256.HashData(File.ReadAllBytes(Path.Combine(fixture.Site, "dist/index.html")))), page.GetProperty("hash").GetString());
-        using (var input = File.OpenRead(Path.Combine(fixture.Site, "dist/index.html.gz")))
-        using (var gzip = new GZipStream(input, CompressionMode.Decompress))
-        using (var reader = new StreamReader(gzip))
-        { Assert.Equal(Read("index.html"), await reader.ReadToEndAsync()); }
+        Assert.Equal(Read("index.html"), Decompress("index.html.gz"));
         Assert.True(File.Exists(PublicFile(AssetUrl(Read("index.html"), "library")) + ".gz"));
-        var compressedStamps = CompressedStamps();
+        var damaged = Path.Combine(fixture.Site, "dist", "index.html.gz");
+        var compressedStamps = CompressedStamps().Remove(damaged);
+        using (var gzip = new GZipStream(File.Create(damaged), CompressionLevel.Fastest)) { gzip.Write("damaged"u8); }
+        await fixture.DotnetAsync("publish", "Site/PackageSite.csproj", "-c", "Release", "-o", fixture.WorkPath("other-dist"), "-p:CompressionEnabled=true");
         await fixture.PublishAsync("-p:CompressionEnabled=true");
-        Assert.Equal(compressedStamps, CompressedStamps());
+        Assert.Equal(Read("index.html"), Decompress("index.html.gz"));
+        Assert.Equal(compressedStamps, CompressedStamps().Remove(damaged));
 
         fixture.Write("Site/UnregisteredPage.razor", """
             @page "/unregistered/{Slug}/"
@@ -535,8 +537,13 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     }
 
     private string Read(string relative) => File.ReadAllText(Path.Combine(fixture.Site, "dist", relative));
-    private Dictionary<string, DateTime> CompressedStamps() => Directory.EnumerateFiles(Path.Combine(fixture.Site, "dist"), "*", SearchOption.AllDirectories)
-        .Where(path => Path.GetExtension(path) is ".gz" or ".br").ToDictionary(path => path, File.GetLastWriteTimeUtc);
+    private ImmutableDictionary<string, DateTime> CompressedStamps() => Directory.EnumerateFiles(Path.Combine(fixture.Site, "dist"), "*", SearchOption.AllDirectories)
+        .Where(path => Path.GetExtension(path) is ".gz" or ".br").ToImmutableDictionary(path => path, File.GetLastWriteTimeUtc);
+    private string Decompress(string relative)
+    {
+        using var reader = new StreamReader(new GZipStream(File.OpenRead(Path.Combine(fixture.Site, "dist", relative)), CompressionMode.Decompress));
+        return reader.ReadToEnd();
+    }
     private string PublicFile(string url) => Path.Combine(fixture.Site, "dist", Uri.UnescapeDataString(url["/kiji/".Length..]));
     private static string AssetUrl(string html, string id = "asset") => WebUtility.HtmlDecode(Regex.Match(html, $"id=\"{id}\" href=\"([^\"]+)\"").Groups[1].Value);
 

@@ -757,6 +757,31 @@ public sealed class IncrementalBuildTests : IDisposable
         Assert.False(File.Exists(nested));
     }
 
+    [Fact]
+    public async Task DerivedOutputs_ModifiedAfterTheListWasWritten_AreRemoved()
+    {
+        var root = CreateSiteRoot("derived-modified");
+        var distDir = Path.Combine(root, "dist");
+        var list = Path.Combine(root, "obj", "derived-outputs.txt");
+        await BuildAsync(root, derivedOutputs: list);
+        var unchanged = Path.Combine(distDir, "index.html.gz");
+        var edited = Path.Combine(distDir, "index.html.br");
+        var producedBySite = Path.Combine(distDir, "app.css");
+        await File.WriteAllTextAsync(unchanged, "derived");
+        await File.WriteAllTextAsync(edited, "edited");
+        Directory.CreateDirectory(Path.GetDirectoryName(list)!);
+        await File.WriteAllLinesAsync(list, [unchanged, edited, producedBySite]);
+        var listed = DateTime.UtcNow.AddHours(-1);
+        File.SetLastWriteTimeUtc(list, listed);
+        File.SetLastWriteTimeUtc(unchanged, listed);
+        File.SetLastWriteTimeUtc(edited, listed.AddMinutes(1));
+
+        await BuildAsync(root, derivedOutputs: list);
+
+        Assert.Equal("derived", await File.ReadAllTextAsync(unchanged));
+        Assert.False(File.Exists(edited));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

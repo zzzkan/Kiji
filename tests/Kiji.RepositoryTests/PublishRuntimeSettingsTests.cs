@@ -7,7 +7,7 @@ public sealed class PublishRuntimeSettingsTests
 {
     private const string Targets = "src/Kiji/MSBuild/Kiji.targets";
 
-    private static readonly string[] Measured = ["Kiji.OutputPath", "Kiji.JitProfileDirectory", "System.Runtime.TieredPGO"];
+    private static readonly string[] Measured = ["Kiji.OutputPath", "Kiji.DerivedOutputsPath", "Kiji.JitProfileDirectory", "System.Runtime.TieredPGO"];
 
     private static readonly Dictionary<string, string> Rejected = new(StringComparer.OrdinalIgnoreCase)
     {

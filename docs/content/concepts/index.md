@@ -69,7 +69,7 @@ and `dist/` to `.gitignore`.
 | Command          | Result                                                            |
 | ---------------- | ----------------------------------------------------------------- |
 | `dotnet watch`   | Serve a preview at <http://localhost:8080> that reloads on changes. |
-| `dotnet publish -o dist` | Write the static site to `dist/`, reusing unchanged pages. |
+| `dotnet publish -o dist` | Replace the contents of `dist/` with the static site, reusing unchanged pages. |
 | `dotnet clean`   | Remove build output and the `.kiji/` cache.                       |
 
 Changes to `Program.cs` apply only after a restart: press `Ctrl+R` in the `dotnet watch`

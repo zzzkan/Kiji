@@ -44,7 +44,8 @@ public static class StaticSite
         IConfiguration? hostConfiguration = null, SiteRuntimeMetadata? runtimeMetadata = null, PublishJitProfile? jitProfile = null)
     {
         ArgumentNullException.ThrowIfNull(args);
-        var settings = SiteRunSettings.FromExecutionContext(hostConfiguration ?? new ConfigurationBuilder().Build(), runtimeMetadata ?? new SiteRuntimeMetadata(), args);
+        runtimeMetadata ??= new SiteRuntimeMetadata();
+        var settings = SiteRunSettings.FromExecutionContext(hostConfiguration ?? new ConfigurationBuilder().Build(), runtimeMetadata, args);
         var builder = new HostApplicationBuilder(new HostApplicationBuilderSettings
         {
             DisableDefaults = true,
@@ -102,7 +103,7 @@ public static class StaticSite
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton(runtime);
         builder.Services.AddSingleton(paths);
-        builder.Services.AddSingleton(settings.Publishing ? paths.ResolveForPublish(settings.OutputPath!) : paths.ResolveForDevelopment());
+        builder.Services.AddSingleton(settings.Publishing ? paths.ResolveForPublish(settings.OutputPath!, runtimeMetadata.DerivedOutputsPath) : paths.ResolveForDevelopment());
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton<SiteEngine>();
         if (jitProfile is not null) { builder.Services.AddSingleton(jitProfile); }

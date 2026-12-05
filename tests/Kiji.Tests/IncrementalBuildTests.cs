@@ -617,6 +617,195 @@ public sealed class IncrementalBuildTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OutputDirectoryContainingGit_IsRefusedBeforeAnythingIsRemoved(bool directory)
+    {
+        var root = CreateSiteRoot("git-output");
+        var distDir = Path.Combine(root, "dist");
+        var git = Path.Combine(distDir, ".git");
+        var existing = Path.Combine(distDir, "existing.txt");
+        Directory.CreateDirectory(distDir);
+        await File.WriteAllTextAsync(existing, "not produced");
+        if (directory)
+        {
+            Directory.CreateDirectory(git);
+            await File.WriteAllTextAsync(Path.Combine(git, "HEAD"), "ref: refs/heads/gh-pages");
+        }
+        else
+        {
+            await File.WriteAllTextAsync(git, "gitdir: ../.git/worktrees/dist");
+        }
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+
+        Assert.Contains(".git", error.Message, StringComparison.Ordinal);
+        Assert.Equal("not produced", await File.ReadAllTextAsync(existing));
+        Assert.True(Path.Exists(git));
+        Assert.False(File.Exists(Path.Combine(distDir, "index.html")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OutputDirectoryContainingANestedRepository_IsRefusedBeforeAnythingIsRemoved(bool directory)
+    {
+        var root = CreateSiteRoot("nested-git-output");
+        await BuildAsync(root);
+        var distDir = Path.Combine(root, "dist");
+        var git = Path.Combine(distDir, "blog", ".git");
+        var post = Path.Combine(distDir, "blog", "post.md");
+        var stray = Path.Combine(distDir, "stray.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(git)!);
+        if (directory)
+        {
+            Directory.CreateDirectory(git);
+            await File.WriteAllTextAsync(Path.Combine(git, "HEAD"), "ref: refs/heads/main");
+        }
+        else
+        {
+            await File.WriteAllTextAsync(git, "gitdir: ../../.git/modules/blog");
+        }
+        await File.WriteAllTextAsync(post, "not produced");
+        await File.WriteAllTextAsync(stray, "not produced");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+
+        Assert.Contains("blog/.git", error.Message, StringComparison.Ordinal);
+        Assert.True(File.Exists(directory ? Path.Combine(git, "HEAD") : git));
+        Assert.Equal("not produced", await File.ReadAllTextAsync(post));
+        Assert.Equal("not produced", await File.ReadAllTextAsync(stray));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OutputLinks_AreRemovedWithoutTouchingWhatTheyPointTo(bool directoryLink)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
+        var root = CreateSiteRoot("output-link");
+        await BuildAsync(root);
+        var outside = Path.Combine(_testDir, "outside");
+        var photo = Path.Combine(outside, "photo.jpg");
+        var nested = Path.Combine(outside, "nested", "photo.jpg");
+        var empty = Path.Combine(outside, "empty");
+        Directory.CreateDirectory(Path.GetDirectoryName(nested)!);
+        Directory.CreateDirectory(empty);
+        await File.WriteAllTextAsync(photo, "keep");
+        await File.WriteAllTextAsync(nested, "keep");
+        var link = Path.Combine(root, "dist", "linked");
+        if (directoryLink) { Directory.CreateSymbolicLink(link, outside); }
+        else { File.CreateSymbolicLink(link, photo); }
+
+        await BuildAsync(root);
+
+        Assert.False(Path.Exists(link));
+        Assert.Equal("keep", await File.ReadAllTextAsync(photo));
+        Assert.Equal("keep", await File.ReadAllTextAsync(nested));
+        Assert.True(Directory.Exists(empty));
+    }
+
+    [Fact]
+    public async Task OutputLinkWhereTheSiteWrites_IsRefusedBeforeAnythingIsRemoved()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
+        var root = CreateSiteRoot("output-link-written");
+        var distDir = Path.Combine(root, "dist");
+        var outside = Path.Combine(_testDir, "outside-md");
+        var stray = Path.Combine(distDir, "stray.txt");
+        var link = Path.Combine(distDir, "md");
+        Directory.CreateDirectory(outside);
+        Directory.CreateDirectory(distDir);
+        await File.WriteAllTextAsync(stray, "not produced");
+        Directory.CreateSymbolicLink(link, outside);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+
+        Assert.Contains("'md'", error.Message, StringComparison.Ordinal);
+        Assert.Equal(outside, new DirectoryInfo(link).LinkTarget);
+        Assert.Equal("not produced", await File.ReadAllTextAsync(stray));
+    }
+
+    [Fact]
+    public async Task DerivedOutputs_AreKeptOnlyWhileListedForTheOutputDirectory()
+    {
+        var root = CreateSiteRoot("derived");
+        var distDir = Path.Combine(root, "dist");
+        var list = Path.Combine(root, "obj", "derived-outputs.txt");
+        await BuildAsync(root, derivedOutputs: list);
+        var compressed = Path.Combine(distDir, "index.html.gz");
+        var nested = Path.Combine(distDir, "md", "stable", "index.html.br");
+        var listedForAnotherOutput = Path.Combine(distDir, "index.html.br");
+        foreach (var file in new[] { compressed, nested, listedForAnotherOutput })
+        {
+            await File.WriteAllTextAsync(file, "derived");
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(list)!);
+        await File.WriteAllLinesAsync(list, [compressed, nested, Path.Combine(root, "other-dist", "index.html.br")]);
+
+        await BuildAsync(root, derivedOutputs: list);
+
+        Assert.Equal("derived", await File.ReadAllTextAsync(compressed));
+        Assert.Equal("derived", await File.ReadAllTextAsync(nested));
+        Assert.False(File.Exists(listedForAnotherOutput));
+
+        File.Delete(list);
+        await BuildAsync(root, derivedOutputs: list);
+
+        Assert.False(File.Exists(compressed));
+        Assert.False(File.Exists(nested));
+    }
+
+    [Fact]
+    public async Task DerivedOutputs_ModifiedAfterTheListWasWritten_AreRemoved()
+    {
+        var root = CreateSiteRoot("derived-modified");
+        var distDir = Path.Combine(root, "dist");
+        var list = Path.Combine(root, "obj", "derived-outputs.txt");
+        await BuildAsync(root, derivedOutputs: list);
+        var unchanged = Path.Combine(distDir, "index.html.gz");
+        var edited = Path.Combine(distDir, "index.html.br");
+        var producedBySite = Path.Combine(distDir, "app.css");
+        await File.WriteAllTextAsync(unchanged, "derived");
+        await File.WriteAllTextAsync(edited, "edited");
+        Directory.CreateDirectory(Path.GetDirectoryName(list)!);
+        await File.WriteAllLinesAsync(list, [unchanged, edited, producedBySite]);
+        var listed = DateTime.UtcNow.AddHours(-1);
+        File.SetLastWriteTimeUtc(list, listed);
+        File.SetLastWriteTimeUtc(unchanged, listed);
+        File.SetLastWriteTimeUtc(edited, listed.AddMinutes(1));
+
+        await BuildAsync(root, derivedOutputs: list);
+
+        Assert.Equal("derived", await File.ReadAllTextAsync(unchanged));
+        Assert.False(File.Exists(edited));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DerivedOutputs_StopListingAFileTheSiteNowProduces(bool newOutputDirectory)
+    {
+        var root = CreateSiteRoot("derived-produced");
+        var distDir = Path.Combine(root, "dist");
+        var list = Path.Combine(root, "obj", "derived-outputs.txt");
+        await BuildAsync(root, derivedOutputs: list);
+        var worker = Path.Combine(distDir, "service-worker.js");
+        var compressed = Path.Combine(distDir, "index.html.gz");
+        await File.WriteAllTextAsync(worker, "published worker");
+        await File.WriteAllTextAsync(compressed, "derived");
+        Directory.CreateDirectory(Path.GetDirectoryName(list)!);
+        await File.WriteAllLinesAsync(list, [worker, compressed]);
+        await File.WriteAllTextAsync(Path.Combine(root, "static", "service-worker.js"), "static worker");
+        if (newOutputDirectory) { Directory.Delete(distDir, recursive: true); }
+
+        await BuildAsync(root, derivedOutputs: list);
+
+        Assert.Equal("static worker", await File.ReadAllTextAsync(worker));
+        Assert.Equal([compressed], await File.ReadAllLinesAsync(list));
+    }
+
     [Fact]
     public async Task IncrementalBuild_ChangedPost_MatchesFromScratchBuild()
     {
@@ -1679,15 +1868,22 @@ public sealed class IncrementalBuildTests : IDisposable
             """);
     }
 
-    private static async Task BuildAsync(string root, Action? onRender = null)
+    private static async Task BuildAsync(string root, Action? onRender = null, string? derivedOutputs = null)
     {
-        await using var app = CreateBuilder(root, onRender).BuildSite();
+        await using var app = CreateBuilder(root, onRender, derivedOutputs: derivedOutputs).BuildSite();
         await app.PublishAsync(Path.Combine(root, "dist"));
     }
 
-    private static HostApplicationBuilder CreateBuilder(string root, Action? onRender = null, string directory = "content", bool serve = false)
+    private static HostApplicationBuilder CreateBuilder(string root, Action? onRender = null, string directory = "content", bool serve = false,
+        string? derivedOutputs = null)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")), outputPath: serve ? null : "dist");
+        var metadata = SiteRuntimeMetadata.Read(name => name switch
+        {
+            "Kiji.OutputPath" => serve ? null : "dist",
+            "Kiji.DerivedOutputsPath" => derivedOutputs,
+            _ => null,
+        });
+        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")), metadata);
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
         TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(builder.GetSitePaths().ProjectDirectory, "static"));
 

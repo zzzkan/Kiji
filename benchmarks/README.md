@@ -46,9 +46,9 @@ performance gate.
 - Compare packages packed with the default `KijiReadyToRun`, with the `Kiji.Runtime.*`
   packages in the same feed: a package consumer runs ReadyToRun images, a project reference
   runs IL, and the two are not comparable.
-- Report two states. Fresh: no `.kiji`, staged `site` or `publish.jitprofile*`, as in a clean
-  checkout. Profiled: remove only `.kiji/cache` and the staged `site`, and discard the first
-  two runs, which record the profile.
+- Report two states. Fresh: no `.kiji`, output directory or `publish.jitprofile*`, as in a
+  clean checkout. Profiled: remove only `.kiji/cache` and the output directory, and discard
+  the first two runs, which record the profile.
 - `-Phases` adds a startup hook that itself costs time: use it to attribute, not for headline
   numbers. To measure Windows and macOS, push a branch with a temporary CI step.
 - File systems differ far more than Kiji's own time: compare processor time on a memory file

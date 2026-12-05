@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory)] [string] $Work,
     [ValidateSet('blog', 'docs')] [string] $Scenario = 'blog',
-    [int[]] $Sizes,
+    [string[]] $Sizes,
     [ValidateRange(1, 100)] [int] $Runs = 5,
     [string[]] $Generators,
     [int] $TimeoutSeconds = 900,
@@ -445,7 +445,7 @@ function Write-Report([string] $jsonl, [string] $markdown) {
     Set-Content -LiteralPath $markdown -Value $lines
 }
 
-if (-not $Sizes) { $Sizes = if ($Scenario -eq 'blog') { 1000, 4000 } else { 1000, 4000, 16000 } }
+$Sizes = if ($Sizes) { @($Sizes | ForEach-Object { $_ -split ',' } | ForEach-Object { [int]::Parse($_, [Globalization.CultureInfo]::InvariantCulture) }) } elseif ($Scenario -eq 'blog') { 1000, 4000 } else { 1000, 4000, 16000 }
 
 Install-Tools
 if ($Scenario -eq 'blog') { Install-BlogSites } else { Install-DocsSites }

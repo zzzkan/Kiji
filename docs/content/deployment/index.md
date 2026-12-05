@@ -15,6 +15,9 @@ produce, and removes links without following them. Put files that the host needs
 directory that contains `.git` at any depth, such as a `gh-pages` worktree or a nested
 repository. Publish to another directory and copy the site from there.
 
+A publish that fails can leave `dist/` partly updated, so deploy only after a successful
+publish. The next successful publish brings `dist/` back in line with the site.
+
 ## Publish under a subpath
 
 When the site is not at the domain root, such as a GitHub Pages project site, include the

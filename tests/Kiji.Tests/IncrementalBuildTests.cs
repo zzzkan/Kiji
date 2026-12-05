@@ -617,6 +617,35 @@ public sealed class IncrementalBuildTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OutputDirectoryContainingGit_IsRefusedBeforeAnythingIsRemoved(bool directory)
+    {
+        var root = CreateSiteRoot("git-output");
+        var distDir = Path.Combine(root, "dist");
+        var git = Path.Combine(distDir, ".git");
+        var existing = Path.Combine(distDir, "existing.txt");
+        Directory.CreateDirectory(distDir);
+        await File.WriteAllTextAsync(existing, "not produced");
+        if (directory)
+        {
+            Directory.CreateDirectory(git);
+            await File.WriteAllTextAsync(Path.Combine(git, "HEAD"), "ref: refs/heads/gh-pages");
+        }
+        else
+        {
+            await File.WriteAllTextAsync(git, "gitdir: ../.git/worktrees/dist");
+        }
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+
+        Assert.Contains(".git", error.Message, StringComparison.Ordinal);
+        Assert.Equal("not produced", await File.ReadAllTextAsync(existing));
+        Assert.True(Path.Exists(git));
+        Assert.False(File.Exists(Path.Combine(distDir, "index.html")));
+    }
+
     [Fact]
     public async Task IncrementalBuild_ChangedPost_MatchesFromScratchBuild()
     {

@@ -103,8 +103,8 @@ Kiji can also precompress your site. Add this to the project's `<PropertyGroup>`
 
 Publishing then writes `.gz` and `.br` copies of HTML, CSS, JavaScript, JSON, XML, SVG, and
 text files next to the originals, for servers that send precompressed files, such as nginx
-with `gzip_static` or Caddy with `precompressed`. Editing a file in `dist/` leaves its
-copies out of date, so change the site and publish again.
+with `gzip_static` or Caddy with `precompressed`. Publishing again replaces files edited in
+`dist/`, compressed copies included, so make changes in the site.
 
 GitHub Pages, Netlify, Vercel, and Cloudflare Pages compress responses themselves, so
 leave the setting off for them; it is off by default.

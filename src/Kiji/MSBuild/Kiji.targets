@@ -224,7 +224,7 @@
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" />
       <ResolvedFileToPublish Include="@(KijiSiteFile);@(_KijiGzipFile);@(_KijiBrotliFile)" CopyToPublishDirectory="Never" />
     </ItemGroup>
-    <WriteLinesToFile File="$(_KijiDerivedOutputs)" Lines="@(_KijiDerivedFile->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_KijiDerivedOutputs)" Lines="@(_KijiDerivedFile->'%(FullPath)')" Overwrite="true" />
   </Target>
 
   <Target Name="KijiClean" AfterTargets="Clean" Condition="'$(_KijiIsSiteApp)' == 'true'">

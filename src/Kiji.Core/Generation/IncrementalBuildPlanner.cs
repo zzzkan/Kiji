@@ -356,7 +356,7 @@ internal sealed class IncrementalBuildPlanner(
                         }
                         continue;
                     }
-                    if (derived.Contains(relativePath)) { continue; }
+                    if (derived.Paths.Contains(relativePath) && entry.LastWriteTimeUtc <= derived.Listed) { continue; }
 
                     strays.Add((relativePath, entry));
                 }
@@ -387,10 +387,11 @@ internal sealed class IncrementalBuildPlanner(
         }
     }
 
-    private HashSet<string> ReadDerivedOutputs(Dictionary<string, BuildManifestPage?> expected)
+    private (HashSet<string> Paths, DateTime Listed) ReadDerivedOutputs(Dictionary<string, BuildManifestPage?> expected)
     {
         var derived = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (options.DerivedOutputsPath is not { } list || !File.Exists(list)) { return derived; }
+        if (options.DerivedOutputsPath is not { } list || !File.Exists(list)) { return (derived, default); }
+        var listed = File.GetLastWriteTimeUtc(list);
         var root = PathContainment.Normalize(options.OutputDirectory);
         var produced = false;
         foreach (var line in File.ReadLines(list))
@@ -406,7 +407,7 @@ internal sealed class IncrementalBuildPlanner(
         {
             File.WriteAllLines(list, derived.Select(relativePath => Path.Join(root, relativePath.Replace('/', Path.DirectorySeparatorChar))));
         }
-        return derived;
+        return (derived, listed);
     }
 
     internal void SaveManifest(BuildManifest manifest, BuildManifest? previous, CancellationToken cancellationToken)

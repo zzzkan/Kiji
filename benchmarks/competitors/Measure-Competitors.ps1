@@ -104,9 +104,14 @@ function Install-Tools {
     Get-GitCommit 'https://github.com/sebastienros/douze.git' $V.DouzeCommit $douzeSource
     Get-GitCommit 'https://github.com/zachleat/bench-framework-markdown.git' $V.BenchCommit (Join-Path $Work 'bench-framework-markdown')
 
+    $source = if (git -C $repository status --porcelain -- src) { 'uncommitted' } else { git -C $repository rev-parse HEAD:src }
     $feed = Join-Path $Work 'feed'
-    if (-not (Test-Path $feed)) {
+    $stamp = Join-Path $feed 'source.txt'
+    if ($source -eq 'uncommitted' -or -not (Test-Path $stamp) -or (Get-Content -Raw $stamp).Trim() -ne $source) {
+        $staleSites = @(Get-ChildItem (Join-Path $Work 'sites') -Directory -Filter 'kiji*' -Depth 1 -ErrorAction Ignore | ForEach-Object FullName)
+        Remove-Paths $Work (@('feed', 'packages-kiji') + $staleSites)
         Invoke-In $repository { dotnet pack src/Kiji -c Release -o $feed }
+        Set-Content -LiteralPath $stamp -Value $source
     }
 }
 
@@ -268,12 +273,11 @@ function Remove-Paths([string] $directory, [string[]] $paths) {
 
 function Get-Generators {
     $site = Get-SiteName
-    $kijiStaging = "obj/Release/net10.0/$rid/kiji/site"
     $kijiExec = "dotnet exec --runtimeconfig obj/Release/net10.0/$rid/kiji/publish.runtimeconfig.json bin/Release/net10.0/$rid/$site.dll"
     $blazorUrls = @{ ASPNETCORE_URLS = 'http://127.0.0.1:5077' }
     $hugoCache = Join-Path $HOME '.cache/hugo_cache'
     if ($Scenario -eq 'blog') {
-        $kijiClean = @('dist', '.kiji', $kijiStaging)
+        $kijiClean = @('dist', '.kiji')
         [ordered]@{
             'douze' = @{ Content = '_content/blog'; Clean = '_site', '.douze'; Command = 'douze --no-cache -q'; Out = '_site'; Pages = 'blog/*/index.html' }
             'douze-warm' = @{ Content = '_content/blog'; Clean = '_site', '.douze'; Command = 'douze -q'; Out = '_site'; Pages = 'blog/*/index.html'; Warm = $true }
@@ -284,8 +288,8 @@ function Get-Generators {
             'kiji' = @{ Content = 'content/blog'; Clean = $kijiClean; Command = 'dotnet publish -c Release -o dist'; Out = 'dist'; Pages = 'blog/*/index.html' }
             'kiji-compile' = @{ Content = 'content/blog'; Touch = 'Program.cs'; Clean = $kijiClean; Command = 'dotnet publish -c Release -o dist'; Out = 'dist'; Pages = 'blog/*/index.html' }
             'kiji-clean' = @{ Content = 'content/blog'; Clean = 'dist', '.kiji', 'bin', 'obj'; Command = 'dotnet publish -c Release -o dist'; Out = 'dist'; Pages = 'blog/*/index.html' }
-            'kiji-gen' = @{ Content = 'content/blog'; Clean = $kijiClean; Command = $kijiExec; Out = $kijiStaging; Pages = 'blog/*/index.html' }
-            'kiji-warm' = @{ Content = 'content/blog'; Clean = $kijiClean; Command = $kijiExec; Out = $kijiStaging; Pages = 'blog/*/index.html'; Warm = $true }
+            'kiji-gen' = @{ Content = 'content/blog'; Clean = $kijiClean; Command = $kijiExec; Out = 'dist'; Pages = 'blog/*/index.html' }
+            'kiji-warm' = @{ Content = 'content/blog'; Clean = $kijiClean; Command = $kijiExec; Out = 'dist'; Pages = 'blog/*/index.html'; Warm = $true }
             'blazorstatic' = @{ Content = 'Content/Blog'; Clean = 'output', 'bin/Release/net10.0/Content'; Command = 'dotnet run -c Release'; Out = 'output'; Pages = 'blog/*.html'; Exclude = 'index.html'; Env = $blazorUrls }
             'blazorstatic-compile' = @{ Content = 'Content/Blog'; Touch = 'Program.cs'; Clean = 'output', 'bin/Release/net10.0/Content'; Command = 'dotnet run -c Release'; Out = 'output'; Pages = 'blog/*.html'; Exclude = 'index.html'; Env = $blazorUrls }
             'blazorstatic-clean' = @{ Content = 'Content/Blog'; Clean = 'output', 'bin', 'obj'; Command = 'dotnet run -c Release'; Out = 'output'; Pages = 'blog/*.html'; Exclude = 'index.html'; Env = $blazorUrls }
@@ -293,7 +297,7 @@ function Get-Generators {
         }
     }
     else {
-        $kijiClean = @('dist', '.kiji', $kijiStaging)
+        $kijiClean = @('dist', '.kiji')
         $styled = '<span style="color:#'
         [ordered]@{
             'douze' = @{ Content = '_content/docs'; Data = '_data'; Clean = '_site', '.douze'; Command = 'douze --no-cache -q'; Out = '_site'; Pages = 'docs/*/index.html'; Token = '<span style="--0:#' }
@@ -307,8 +311,8 @@ function Get-Generators {
             'kiji' = @{ Content = 'content/docs'; Data = 'data'; Clean = $kijiClean; Command = 'dotnet publish -c Release -o dist'; Out = 'dist'; Pages = 'docs/*/index.html'; Token = $styled }
             'kiji-compile' = @{ Content = 'content/docs'; Data = 'data'; Touch = 'Program.cs'; Clean = $kijiClean; Command = 'dotnet publish -c Release -o dist'; Out = 'dist'; Pages = 'docs/*/index.html'; Token = $styled }
             'kiji-clean' = @{ Content = 'content/docs'; Data = 'data'; Clean = 'dist', '.kiji', 'bin', 'obj'; Command = 'dotnet publish -c Release -o dist'; Out = 'dist'; Pages = 'docs/*/index.html'; Token = $styled }
-            'kiji-gen' = @{ Content = 'content/docs'; Data = 'data'; Clean = $kijiClean; Command = $kijiExec; Out = $kijiStaging; Pages = 'docs/*/index.html'; Token = $styled }
-            'kiji-warm' = @{ Content = 'content/docs'; Data = 'data'; Clean = $kijiClean; Command = $kijiExec; Out = $kijiStaging; Pages = 'docs/*/index.html'; Token = $styled; Warm = $true }
+            'kiji-gen' = @{ Content = 'content/docs'; Data = 'data'; Clean = $kijiClean; Command = $kijiExec; Out = 'dist'; Pages = 'docs/*/index.html'; Token = $styled }
+            'kiji-warm' = @{ Content = 'content/docs'; Data = 'data'; Clean = $kijiClean; Command = $kijiExec; Out = 'dist'; Pages = 'docs/*/index.html'; Token = $styled; Warm = $true }
             'blazorstatic' = @{ Content = 'Content/Docs'; Data = 'Data'; Clean = 'output', 'bin/Release/net10.0/Content'; Command = 'dotnet run -c Release'; Out = 'output'; Pages = 'docs/*.html'; Token = $styled; Env = $blazorUrls }
             'blazorstatic-compile' = @{ Content = 'Content/Docs'; Data = 'Data'; Touch = 'Program.cs'; Clean = 'output', 'bin/Release/net10.0/Content'; Command = 'dotnet run -c Release'; Out = 'output'; Pages = 'docs/*.html'; Token = $styled; Env = $blazorUrls }
             'blazorstatic-clean' = @{ Content = 'Content/Docs'; Data = 'Data'; Clean = 'output', 'bin', 'obj'; Command = 'dotnet run -c Release'; Out = 'output'; Pages = 'docs/*.html'; Token = $styled; Env = $blazorUrls }

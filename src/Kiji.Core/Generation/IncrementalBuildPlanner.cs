@@ -303,6 +303,8 @@ internal sealed class IncrementalBuildPlanner(
             return;
         }
 
+        var expected = CollectOutputRelativePaths(manifest);
+        var derived = ReadDerivedOutputs(expected);
         if (OutputDirectoryCreated)
         {
             _stampsChanged = true;
@@ -323,8 +325,6 @@ internal sealed class IncrementalBuildPlanner(
             return;
         }
 
-        var expected = CollectOutputRelativePaths(manifest);
-        var derived = ReadDerivedOutputs();
         var images = manifest.Pages.SelectMany(page => page.AdditionalOutputs)
             .ToLookup(output => output.RelativePath, StringComparer.OrdinalIgnoreCase);
         var removed = 0;
@@ -372,19 +372,24 @@ internal sealed class IncrementalBuildPlanner(
         }
     }
 
-    private HashSet<string> ReadDerivedOutputs()
+    private HashSet<string> ReadDerivedOutputs(Dictionary<string, BuildManifestPage?> expected)
     {
         var derived = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (options.DerivedOutputsPath is not { } list || !File.Exists(list)) { return derived; }
         var root = PathContainment.Normalize(options.OutputDirectory);
+        var produced = false;
         foreach (var line in File.ReadLines(list))
         {
             if (!Path.IsPathFullyQualified(line)) { continue; }
             var path = PathContainment.Normalize(line);
-            if (path.Length > root.Length && PathContainment.Contains(root, path))
-            {
-                derived.Add(Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'));
-            }
+            if (path.Length <= root.Length || !PathContainment.Contains(root, path)) { continue; }
+            var relativePath = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+            if (expected.ContainsKey(relativePath)) { produced = true; }
+            else { derived.Add(relativePath); }
+        }
+        if (produced)
+        {
+            File.WriteAllLines(list, derived.Select(relativePath => Path.Join(root, relativePath.Replace('/', Path.DirectorySeparatorChar))));
         }
         return derived;
     }

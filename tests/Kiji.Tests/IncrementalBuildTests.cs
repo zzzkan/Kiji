@@ -676,6 +676,30 @@ public sealed class IncrementalBuildTests : IDisposable
         Assert.False(File.Exists(nested));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DerivedOutputs_StopListingAFileTheSiteNowProduces(bool newOutputDirectory)
+    {
+        var root = CreateSiteRoot("derived-produced");
+        var distDir = Path.Combine(root, "dist");
+        var list = Path.Combine(root, "obj", "derived-outputs.txt");
+        await BuildAsync(root, derivedOutputs: list);
+        var worker = Path.Combine(distDir, "service-worker.js");
+        var compressed = Path.Combine(distDir, "index.html.gz");
+        await File.WriteAllTextAsync(worker, "published worker");
+        await File.WriteAllTextAsync(compressed, "derived");
+        Directory.CreateDirectory(Path.GetDirectoryName(list)!);
+        await File.WriteAllLinesAsync(list, [worker, compressed]);
+        await File.WriteAllTextAsync(Path.Combine(root, "static", "service-worker.js"), "static worker");
+        if (newOutputDirectory) { Directory.Delete(distDir, recursive: true); }
+
+        await BuildAsync(root, derivedOutputs: list);
+
+        Assert.Equal("static worker", await File.ReadAllTextAsync(worker));
+        Assert.Equal([compressed], await File.ReadAllLinesAsync(list));
+    }
+
     [Fact]
     public async Task IncrementalBuild_ChangedPost_MatchesFromScratchBuild()
     {

@@ -7,6 +7,7 @@ namespace Kiji.RepositoryTests;
 public sealed class SyntheticWorkloadTests
 {
     private const string HashFile = "tests/Kiji.RepositoryTests/synthetic-workload.sha256";
+    private const string CorpusWriter = "benchmarks/Kiji.SyntheticSite/Harness/SyntheticSiteWriter.cs";
 
     [Fact]
     public void WorkloadIsUnchanged()
@@ -17,6 +18,7 @@ public sealed class SyntheticWorkloadTests
             .ToDictionary(parts => parts[1], parts => parts[0], StringComparer.Ordinal);
         var current = RepositoryFiles.List("benchmarks/Kiji.SyntheticSite/*.cs")
             .Where(path => !path.StartsWith("benchmarks/Kiji.SyntheticSite/Harness/", StringComparison.Ordinal))
+            .Append(CorpusWriter)
             .ToDictionary(path => path, Hash, StringComparer.Ordinal);
 
         var failures = new List<string>();

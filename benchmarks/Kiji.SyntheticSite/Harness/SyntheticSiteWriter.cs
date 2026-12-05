@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using SkiaSharp;
 
-namespace Kiji.SyntheticSite;
+namespace Kiji.SyntheticSite.Harness;
 
 public static class SyntheticSiteWriter
 {

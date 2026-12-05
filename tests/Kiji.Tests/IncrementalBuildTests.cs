@@ -647,6 +647,36 @@ public sealed class IncrementalBuildTests : IDisposable
     }
 
     [Fact]
+    public async Task DerivedOutputs_AreKeptOnlyWhileListedForTheOutputDirectory()
+    {
+        var root = CreateSiteRoot("derived");
+        var distDir = Path.Combine(root, "dist");
+        var list = Path.Combine(root, "obj", "derived-outputs.txt");
+        await BuildAsync(root, derivedOutputs: list);
+        var compressed = Path.Combine(distDir, "index.html.gz");
+        var nested = Path.Combine(distDir, "md", "stable", "index.html.br");
+        var listedForAnotherOutput = Path.Combine(distDir, "index.html.br");
+        foreach (var file in new[] { compressed, nested, listedForAnotherOutput })
+        {
+            await File.WriteAllTextAsync(file, "derived");
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(list)!);
+        await File.WriteAllLinesAsync(list, [compressed, nested, Path.Combine(root, "other-dist", "index.html.br")]);
+
+        await BuildAsync(root, derivedOutputs: list);
+
+        Assert.Equal("derived", await File.ReadAllTextAsync(compressed));
+        Assert.Equal("derived", await File.ReadAllTextAsync(nested));
+        Assert.False(File.Exists(listedForAnotherOutput));
+
+        File.Delete(list);
+        await BuildAsync(root, derivedOutputs: list);
+
+        Assert.False(File.Exists(compressed));
+        Assert.False(File.Exists(nested));
+    }
+
+    [Fact]
     public async Task IncrementalBuild_ChangedPost_MatchesFromScratchBuild()
     {
         var incrementalRoot = CreateSiteRoot("incremental");
@@ -1708,15 +1738,22 @@ public sealed class IncrementalBuildTests : IDisposable
             """);
     }
 
-    private static async Task BuildAsync(string root, Action? onRender = null)
+    private static async Task BuildAsync(string root, Action? onRender = null, string? derivedOutputs = null)
     {
-        await using var app = CreateBuilder(root, onRender).BuildSite();
+        await using var app = CreateBuilder(root, onRender, derivedOutputs: derivedOutputs).BuildSite();
         await app.PublishAsync(Path.Combine(root, "dist"));
     }
 
-    private static HostApplicationBuilder CreateBuilder(string root, Action? onRender = null, string directory = "content", bool serve = false)
+    private static HostApplicationBuilder CreateBuilder(string root, Action? onRender = null, string directory = "content", bool serve = false,
+        string? derivedOutputs = null)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")), outputPath: serve ? null : "dist");
+        var metadata = SiteRuntimeMetadata.Read(name => name switch
+        {
+            "Kiji.OutputPath" => serve ? null : "dist",
+            "Kiji.DerivedOutputsPath" => derivedOutputs,
+            _ => null,
+        });
+        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")), metadata);
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
         TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(builder.GetSitePaths().ProjectDirectory, "static"));
 

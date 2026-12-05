@@ -34,6 +34,14 @@ Add `<UseCurrentRuntimeIdentifier>true</UseCurrentRuntimeIdentifier>` to the pro
 a `RuntimeIdentifier`. Kiji restores the image library and precompiled code for that runtime
 only.
 
+### KIJI1008: The site uses SkiaSharp
+
+The site references SkiaSharp, the image library Kiji uses, so Kiji uses the site's version
+instead of its own. Reference at least the version the message names. A newer version also
+needs its native library for the site's runtime: on Linux, reference
+`SkiaSharp.NativeAssets.Linux.NoDependencies` at the same version. On Windows and macOS,
+SkiaSharp brings it.
+
 ## Development server
 
 ### The development server returns 404 for every page

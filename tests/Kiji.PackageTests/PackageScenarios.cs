@@ -30,9 +30,14 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
 
         fixture.Write("Site/dist/previous.json", "{}");
         await fixture.DotnetAsync("publish", project, "-c", "Release");
-        var (runtimeIdentifier, images) = await fixture.ResolveRuntimeImagesAsync(project);
+        var (runtimeIdentifier, runtimePackage, images) = await fixture.ResolveRuntimePackageAsync(project);
         var buildDirectory = Path.Combine(fixture.Site, "bin", "Release", fixture.ConsumerFramework, runtimeIdentifier);
         Assert.True(File.Exists(Path.Combine(buildDirectory, "publish", "index.html")));
+        Assert.NotEmpty(Directory.GetFiles(Path.Combine(buildDirectory, "publish"), "*.webp", SearchOption.AllDirectories));
+        if (runtimePackage == $"Kiji.Runtime.{runtimeIdentifier}")
+        {
+            Assert.DoesNotContain(RestoredLibraries("Site"), library => library.StartsWith("SkiaSharp", StringComparison.Ordinal));
+        }
         Assert.False(File.Exists(Path.Combine(buildDirectory, "dist", "previous.json")));
         Assert.False(File.Exists(Path.Combine(fixture.Site, "dist", "index.html")));
         Assert.False(File.Exists(Path.Combine(buildDirectory, "PackageSite.pdb")));
@@ -188,6 +193,44 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         Assert.False(Directory.Exists(stagingDirectory));
         await fixture.PublishAsync();
         Assert.Contains("external-value-2", Read("index.html"), StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public Task Publish_SiteReferencingSkiaSharp_UsesItsSkiaSharp() => fixture.ScenarioAsync(async () =>
+    {
+        const string project = "Site/PackageSite.csproj";
+        var (runtimeIdentifier, runtimePackage, _) = await fixture.ResolveRuntimePackageAsync(project);
+        if (runtimePackage == $"Kiji.Runtime.{runtimeIdentifier}")
+        {
+            fixture.Write("FakeSkiaSharp/FakeSkiaSharp.csproj", """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><PackageId>SkiaSharp</PackageId><AssemblyName>SkiaSharp</AssemblyName><Version>1.0.0</Version></PropertyGroup>
+                </Project>
+                """);
+            await fixture.DotnetAsync("pack", "FakeSkiaSharp/FakeSkiaSharp.csproj", "-c", "Release", "-o", fixture.Feed);
+            await fixture.DotnetAsync("pack", "FakeSkiaSharp/FakeSkiaSharp.csproj", "-c", "Release", "-o", fixture.Feed, "-p:Version=99.0.0");
+            fixture.Replace(project, "<ItemGroup>", """<ItemGroup><PackageReference Include="SkiaSharp" Version="1.0.0" />""");
+            var older = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.DotnetAsync("build", project, "-c", "Release"));
+            Assert.Contains("KIJI1008", older.Message, StringComparison.Ordinal);
+            fixture.Replace(project, "Version=\"1.0.0\"", "Version=\"99.0.0\"");
+            var newerWithoutNative = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.DotnetAsync("build", project, "-c", "Release"));
+            Assert.Contains("KIJI1008", newerWithoutNative.Message, StringComparison.Ordinal);
+            fixture.Replace(project, "Version=\"99.0.0\"", $"Version=\"{fixture.SkiaSharpVersion}\"");
+        }
+        else
+        {
+            fixture.Replace(project, "<ItemGroup>", $"""<ItemGroup><PackageReference Include="SkiaSharp" Version="{fixture.SkiaSharpVersion}" />""");
+        }
+
+        await fixture.PublishAsync();
+
+        Assert.NotEmpty(Directory.GetFiles(Path.Combine(fixture.Site, "dist"), "*.webp", SearchOption.AllDirectories));
+        var buildDirectory = Path.Combine(fixture.Site, "bin", "Release", fixture.ConsumerFramework, runtimeIdentifier);
+        using var dependencies = JsonDocument.Parse(File.ReadAllText(Path.Combine(buildDirectory, "PackageSite.deps.json")));
+        var libraries = dependencies.RootElement.GetProperty("targets").EnumerateObject()
+            .Single(target => target.Name.EndsWith("/" + runtimeIdentifier, StringComparison.Ordinal)).Value.EnumerateObject().ToArray();
+        Assert.Equal($"SkiaSharp/{fixture.SkiaSharpVersion}", Assert.Single(Supplying(libraries, "runtime", "SkiaSharp")));
+        Assert.Equal(OperatingSystem.IsLinux(), Assert.Single(Supplying(libraries, "native", "libSkiaSharp")).StartsWith("Kiji.Runtime.", StringComparison.Ordinal));
     });
 
     [Fact]
@@ -433,6 +476,17 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         Assert.True(summary.Success, output);
         return int.Parse(summary.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)
             + int.Parse(summary.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static string[] Supplying(JsonProperty[] libraries, string kind, string file) => [.. libraries
+        .Where(library => library.Value.TryGetProperty(kind, out var assets)
+            && assets.EnumerateObject().Any(asset => Path.GetFileNameWithoutExtension(asset.Name) == file))
+        .Select(library => library.Name)];
+
+    private string[] RestoredLibraries(string project)
+    {
+        using var assets = JsonDocument.Parse(File.ReadAllText(fixture.WorkPath(Path.Combine(project, "obj", "project.assets.json"))));
+        return [.. assets.RootElement.GetProperty("libraries").EnumerateObject().Select(library => library.Name)];
     }
 
     private string ReadPortable(string project, string relative) => File.ReadAllText(fixture.WorkPath(Path.Combine(project, "dist", relative)));

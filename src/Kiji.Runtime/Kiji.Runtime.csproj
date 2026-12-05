@@ -3,9 +3,9 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>Kiji.Runtime.$(KijiRuntimeIdentifier)</PackageId>
-    <Description>Precompiled code of Kiji for $(KijiRuntimeIdentifier). Restored with Kiji for a site that builds for this runtime; not referenced directly.</Description>
+    <Description>Precompiled code of Kiji and the SkiaSharp image library for $(KijiRuntimeIdentifier). Restored with Kiji for a site that builds for this runtime; not referenced directly.</Description>
     <PackageTags>kiji</PackageTags>
-    <PackageLicenseExpression>MIT AND BSD-2-Clause</PackageLicenseExpression>
+    <PackageLicenseExpression>MIT AND BSD-2-Clause AND BSD-3-Clause</PackageLicenseExpression>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IncludeSymbols>false</IncludeSymbols>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -15,7 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(KijiRuntimeContent)' != ''">
-    <None Include="$(KijiRuntimeContent)kiji-r2r/**" Pack="true" PackagePath="runtimes/$(KijiRuntimeIdentifier)/native/kiji-r2r/" />
+    <None Include="$(KijiRuntimeContent)**" Pack="true" PackagePath="/" />
     <None Include="$(KijiThirdPartyNotices)" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

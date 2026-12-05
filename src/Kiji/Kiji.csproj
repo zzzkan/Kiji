@@ -14,6 +14,7 @@
     <PackageReference Include="@(PackageVersion->WithMetadataValue('UsedBy', 'Kiji')->'%(Identity)')" Version="" PrivateAssets="all" />
     <PackageReference Include="@(PackageVersion->HasMetadata('UsedBy')->'%(Identity)')" Version="" TreatAsUsed="true"
                       Exclude="@(PackageVersion->WithMetadataValue('UsedBy', 'Kiji')->'%(Identity)');@(PackageVersion->WithMetadataValue('UsedBy', 'build')->'%(Identity)')" />
+    <PackageReference Update="SkiaSharp" PrivateAssets="all" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -126,30 +127,63 @@
 
   <Target Name="KijiWriteRuntimeGraph" BeforeTargets="_GetPackageFiles" DependsOnTargets="GetAssemblyVersion">
     <ItemGroup>
-      <_KijiLinuxNativeAssets Include="@(PackageVersion)" Condition="'%(Identity)' == 'SkiaSharp.NativeAssets.Linux.NoDependencies'" />
+      <_KijiSkiaSharpPackage Include="@(PackageVersion)" Condition="'%(Identity)' == 'SkiaSharp' or '%(Identity)' == 'SkiaSharp.NativeAssets.Linux.NoDependencies'" />
     </ItemGroup>
-    <Error Condition="'@(_KijiLinuxNativeAssets->Count())' != '1'" Text="Kiji's runtime graph needs the version of SkiaSharp.NativeAssets.Linux.NoDependencies." />
     <PropertyGroup>
-      <_KijiLinuxNativeAssetsVersion>@(_KijiLinuxNativeAssets->'%(Version)')</_KijiLinuxNativeAssetsVersion>
+      <_KijiSkiaSharpVersion>@(_KijiSkiaSharpPackage->'%(Version)'->Distinct())</_KijiSkiaSharpVersion>
+    </PropertyGroup>
+    <Error Condition="'@(_KijiSkiaSharpPackage->Count())' != '2' or $(_KijiSkiaSharpVersion.Contains(';'))"
+           Text="SkiaSharp and SkiaSharp.NativeAssets.Linux.NoDependencies need one version: Kiji's runtime packages pair SkiaSharp.dll with its native library." />
+    <PropertyGroup>
+      <_KijiSkiaSharp>&quot;SkiaSharp&quot;: &quot;$(_KijiSkiaSharpVersion)&quot;</_KijiSkiaSharp>
+      <_KijiLinuxSkiaSharp>$(_KijiSkiaSharp), &quot;SkiaSharp.NativeAssets.Linux.NoDependencies&quot;: &quot;$(_KijiSkiaSharpVersion)&quot;</_KijiLinuxSkiaSharp>
     </PropertyGroup>
     <ItemGroup>
-      <_KijiRuntimeGraphEntry Include="@(KijiReadyToRunRuntime)" Condition="'$(KijiReadyToRun)' == 'true'" />
-      <_KijiRuntimeGraphEntry Condition="$([System.String]::Copy('%(Identity)').StartsWith('linux-'))">
-        <LinuxNativeAssets>, &quot;SkiaSharp.NativeAssets.Linux.NoDependencies&quot;: &quot;$(_KijiLinuxNativeAssetsVersion)&quot;</LinuxNativeAssets>
+      <_KijiRuntimeGraphEntry Include="@(KijiReadyToRunRuntime)" Condition="'$(KijiReadyToRun)' == 'true'">
+        <Dependencies>&quot;Kiji.Runtime.%(Identity)&quot;: &quot;[$(PackageVersion)]&quot;</Dependencies>
       </_KijiRuntimeGraphEntry>
+      <_KijiLinuxRuntime Include="@(_KijiRuntimeGraphEntry)" Condition="$([System.String]::Copy('%(Identity)').StartsWith('linux-'))" />
+      <_KijiRuntimeGraphEntry Include="@(_KijiLinuxRuntime->Replace('linux-', 'linux-musl-'))" Dependencies="%(_KijiLinuxRuntime.Dependencies), $(_KijiLinuxSkiaSharp)" />
     </ItemGroup>
     <PropertyGroup>
       <_KijiRuntimeGraph>$(IntermediateOutputPath)runtime.json</_KijiRuntimeGraph>
+      <_KijiPackageProperties>$(IntermediateOutputPath)Kiji.props</_KijiPackageProperties>
     </PropertyGroup>
     <WriteLinesToFile File="$(_KijiRuntimeGraph)" Overwrite="true" WriteOnlyWhenDifferent="true"
-                      Lines="{;  &quot;runtimes&quot;: {;@(_KijiRuntimeGraphEntry->'    &quot;%(Identity)&quot;: { &quot;Kiji&quot;: { &quot;Kiji.Runtime.%(Identity)&quot;: &quot;[$(PackageVersion)]&quot;%(LinuxNativeAssets) } },');    &quot;linux&quot;: { &quot;Kiji&quot;: { &quot;SkiaSharp.NativeAssets.Linux.NoDependencies&quot;: &quot;$(_KijiLinuxNativeAssetsVersion)&quot; } };  };}" />
+                      Lines="{;  &quot;runtimes&quot;: {;@(_KijiRuntimeGraphEntry->'    &quot;%(Identity)&quot;: { &quot;Kiji&quot;: { %(Dependencies) } },');    &quot;linux&quot;: { &quot;Kiji&quot;: { $(_KijiLinuxSkiaSharp) } },;    &quot;any&quot;: { &quot;Kiji&quot;: { $(_KijiSkiaSharp) } };  };}" />
+    <WriteLinesToFile File="$(_KijiPackageProperties)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="&lt;Project&gt;&lt;PropertyGroup&gt;&lt;_KijiSkiaSharpVersion&gt;$(_KijiSkiaSharpVersion)&lt;/_KijiSkiaSharpVersion&gt;&lt;/PropertyGroup&gt;&lt;/Project&gt;" />
     <ItemGroup>
       <None Include="$(_KijiRuntimeGraph)" Pack="true" PackagePath="/" />
+      <None Include="$(_KijiPackageProperties)" Pack="true" PackagePath="build/Kiji.props" />
     </ItemGroup>
   </Target>
 
+  <Target Name="KijiSelectRuntimeFiles" DependsOnTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_KijiSkiaSharp Include="@(RuntimeCopyLocalItems)" Condition="'%(NuGetPackageId)' == 'SkiaSharp'"
+                      PackagePath="lib/$(TargetFramework)/%(Filename)%(Extension)" />
+      <_KijiSkiaSharpNative Include="@(RuntimeTargetsCopyLocalItems)"
+                            Condition="'%(AssetType)' == 'native' and '%(Filename)' == 'libSkiaSharp' and '%(Extension)' != '.pdb'"
+                            PackagePath="native/%(Filename)%(Extension)" />
+      <_KijiNativeRuntime Include="@(KijiReadyToRunRuntime)" NativeRuntime="%(Identity)" />
+      <_KijiNativeRuntime NativeRuntime="osx" Condition="$([System.String]::Copy('%(Identity)').StartsWith('osx-'))" />
+      <KijiRuntimeFile Include="@(_KijiSkiaSharp)" Runtime="%(KijiReadyToRunRuntime.Identity)" />
+      <KijiRuntimeFile Include="@(_KijiSkiaSharpNative)" Runtime="%(_KijiNativeRuntime.Identity)" NativeRuntime="%(_KijiNativeRuntime.NativeRuntime)" />
+      <KijiRuntimeFile Remove="@(KijiRuntimeFile)" Condition="'%(KijiRuntimeFile.NativeRuntime)' != '' and '%(KijiRuntimeFile.NativeRuntime)' != '%(KijiRuntimeFile.RuntimeIdentifier)'" />
+      <KijiRuntimeFile PackagePath="runtimes/%(Runtime)/%(PackagePath)" />
+      <KijiRuntimeFile Include="@(KijiRuntimeFile->WithMetadataValue('AssetType', 'native')->'%(RootDir)%(Directory)../../../THIRD-PARTY-NOTICES.txt')"
+                       PackagePath="SkiaSharp-THIRD-PARTY-NOTICES.txt" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_KijiRuntimeCount>@(KijiReadyToRunRuntime->Count())</_KijiRuntimeCount>
+    </PropertyGroup>
+    <Error Condition="'@(KijiRuntimeFile->Count())' != '$([MSBuild]::Multiply(3, $(_KijiRuntimeCount)))'"
+           Text="Each runtime package needs one SkiaSharp.dll and one libSkiaSharp for its runtime, but Kiji resolved @(KijiRuntimeFile->'%(Runtime):%(PackagePath)')." />
+  </Target>
+
   <Target Name="KijiPackRuntimePackages" AfterTargets="Pack" Condition="'$(KijiReadyToRun)' == 'true'"
-          DependsOnTargets="KijiCompileReadyToRun;KijiCheckThirdPartyNotices">
+          DependsOnTargets="KijiCompileReadyToRun;KijiSelectRuntimeFiles;KijiCheckThirdPartyNotices">
     <PropertyGroup>
       <_KijiRuntimeStage>$(_KijiIntermediateDirectory)kiji-runtime/</_KijiRuntimeStage>
       <_KijiRuntimeIntermediateDirectory>$(_KijiIntermediateDirectory)kiji-runtime-obj/</_KijiRuntimeIntermediateDirectory>
@@ -167,19 +201,24 @@
     </ItemGroup>
     <RemoveDir Directories="$(_KijiRuntimeStage)" />
     <Copy SourceFiles="@(_KijiStagedImage->'$(_KijiIntermediateDirectory)r2r/%(Identity)/%(Source)')"
-          DestinationFiles="@(_KijiStagedImage->'$(_KijiRuntimeStage)%(Identity)/kiji-r2r/%(Destination)')" />
+          DestinationFiles="@(_KijiStagedImage->'$(_KijiRuntimeStage)%(Identity)/runtimes/%(Identity)/native/kiji-r2r/%(Destination)')" />
+    <Copy SourceFiles="@(KijiRuntimeFile)" DestinationFiles="@(KijiRuntimeFile->'$(_KijiRuntimeStage)%(Runtime)/%(PackagePath)')" />
     <MSBuild Projects="$(_KijiRuntimeProject)" Targets="Restore" Properties="KijiRuntimeRestore=true;BaseIntermediateOutputPath=$(_KijiRuntimeIntermediateDirectory)" />
     <MSBuild Projects="$(_KijiRuntimeProject)" Targets="Pack"
              Properties="KijiRuntimeIdentifier=%(KijiReadyToRunRuntime.Identity);KijiRuntimeContent=$(_KijiRuntimeStage)%(KijiReadyToRunRuntime.Identity)/;KijiThirdPartyNotices=$(_KijiThirdPartyNotices);PackageVersion=$(PackageVersion);PackageOutputPath=$(_KijiPackageOutputDirectory);BaseIntermediateOutputPath=$(_KijiRuntimeIntermediateDirectory);NoBuild=true" />
   </Target>
 
-  <Target Name="KijiCheckThirdPartyNotices" DependsOnTargets="KijiSelectReadyToRunAssemblies">
+  <Target Name="KijiCheckThirdPartyNotices" DependsOnTargets="KijiSelectReadyToRunAssemblies;KijiSelectRuntimeFiles">
     <PropertyGroup>
       <_KijiThirdPartyNotices>$(MSBuildProjectDirectory)/THIRD-PARTY-NOTICES.txt</_KijiThirdPartyNotices>
       <_KijiNotices>$([System.IO.File]::ReadAllText('$(_KijiThirdPartyNotices)'))</_KijiNotices>
     </PropertyGroup>
-    <Error Condition="'%(KijiReadyToRunAssembly.PackageId)' != '' and !$(_KijiNotices.Contains('%(KijiReadyToRunAssembly.PackageId) %(KijiReadyToRunAssembly.PackageVersion) - '))"
-           Text="THIRD-PARTY-NOTICES.txt has no section for %(KijiReadyToRunAssembly.PackageId) %(KijiReadyToRunAssembly.PackageVersion), whose image the runtime packages carry. Update the notice with the license of that version." />
+    <ItemGroup>
+      <_KijiRedistributedPackage Include="@(KijiReadyToRunAssembly->'%(PackageId) %(PackageVersion)')" Condition="'%(KijiReadyToRunAssembly.PackageId)' != ''" />
+      <_KijiRedistributedPackage Include="@(KijiRuntimeFile->'%(NuGetPackageId) %(NuGetPackageVersion)')" />
+    </ItemGroup>
+    <Error Condition="!$(_KijiNotices.Contains('%(_KijiRedistributedPackage.Identity) - '))"
+           Text="THIRD-PARTY-NOTICES.txt has no section for %(_KijiRedistributedPackage.Identity), whose files the runtime packages carry. Update the notice with the license of that version." />
   </Target>
 
 </Project>

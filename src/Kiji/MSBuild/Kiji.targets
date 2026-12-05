@@ -72,6 +72,30 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="KijiSelectSkiaSharp" AfterTargets="ResolvePackageAssets" Condition="'$(_KijiIsSiteApp)' == 'true'">
+    <ItemGroup>
+      <_KijiRuntimeSkiaSharp Include="@(RuntimeCopyLocalItems)"
+                             Condition="$([System.String]::Copy('%(NuGetPackageId)').StartsWith('Kiji.Runtime.')) and '%(Filename)%(Extension)' == 'SkiaSharp.dll'" />
+      <_KijiPackageSkiaSharp Include="@(RuntimeCopyLocalItems)" Condition="'%(NuGetPackageId)' == 'SkiaSharp'" />
+      <_KijiNativeSkiaSharp Include="@(NativeCopyLocalItems)" Condition="'%(Filename)' == 'libSkiaSharp' and '%(Extension)' != '.pdb'" />
+      <_KijiRuntimeNativeSkiaSharp Include="@(_KijiNativeSkiaSharp)" Condition="$([System.String]::Copy('%(NuGetPackageId)').StartsWith('Kiji.Runtime.'))" />
+      <_KijiPackageNativeSkiaSharp Include="@(_KijiNativeSkiaSharp)" Exclude="@(_KijiRuntimeNativeSkiaSharp)" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_KijiPackageSkiaSharpVersion>@(_KijiPackageSkiaSharp->'%(NuGetPackageVersion)')</_KijiPackageSkiaSharpVersion>
+    </PropertyGroup>
+    <Error Condition="'@(_KijiRuntimeSkiaSharp)' != '' and '$(_KijiPackageSkiaSharpVersion)' != ''
+                      and $([MSBuild]::VersionLessThan('$(_KijiPackageSkiaSharpVersion)', '$(_KijiSkiaSharpVersion)'))"
+           Code="KIJI1008" Text="The site uses SkiaSharp $(_KijiPackageSkiaSharpVersion), older than the SkiaSharp $(_KijiSkiaSharpVersion) Kiji was built against. Reference SkiaSharp $(_KijiSkiaSharpVersion) or later." />
+    <Error Condition="'@(_KijiRuntimeSkiaSharp)' != '' and '$(_KijiPackageSkiaSharpVersion)' != '' and '@(_KijiPackageNativeSkiaSharp)' == ''
+                      and $([MSBuild]::VersionGreaterThan('$(_KijiPackageSkiaSharpVersion)', '$(_KijiSkiaSharpVersion)'))"
+           Code="KIJI1008" Text="The site uses SkiaSharp $(_KijiPackageSkiaSharpVersion), but no package supplies its native library for $(RuntimeIdentifier), and Kiji's is version $(_KijiSkiaSharpVersion). Reference the SkiaSharp native assets package for this runtime at $(_KijiPackageSkiaSharpVersion), such as SkiaSharp.NativeAssets.Linux.NoDependencies, or SkiaSharp $(_KijiSkiaSharpVersion)." />
+    <ItemGroup>
+      <RuntimeCopyLocalItems Remove="@(_KijiRuntimeSkiaSharp)" Condition="'@(_KijiPackageSkiaSharp)' != ''" />
+      <NativeCopyLocalItems Remove="@(_KijiRuntimeNativeSkiaSharp)" Condition="'@(_KijiPackageNativeSkiaSharp)' != ''" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup Condition="'$(_KijiIsSiteApp)' == 'true'">
     <RuntimeHostConfigurationOption Include="Kiji.ProjectDirectory" Value="$(MSBuildProjectDirectory)" />
   </ItemGroup>

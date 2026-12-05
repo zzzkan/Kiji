@@ -327,7 +327,7 @@ internal sealed class IncrementalBuildPlanner(
 
         var images = manifest.Pages.SelectMany(page => page.AdditionalOutputs)
             .ToLookup(output => output.RelativePath, StringComparer.OrdinalIgnoreCase);
-        var removed = 0;
+        var strays = new ConcurrentBag<(string RelativePath, FileSystemInfo Entry)>();
 
         DirectoryInfo[] directories = [new(options.OutputDirectory)];
         while (directories.Length > 0)
@@ -337,11 +337,11 @@ internal sealed class IncrementalBuildPlanner(
             {
                 foreach (var entry in directory.EnumerateFileSystemInfos())
                 {
-                    if (entry is DirectoryInfo child) { children.Add(child); continue; }
-                    var file = (FileInfo)entry;
-                    var relativePath = Path.GetRelativePath(options.OutputDirectory, file.FullName).Replace(Path.DirectorySeparatorChar, '/');
+                    if (entry is DirectoryInfo child && !IsLink(child)) { children.Add(child); continue; }
+                    var relativePath = Path.GetRelativePath(options.OutputDirectory, entry.FullName).Replace(Path.DirectorySeparatorChar, '/');
                     if (expected.TryGetValue(relativePath, out var page))
                     {
+                        if (entry is not FileInfo file) { continue; }
                         var stamp = new OutputStamp(file.Length, file.LastWriteTimeUtc);
                         if (page is not null)
                         {
@@ -358,17 +358,25 @@ internal sealed class IncrementalBuildPlanner(
                     }
                     if (derived.Contains(relativePath)) { continue; }
 
-                    file.Delete();
-                    Interlocked.Increment(ref removed);
+                    strays.Add((relativePath, entry));
                 }
             });
             directories = [.. children];
         }
 
-        if (removed > 0)
+        foreach (var (relativePath, entry) in strays)
         {
-            PruneEmptyDirectories(options.OutputDirectory);
-            _logger.OutputsRemoved(removed);
+            if (IsLink(entry) && expected.Keys.Any(path => path.StartsWith(relativePath + "/", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException($"Output directory '{options.OutputDirectory}' contains a link at '{relativePath}', where the site writes files. Replace the link with a directory.");
+            }
+        }
+        Parallel.ForEach(strays, stray => stray.Entry.Delete());
+
+        if (!strays.IsEmpty)
+        {
+            PruneEmptyDirectories(new DirectoryInfo(options.OutputDirectory));
+            _logger.OutputsRemoved(strays.Count);
         }
     }
 
@@ -571,17 +579,21 @@ internal sealed class IncrementalBuildPlanner(
         return paths;
     }
 
-    private static void PruneEmptyDirectories(string root)
+    private static void PruneEmptyDirectories(DirectoryInfo root)
     {
-        foreach (var directory in Directory.EnumerateDirectories(root))
+        foreach (var directory in root.EnumerateDirectories())
         {
+            if (IsLink(directory)) { continue; }
             PruneEmptyDirectories(directory);
-            if (!Directory.EnumerateFileSystemEntries(directory).Any())
+            if (!directory.EnumerateFileSystemInfos().Any())
             {
-                Directory.Delete(directory);
+                directory.Delete();
             }
         }
     }
+
+    private static bool IsLink(FileSystemInfo entry) =>
+        entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.LinkTarget is not null;
 
     private string ComputeOptionsHash()
     {

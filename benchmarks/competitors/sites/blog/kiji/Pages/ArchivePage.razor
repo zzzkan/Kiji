@@ -1,0 +1,9 @@
+@page "/blog/"
+@inject ContentCollection<Post> Posts
+
+<PageHead Title="Archive" Home="true" />
+<MessageBox />
+
+<h1>Archive</h1>
+
+<PostList Posts="Posts.OrderBy(static post => post.Slug, StringComparer.Ordinal).ToArray()" />

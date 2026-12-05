@@ -1,0 +1,13 @@
+@inherits LayoutComponentBase
+@inject PageInfo Page
+
+<header><a href="/">Docs</a></header>
+<div class="docs">
+<nav class="sidebar"><ul>
+@foreach (var item in SidebarItem.All)
+{
+<li><a href="@item.Url" aria-current="@(item.Url == Page.Url.AbsolutePath ? "page" : null)">@item.Title</a></li>
+}
+</ul></nav>
+@Body
+</div>

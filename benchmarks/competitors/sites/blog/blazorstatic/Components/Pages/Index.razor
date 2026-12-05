@@ -1,0 +1,18 @@
+@page "/"
+@inject BlazorStaticContentService<BlogFrontMatter> Blog
+@{
+    var posts = Site.Ordered(Blog);
+    var latest = Math.Min(posts.Count, 3);
+    var more = posts.Count - 3;
+}
+<PageTitle>@Site.Title</PageTitle>
+<Home />
+
+<h1>Latest @latest Post@(latest != 1 ? "s" : "")</h1>
+
+<PostList Posts="posts[^latest..]" />
+
+@if (more > 0)
+{
+    <p>@more more post@(more != 1 ? "s" : "") can be found in <a href="/blog/">the archive</a>.</p>
+}

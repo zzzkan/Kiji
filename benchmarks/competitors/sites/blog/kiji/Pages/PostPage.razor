@@ -1,0 +1,32 @@
+@page "/blog/{Slug}/"
+
+<PageHead Title="@Post.Title" />
+
+<h1>@Post.Title</h1>
+
+<ul class="post-metadata">
+    <li><time datetime="@Post.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@Post.Date.ToString("dd MMMM yyyy", CultureInfo.InvariantCulture)</time></li>
+</ul>
+
+<MarkdownBody Content="Post.Content" />
+
+@if (Previous is not null || Next is not null)
+{
+    <ul class="links-nextprev">
+        @if (Previous is not null)
+        {
+            <li class="links-nextprev-prev">← Previous<br> <a href="/blog/@Previous.Slug/">@Previous.Title</a></li>
+        }
+        @if (Next is not null)
+        {
+            <li class="links-nextprev-next">Next →<br><a href="/blog/@Next.Slug/">@Next.Title</a></li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter] public string Slug { get; set; } = string.Empty;
+    [Parameter] public Post Post { get; set; } = default!;
+    [Parameter] public Post? Previous { get; set; }
+    [Parameter] public Post? Next { get; set; }
+}

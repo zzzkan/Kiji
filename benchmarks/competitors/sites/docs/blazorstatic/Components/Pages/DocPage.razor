@@ -1,0 +1,33 @@
+@page "/docs/{Slug}"
+@inject BlazorStaticContentService<DocFrontMatter> Docs
+
+<PageTitle>@_doc.FrontMatter.Title</PageTitle>
+<HeadContent><meta name="description" content="@_doc.FrontMatter.Description" /></HeadContent>
+<main>
+<h1>@_doc.FrontMatter.Title</h1>
+@((MarkupString)_doc.HtmlContent)
+</main>
+<aside class="toc">
+@if (_toc.Count > 0)
+{
+<p>On this page</p>
+<ul>
+@foreach (var item in _toc)
+{
+<li class="@(item.Level == 3 ? "nested" : null)"><a href="#@item.Id">@item.Title</a></li>
+}
+</ul>
+}
+</aside>
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    private Post<DocFrontMatter> _doc = default!;
+    private IReadOnlyList<TocItem> _toc = [];
+
+    protected override void OnInitialized()
+    {
+        _doc = Docs.Posts.First(post => post.Url == Slug);
+        _toc = Toc.Parse(_doc.HtmlContent);
+    }
+}

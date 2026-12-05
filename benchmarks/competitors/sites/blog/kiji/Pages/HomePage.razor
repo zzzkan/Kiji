@@ -1,0 +1,20 @@
+@page "/"
+@inject ContentCollection<Post> Posts
+
+@{
+    var posts = Posts.OrderBy(static post => post.Slug, StringComparer.Ordinal).ToArray();
+    var latest = Math.Min(posts.Length, 3);
+    var more = posts.Length - 3;
+}
+
+<PageHead Home="true" />
+<MessageBox />
+
+<h1>Latest @latest Post@(latest != 1 ? "s" : "")</h1>
+
+<PostList Posts="posts[^latest..]" />
+
+@if (more > 0)
+{
+    <p>@more more post@(more != 1 ? "s" : "") can be found in <a href="/blog/">the archive</a>.</p>
+}

@@ -1,0 +1,8 @@
+@page "/blog"
+@inject BlazorStaticContentService<BlogFrontMatter> Blog
+<PageTitle>Archive</PageTitle>
+<Home />
+
+<h1>Archive</h1>
+
+<PostList Posts="Site.Ordered(Blog)" />

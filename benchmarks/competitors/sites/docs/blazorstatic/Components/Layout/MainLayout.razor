@@ -1,0 +1,13 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Navigation
+
+<header><a href="/">Docs</a></header>
+<div class="docs">
+<nav class="sidebar"><ul>
+@foreach (var item in SidebarItem.All)
+{
+<li><a href="@item.Url" aria-current="@(item.Url == "/" + Navigation.ToBaseRelativePath(Navigation.Uri) + "/" ? "page" : null)">@item.Title</a></li>
+}
+</ul></nav>
+@Body
+</div>

@@ -1,0 +1,32 @@
+@page "/docs/{Slug}/"
+
+<DocHead Title="@Doc.Content.FrontMatter.Title" Description="@Doc.Content.FrontMatter.Description" />
+<main>
+<h1>@Doc.Content.FrontMatter.Title</h1>
+@((MarkupString)_html)
+</main>
+<aside class="toc">
+@if (_toc.Count > 0)
+{
+<p>On this page</p>
+<ul>
+@foreach (var item in _toc)
+{
+<li class="@(item.Level == 3 ? "nested" : null)"><a href="#@item.Id">@item.Title</a></li>
+}
+</ul>
+}
+</aside>
+
+@code {
+    [Parameter] public string Slug { get; set; } = string.Empty;
+    [Parameter] public Doc Doc { get; set; } = default!;
+    private string _html = string.Empty;
+    private IReadOnlyList<TocItem> _toc = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _html = await Doc.Content.RenderAsync();
+        _toc = Toc.Parse(_html);
+    }
+}

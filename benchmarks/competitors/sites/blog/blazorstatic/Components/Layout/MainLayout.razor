@@ -1,0 +1,28 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Navigation
+
+<a href="#main" id="skip-link" class="visually-hidden">Skip to main content</a>
+
+<header>
+    <a href="/" class="home-link">@Site.Title</a>
+    <nav>
+        <h2 class="visually-hidden">Top level navigation menu</h2>
+        <ul class="nav">
+            @foreach (var (label, link) in Nav)
+            {
+                <li class="nav-item"><a href="@link" aria-current="@(link == "/" + Navigation.ToBaseRelativePath(Navigation.Uri) ? "page" : null)">@label</a></li>
+            }
+        </ul>
+    </nav>
+</header>
+
+<main id="main">@Body</main>
+
+<footer>
+    <p><em>Built with <a href="https://github.com/BlazorStatic/BlazorStatic">BlazorStatic</a></em></p>
+</footer>
+
+@code {
+    private static readonly (string Label, string Link)[] Nav =
+        [("Home", "/"), ("Archive", "/blog/"), ("About", "/about/"), ("Feed", "/feed/feed.xml")];
+}

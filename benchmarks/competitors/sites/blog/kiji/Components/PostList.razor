@@ -1,0 +1,13 @@
+<ol reversed class="postlist" style="--postlist-index: @(Posts.Count + 1)">
+    @foreach (var post in Posts.Reverse())
+    {
+        <li class="postlist-item">
+            <a href="/blog/@post.Slug/" class="postlist-link">@post.Title</a>
+            <time class="postlist-date" datetime="@Post.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@Post.Date.ToString("MMMM yyyy", CultureInfo.InvariantCulture)</time>
+        </li>
+    }
+</ol>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Post> Posts { get; set; } = [];
+}

@@ -7,7 +7,8 @@ param(
     [ValidateRange(1, 100)] [int] $Runs = 5,
     [string[]] $Generators,
     [int] $TimeoutSeconds = 900,
-    [string] $Results = (Join-Path $PSScriptRoot 'results')
+    [string] $Results = (Join-Path $PSScriptRoot 'results'),
+    [switch] $Append
 )
 
 $ErrorActionPreference = 'Stop'
@@ -458,8 +459,10 @@ New-Item -ItemType Directory -Force $Results | Out-Null
 $logs = Join-Path $Work "logs/$Scenario"
 New-Item -ItemType Directory -Force $logs | Out-Null
 $jsonl = Join-Path $Results "$Scenario.jsonl"
-Set-Content -LiteralPath $jsonl -Value $null -NoNewline
-Write-Environment (Join-Path $Results "$Scenario-environment.txt")
+if (-not $Append -or -not (Test-Path $jsonl)) {
+    Set-Content -LiteralPath $jsonl -Value $null -NoNewline
+    Write-Environment (Join-Path $Results "$Scenario-environment.txt")
+}
 
 $failed = [Collections.Generic.HashSet[string]]::new()
 foreach ($size in $Sizes) {

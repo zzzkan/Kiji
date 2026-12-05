@@ -9,6 +9,15 @@ section: Guides
 static host. Before publishing, set `SiteInfo.BaseUrl` to the site's final public URL;
 Kiji uses it for page, feed, sitemap, and image URLs.
 
+Publishing makes `dist/` match the site: it removes files in `dist/` that the publish did not
+produce, and removes links without following them. Put files that the host needs, such as
+`CNAME`, in `wwwroot/` so that every publish includes them. Publishing refuses an output
+directory that contains `.git` at any depth, such as a `gh-pages` worktree or a nested
+repository. Publish to another directory and copy the site from there.
+
+A publish that fails can leave `dist/` partly updated, so deploy only after a successful
+publish. The next successful publish brings `dist/` back in line with the site.
+
 ## Publish under a subpath
 
 When the site is not at the domain root, such as a GitHub Pages project site, include the
@@ -97,8 +106,8 @@ Kiji can also precompress your site. Add this to the project's `<PropertyGroup>`
 
 Publishing then writes `.gz` and `.br` copies of HTML, CSS, JavaScript, JSON, XML, SVG, and
 text files next to the originals, for servers that send precompressed files, such as nginx
-with `gzip_static` or Caddy with `precompressed`. Editing a file in `dist/` leaves its
-copies out of date, so change the site and publish again.
+with `gzip_static` or Caddy with `precompressed`. Publishing again replaces files edited in
+`dist/`, compressed copies included, so make changes in the site.
 
 GitHub Pages, Netlify, Vercel, and Cloudflare Pages compress responses themselves, so
 leave the setting off for them; it is off by default.

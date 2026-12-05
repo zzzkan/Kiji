@@ -303,6 +303,8 @@ internal sealed class IncrementalBuildPlanner(
             return;
         }
 
+        var expected = CollectOutputRelativePaths(manifest);
+        var derived = ReadDerivedOutputs(expected);
         if (OutputDirectoryCreated)
         {
             _stampsChanged = true;
@@ -323,10 +325,9 @@ internal sealed class IncrementalBuildPlanner(
             return;
         }
 
-        var expected = CollectOutputRelativePaths(manifest);
         var images = manifest.Pages.SelectMany(page => page.AdditionalOutputs)
             .ToLookup(output => output.RelativePath, StringComparer.OrdinalIgnoreCase);
-        var removed = 0;
+        var strays = new ConcurrentBag<(string RelativePath, FileSystemInfo Entry)>();
 
         DirectoryInfo[] directories = [new(options.OutputDirectory)];
         while (directories.Length > 0)
@@ -336,11 +337,11 @@ internal sealed class IncrementalBuildPlanner(
             {
                 foreach (var entry in directory.EnumerateFileSystemInfos())
                 {
-                    if (entry is DirectoryInfo child) { children.Add(child); continue; }
-                    var file = (FileInfo)entry;
-                    var relativePath = Path.GetRelativePath(options.OutputDirectory, file.FullName).Replace(Path.DirectorySeparatorChar, '/');
+                    if (entry is DirectoryInfo child && !IsLink(child)) { children.Add(child); continue; }
+                    var relativePath = Path.GetRelativePath(options.OutputDirectory, entry.FullName).Replace(Path.DirectorySeparatorChar, '/');
                     if (expected.TryGetValue(relativePath, out var page))
                     {
+                        if (entry is not FileInfo file) { continue; }
                         var stamp = new OutputStamp(file.Length, file.LastWriteTimeUtc);
                         if (page is not null)
                         {
@@ -355,19 +356,58 @@ internal sealed class IncrementalBuildPlanner(
                         }
                         continue;
                     }
+                    if (derived.Paths.Contains(relativePath) && entry.LastWriteTimeUtc <= derived.Listed) { continue; }
 
-                    file.Delete();
-                    Interlocked.Increment(ref removed);
+                    strays.Add((relativePath, entry));
                 }
             });
             directories = [.. children];
         }
 
-        if (removed > 0)
+        var root = PathContainment.Normalize(options.OutputDirectory);
+        foreach (var (relativePath, entry) in strays)
         {
-            PruneEmptyDirectories(options.OutputDirectory);
-            _logger.OutputsRemoved(removed);
+            var segments = relativePath.Split('/');
+            var git = Array.FindIndex(segments, segment => segment.Equals(".git", StringComparison.OrdinalIgnoreCase));
+            if (git >= 0)
+            {
+                throw OutputPathValidator.CreateContainsGitException(root, string.Join('/', segments[..(git + 1)]));
+            }
+            if (IsLink(entry) && expected.Keys.Any(path => path.StartsWith(relativePath + "/", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException($"Output directory '{root}' contains a link at '{relativePath}', where the site writes files. Replace the link with a directory.");
+            }
         }
+        Parallel.ForEach(strays, stray => stray.Entry.Delete());
+
+        if (!strays.IsEmpty)
+        {
+            PruneEmptyDirectories(new DirectoryInfo(options.OutputDirectory));
+            _logger.OutputsRemoved(strays.Count);
+        }
+    }
+
+    private (HashSet<string> Paths, DateTime Listed) ReadDerivedOutputs(Dictionary<string, BuildManifestPage?> expected)
+    {
+        var derived = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (options.DerivedOutputsPath is not { } list || !File.Exists(list)) { return (derived, default); }
+        var listed = File.GetLastWriteTimeUtc(list);
+        var root = PathContainment.Normalize(options.OutputDirectory);
+        var produced = false;
+        foreach (var line in File.ReadLines(list))
+        {
+            if (!Path.IsPathFullyQualified(line)) { continue; }
+            var path = PathContainment.Normalize(line);
+            if (path.Length <= root.Length || !PathContainment.Contains(root, path)) { continue; }
+            var relativePath = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+            if (expected.ContainsKey(relativePath)) { produced = true; }
+            else { derived.Add(relativePath); }
+        }
+        if (produced)
+        {
+            File.WriteAllLines(list, derived.Select(relativePath => Path.Join(root, relativePath.Replace('/', Path.DirectorySeparatorChar))));
+        }
+        return (derived, listed);
     }
 
     internal void SaveManifest(BuildManifest manifest, BuildManifest? previous, CancellationToken cancellationToken)
@@ -547,17 +587,21 @@ internal sealed class IncrementalBuildPlanner(
         return paths;
     }
 
-    private static void PruneEmptyDirectories(string root)
+    private static void PruneEmptyDirectories(DirectoryInfo root)
     {
-        foreach (var directory in Directory.EnumerateDirectories(root))
+        foreach (var directory in root.EnumerateDirectories())
         {
+            if (IsLink(directory)) { continue; }
             PruneEmptyDirectories(directory);
-            if (!Directory.EnumerateFileSystemEntries(directory).Any())
+            if (!directory.EnumerateFileSystemInfos().Any())
             {
-                Directory.Delete(directory);
+                directory.Delete();
             }
         }
     }
+
+    private static bool IsLink(FileSystemInfo entry) =>
+        entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.LinkTarget is not null;
 
     private string ComputeOptionsHash()
     {

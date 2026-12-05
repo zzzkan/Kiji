@@ -116,7 +116,12 @@ function Get-BuildDirectory([string] $site, [string] $kind) {
     (Get-ChildItem (Join-Path $site "$kind/Release/net10.0") -Filter 'Kiji.SyntheticSite.dll' -Recurse -File | Select-Object -First 1).DirectoryName
 }
 
-function Get-Staging([string] $site) { Join-Path (Get-BuildDirectory $site 'obj') 'kiji' }
+function Get-KijiDirectory([string] $site) { Join-Path (Get-BuildDirectory $site 'obj') 'kiji' }
+
+function Get-Output([string] $site) {
+    $config = Get-Content -Raw -LiteralPath (Join-Path (Get-KijiDirectory $site) 'publish.runtimeconfig.json') | ConvertFrom-Json
+    $config.runtimeOptions.configProperties.'Kiji.OutputPath'
+}
 
 function Get-Phases([string[]] $lines) {
     $phases = [ordered]@{}
@@ -141,7 +146,7 @@ function Get-Phases([string[]] $lines) {
 
 function Invoke-Generation([string] $site, [string] $hook) {
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new('dotnet')
-    foreach ($argument in @('exec', '--runtimeconfig', (Join-Path (Get-Staging $site) 'publish.runtimeconfig.json'), (Join-Path (Get-BuildDirectory $site 'bin') 'Kiji.SyntheticSite.dll'))) {
+    foreach ($argument in @('exec', '--runtimeconfig', (Join-Path (Get-KijiDirectory $site) 'publish.runtimeconfig.json'), (Join-Path (Get-BuildDirectory $site 'bin') 'Kiji.SyntheticSite.dll'))) {
         $startInfo.ArgumentList.Add($argument)
     }
     $startInfo.WorkingDirectory = $site
@@ -182,14 +187,14 @@ function Initialize-Scenario([string] $site, [string] $scenario, [int] $round) {
     $post = Join-Path $site 'contents/post-00000/index.md'
     $original = Join-Path $site 'post-00000.original'
     if (-not (Test-Path -LiteralPath $original)) { Copy-Item -LiteralPath $post -Destination $original }
-    $staging = Get-Staging $site
+    $kiji = Get-KijiDirectory $site
     if ($scenario -in @('fresh', 'profiled')) {
         Remove-Path (Join-Path $site '.kiji/cache')
-        Remove-Path (Join-Path $staging 'site')
+        Remove-Path (Get-Output $site)
         if ($scenario -eq 'fresh') {
             Remove-Path (Join-Path $site '.kiji')
-            Get-ChildItem $staging -Filter '*.jitprofile*' | ForEach-Object { Remove-Path $_.FullName }
-            Remove-Path (Join-Path $staging 'jit-session')
+            Get-ChildItem $kiji -Filter '*.jitprofile*' | ForEach-Object { Remove-Path $_.FullName }
+            Remove-Path (Join-Path $kiji 'jit-session')
         }
     }
     elseif ($scenario -eq 'one-edited') {
@@ -204,7 +209,7 @@ function Restore-Post([string] $site) {
 }
 
 function Get-OutputDigest([string] $site) {
-    $root = Join-Path (Get-Staging $site) 'site'
+    $root = Get-Output $site
     $hash = [System.Security.Cryptography.IncrementalHash]::CreateHash([System.Security.Cryptography.HashAlgorithmName]::SHA256)
     $files = Get-ChildItem $root -Recurse -File | ForEach-Object { [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/') } | Sort-Object -CaseSensitive
     foreach ($relative in $files) {

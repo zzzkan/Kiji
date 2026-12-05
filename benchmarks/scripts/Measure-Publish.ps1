@@ -221,9 +221,8 @@ function Invoke-Publish([string] $variant, [string] $scenario, [int] $round) {
         [IO.File]::WriteAllText((Join-Path $site 'contents/post-00000/index.md'), $originalPost + "`n`nEdit $letter.`n")
     }
     $dist = Join-Path $site 'dist'
-    $compressionDir = Join-Path $site "obj/Release/net10.0/$rid"
     $before = Get-FileStates $dist
-    $compressionBefore = Get-CompressedStates $compressionDir
+    $compressionBefore = Get-CompressedStates $dist
     $prefix = Join-Path $root "$variant-$scenario-$round"
     $arguments = @('publish', $site, '-c', 'Release', '-o', $dist, '--no-restore', '-v:minimal', "-logger:Kiji.Performance.PublishTimingLogger,$loggerDll;$prefix.msbuild.json")
     $arguments += @(Get-Properties $variant)
@@ -236,7 +235,7 @@ function Invoke-Publish([string] $variant, [string] $scenario, [int] $round) {
     $categories = $msbuild.ExclusiveMilliseconds | ConvertTo-Json | ConvertFrom-Json -AsHashtable
     $categories['OtherPublish'] = $elapsed - $msbuild.AccountedMilliseconds
     $after = Get-FileStates $dist
-    $compressionAfter = Get-CompressedStates $compressionDir
+    $compressionAfter = Get-CompressedStates $dist
     $outputKinds = foreach ($kind in @('plain', '.gz', '.br')) {
         $files = @($after.Keys | Where-Object { $ext=[IO.Path]::GetExtension($_); if ($kind -eq 'plain') { $ext -notin @('.gz','.br') } else { $ext -eq $kind } })
         $bytes = 0L
@@ -332,9 +331,9 @@ $summary = foreach ($scenario in $Scenarios) {
     LogicalProcessors=[Environment]::ProcessorCount; ProcessorIdentifier=$env:PROCESSOR_IDENTIFIER; Provenance=$provenance
     Semantics=@{
         NoChange='Previously built site and existing published output'
-        ManifestRemoved='Only the Kiji build manifest removed before timing; all pages render with image cache, staging and published files retained'
+        ManifestRemoved='Only the Kiji build manifest removed before timing; all pages render with image cache and published files retained'
         OneEdited='Alternating equal-length edits to exactly one Markdown input'
-        PublishOutputRemoved='Only dist removed; bin/obj and Kiji cache/staging remain'
+        PublishOutputRemoved='Only dist removed; bin/obj and Kiji cache remain'
         Fresh='bin/obj/.kiji/dist removed each invocation; restore outside timing; warm OS/package caches'
         Breakdown='Exclusive event interval coverage; means add to mean whole publish. Individual task/target totals are inclusive and must not be added.'
         Kiji='Entry spans site construction, RunAsync and disposal; top-level phase sum excludes dotted nested phases'

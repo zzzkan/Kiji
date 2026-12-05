@@ -11,7 +11,7 @@ internal static class OutputPathValidator
         var output = PathContainment.Normalize(options.OutputDirectory);
         if (Path.Exists(Path.Combine(output, ".git")))
         {
-            throw new InvalidOperationException($"Output directory '{output}' contains .git. Publishing replaces the output directory's contents: publish to another directory and copy the site from there.");
+            throw CreateContainsGitException(output, ".git");
         }
 
         if (siteRoot is not null && PathContainment.Contains(output, PathContainment.Normalize(siteRoot)))
@@ -33,6 +33,9 @@ internal static class OutputPathValidator
             .OfType<string>();
         ValidateInputs(output, inputs);
     }
+
+    internal static InvalidOperationException CreateContainsGitException(string output, string relativePath) =>
+        new($"Output directory '{output}' contains {relativePath}. Publishing replaces the output directory's contents: publish to another directory and copy the site from there.");
 
     internal static void ValidateInputs(string outputPath, IEnumerable<string> inputPaths)
     {

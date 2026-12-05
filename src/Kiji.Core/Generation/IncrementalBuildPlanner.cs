@@ -364,11 +364,18 @@ internal sealed class IncrementalBuildPlanner(
             directories = [.. children];
         }
 
+        var root = PathContainment.Normalize(options.OutputDirectory);
         foreach (var (relativePath, entry) in strays)
         {
+            var segments = relativePath.Split('/');
+            var git = Array.FindIndex(segments, segment => segment.Equals(".git", StringComparison.OrdinalIgnoreCase));
+            if (git >= 0)
+            {
+                throw OutputPathValidator.CreateContainsGitException(root, string.Join('/', segments[..(git + 1)]));
+            }
             if (IsLink(entry) && expected.Keys.Any(path => path.StartsWith(relativePath + "/", StringComparison.OrdinalIgnoreCase)))
             {
-                throw new InvalidOperationException($"Output directory '{options.OutputDirectory}' contains a link at '{relativePath}', where the site writes files. Replace the link with a directory.");
+                throw new InvalidOperationException($"Output directory '{root}' contains a link at '{relativePath}', where the site writes files. Replace the link with a directory.");
             }
         }
         Parallel.ForEach(strays, stray => stray.Entry.Delete());

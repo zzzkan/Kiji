@@ -12,8 +12,8 @@ Kiji uses it for page, feed, sitemap, and image URLs.
 Publishing makes `dist/` match the site: it removes files in `dist/` that the publish did not
 produce, and removes links without following them. Put files that the host needs, such as
 `CNAME`, in `wwwroot/` so that every publish includes them. Publishing refuses an output
-directory that contains `.git`, such as a `gh-pages` worktree. Publish to another directory
-and copy the site from there.
+directory that contains `.git` at any depth, such as a `gh-pages` worktree or a nested
+repository. Publish to another directory and copy the site from there.
 
 ## Publish under a subpath
 

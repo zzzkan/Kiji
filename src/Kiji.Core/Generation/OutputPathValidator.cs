@@ -9,6 +9,11 @@ internal static class OutputPathValidator
         IEnumerable<string>? inputPaths = null)
     {
         var output = PathContainment.Normalize(options.OutputDirectory);
+        if (Path.Exists(Path.Combine(output, ".git")))
+        {
+            throw new InvalidOperationException($"Output directory '{output}' contains .git. Publishing replaces the output directory's contents: publish to another directory and copy the site from there.");
+        }
+
         if (siteRoot is not null && PathContainment.Contains(output, PathContainment.Normalize(siteRoot)))
         {
             throw new InvalidOperationException("The output directory must not be the site root or one of its ancestors.");

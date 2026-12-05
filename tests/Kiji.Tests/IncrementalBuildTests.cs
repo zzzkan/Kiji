@@ -649,6 +649,38 @@ public sealed class IncrementalBuildTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task OutputDirectoryContainingANestedRepository_IsRefusedBeforeAnythingIsRemoved(bool directory)
+    {
+        var root = CreateSiteRoot("nested-git-output");
+        await BuildAsync(root);
+        var distDir = Path.Combine(root, "dist");
+        var git = Path.Combine(distDir, "blog", ".git");
+        var post = Path.Combine(distDir, "blog", "post.md");
+        var stray = Path.Combine(distDir, "stray.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(git)!);
+        if (directory)
+        {
+            Directory.CreateDirectory(git);
+            await File.WriteAllTextAsync(Path.Combine(git, "HEAD"), "ref: refs/heads/main");
+        }
+        else
+        {
+            await File.WriteAllTextAsync(git, "gitdir: ../../.git/modules/blog");
+        }
+        await File.WriteAllTextAsync(post, "not produced");
+        await File.WriteAllTextAsync(stray, "not produced");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+
+        Assert.Contains("blog/.git", error.Message, StringComparison.Ordinal);
+        Assert.True(File.Exists(directory ? Path.Combine(git, "HEAD") : git));
+        Assert.Equal("not produced", await File.ReadAllTextAsync(post));
+        Assert.Equal("not produced", await File.ReadAllTextAsync(stray));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task OutputLinks_AreRemovedWithoutTouchingWhatTheyPointTo(bool directoryLink)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");

@@ -119,7 +119,12 @@
     <PropertyGroup>
       <_KijiDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'kiji'))</_KijiDir>
       <_KijiPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_KijiPublishDir>
-      <_KijiDerivedOutputs>$(_KijiDir)derived-outputs.txt</_KijiDerivedOutputs>
+    </PropertyGroup>
+    <Hash ItemsToHash="$(_KijiPublishDir)">
+      <Output TaskParameter="HashResult" PropertyName="_KijiPublishDirHash" />
+    </Hash>
+    <PropertyGroup>
+      <_KijiDerivedOutputs>$(_KijiDir)derived-outputs.$(_KijiPublishDirHash.Substring(0, 10)).txt</_KijiDerivedOutputs>
     </PropertyGroup>
     <Error Condition="!Exists('$(TargetPath)')" Code="KIJI1001"
            Text="Kiji cannot generate the site: '$(TargetPath)' does not exist. Build the project before publishing." />

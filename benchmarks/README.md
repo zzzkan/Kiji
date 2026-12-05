@@ -12,6 +12,7 @@ Runtime settings and APIs already measured and rejected for publish keep their m
 | `benchmarks/scripts/Measure-ColdPublish.ps1` | What a user's `dotnet publish` runs. Most of that time is first use of code, which the warm, repeated builds above do not show. |
 | `benchmarks/scripts/Measure-Publish.ps1` | Whole-publish regressions through real Razor SDK consumers, including SDK work outside Kiji. It fails when a generated file differs between the two packages, so it also pins publish output during a refactor. |
 | `benchmarks/scripts/Measure-DevServer.ps1` | Dev server startup, first response and edit-to-reload. |
+| `benchmarks/competitors/Measure-Competitors.ps1` | Kiji against BlazorStatic, Douze, Hugo, Eleventy, Astro and Jekyll on Douze's scenarios. See `benchmarks/competitors/README.md`. |
 
 ```pwsh
 dotnet run -c Release --project benchmarks/Kiji.Benchmarks -- --filter "*SiteBuildBenchmarks*"

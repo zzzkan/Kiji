@@ -43,11 +43,12 @@ internal sealed class SiteExecutionPaths
             : Path.Combine(ResolveCachePath(), "work");
     }
 
-    internal ResolvedSitePaths ResolveForPublish(string outputPath)
+    internal ResolvedSitePaths ResolveForPublish(string outputPath, string? derivedOutputsPath)
     {
         return new ResolvedSitePaths
         {
             OutputDirectory = ResolveAgainstRoot(outputPath),
+            DerivedOutputsPath = derivedOutputsPath is null ? null : ResolveAgainstRoot(derivedOutputsPath),
             ImageCacheDirectory = Path.Combine(ResolveCachePath(), "images"),
             AssetManifestPath = FindAssetManifest("staticwebassets.publish.runtime.json"),
             AssetEndpointsPath = FindAssetManifest("staticwebassets.publish.endpoints.json"),

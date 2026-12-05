@@ -324,6 +324,7 @@ internal sealed class IncrementalBuildPlanner(
         }
 
         var expected = CollectOutputRelativePaths(manifest);
+        var derived = ReadDerivedOutputs();
         var images = manifest.Pages.SelectMany(page => page.AdditionalOutputs)
             .ToLookup(output => output.RelativePath, StringComparer.OrdinalIgnoreCase);
         var removed = 0;
@@ -355,6 +356,7 @@ internal sealed class IncrementalBuildPlanner(
                         }
                         continue;
                     }
+                    if (derived.Contains(relativePath)) { continue; }
 
                     file.Delete();
                     Interlocked.Increment(ref removed);
@@ -368,6 +370,23 @@ internal sealed class IncrementalBuildPlanner(
             PruneEmptyDirectories(options.OutputDirectory);
             _logger.OutputsRemoved(removed);
         }
+    }
+
+    private HashSet<string> ReadDerivedOutputs()
+    {
+        var derived = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (options.DerivedOutputsPath is not { } list || !File.Exists(list)) { return derived; }
+        var root = PathContainment.Normalize(options.OutputDirectory);
+        foreach (var line in File.ReadLines(list))
+        {
+            if (!Path.IsPathFullyQualified(line)) { continue; }
+            var path = PathContainment.Normalize(line);
+            if (path.Length > root.Length && PathContainment.Contains(root, path))
+            {
+                derived.Add(Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'));
+            }
+        }
+        return derived;
     }
 
     internal void SaveManifest(BuildManifest manifest, BuildManifest? previous, CancellationToken cancellationToken)

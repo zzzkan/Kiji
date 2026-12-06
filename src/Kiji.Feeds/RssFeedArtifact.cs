@@ -38,9 +38,19 @@ internal sealed class RssFeedArtifact(
         writer.WriteAttributeString(prefix: null, "type", ns: null, "application/rss+xml");
         writer.WriteEndElement();
 
+        var pageUrls = context.Pages.Select(page => site.ResolveUrl(page.RelativePath).AbsoluteUri)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var item in items(context.Services))
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            var pagePathEnd = item.RelativePath.AsSpan().IndexOfAny('?', '#');
+            var pagePath = pagePathEnd < 0 ? item.RelativePath : item.RelativePath[..pagePathEnd];
+            if (!pageUrls.Contains(site.ResolveUrl(pagePath).AbsoluteUri))
+            {
+                throw new InvalidOperationException(
+                    $"Feed '{outputRelativePath}' has an item linking to '{item.RelativePath}', which is not a generated page.");
+            }
 
             var itemUrl = site.ResolveUrl(item.RelativePath).AbsoluteUri;
             var pubDate = item.PublishedAt.UtcDateTime.ToString("r", CultureInfo.InvariantCulture);

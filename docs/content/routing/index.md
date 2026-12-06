@@ -21,6 +21,10 @@ project. No registration is needed:
 This generates `about/index.html`, served as `/about/`. `@page "/about"` generates the same
 file, so link to `/about/` with the slash. The `/` route generates the root `index.html`.
 
+Kiji decodes each literal URL segment once for its directory name. For example,
+`@page "/summer%20sale/"` publishes `summer sale/index.html` at `/summer%20sale/`.
+An encoded slash or backslash cannot appear in a segment.
+
 Pages in another assembly, such as a Razor class library, need `AddPageAssembly`. To leave
 out one of its pages, register an empty parameter sequence:
 

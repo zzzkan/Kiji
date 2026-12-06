@@ -80,7 +80,8 @@ internal sealed record StaticPageDefinition
             switch (Segments[i])
             {
                 case PageLiteralSegment literal:
-                    output[i] = route[i] = literal.Value;
+                    output[i] = literal.FileName;
+                    route[i] = literal.UrlSegment;
                     break;
                 case PageParameterSegment parameter:
                     output[i] = GetParameterValue(parameter.Name, parameters);
@@ -138,12 +139,17 @@ internal sealed record StaticPageDefinition
             throw CreateUnsupportedRouteTemplateException(routeTemplate, segment, "composite segment syntax");
         }
 
-        if (Uri.UnescapeDataString(segment).Trim() is "." or "..")
+        var fileName = Uri.UnescapeDataString(segment);
+        if (fileName.Trim() is "." or "..")
         {
             throw CreateUnsupportedRouteTemplateException(routeTemplate, segment, "dot segments");
         }
 
-        return new PageLiteralSegment(segment);
+        if (fileName.Contains('\\', StringComparison.Ordinal) || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            throw CreateUnsupportedRouteTemplateException(routeTemplate, segment, "characters that cannot appear in a file name");
+        }
+        return new PageLiteralSegment(segment, fileName);
     }
 
     private static bool IsSupportedParameterName(string parameterName)
@@ -208,7 +214,7 @@ internal sealed record StaticPageDefinition
 
     internal abstract record PageSegment;
 
-    internal sealed record PageLiteralSegment(string Value) : PageSegment;
+    internal sealed record PageLiteralSegment(string UrlSegment, string FileName) : PageSegment;
 
     internal sealed record PageParameterSegment(string Name) : PageSegment;
 }

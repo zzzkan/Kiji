@@ -262,10 +262,10 @@ public sealed record BlogPost(string Slug, MarkdownContent<PostFrontMatter> Cont
     {
         if (string.IsNullOrWhiteSpace(content.FrontMatter.Title) || content.FrontMatter.Date == default)
         {
-            throw new InvalidOperationException($"{content.Path}: posts require a title and date.");
+            throw new InvalidOperationException($"{content.Id}: posts require a title and date.");
         }
 
-        return new BlogPost(Path.GetFileName(Path.GetDirectoryName(content.Path))!, content);
+        return new BlogPost(Path.GetFileName(Path.GetDirectoryName(content.Id))!, content);
     }
 }
 ```

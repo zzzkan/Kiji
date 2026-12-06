@@ -190,7 +190,7 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         TestArticleContents.MapSite(builder);
         builder.AddPageParameters<MarkdownPostTestPage>(static services => services
             .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Path), ContentKey = post.Path }));
+            .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
 
         await using var app = builder.BuildSite();
         await app.PublishAsync(_outputDir);
@@ -234,7 +234,7 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
             builder.AddMarkdownContent<FrontMatter>();
             builder.AddPageParameters<MarkdownPostTestPage>(static services => services
                 .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-                .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Path), ContentKey = post.Path }));
+                .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
             await using var app = builder.BuildSite();
             await app.PublishAsync(_outputDir);
             return await File.ReadAllTextAsync(Path.Combine(pageDir, "index.html"));

@@ -28,7 +28,7 @@ public sealed class ImageAssetProcessorRegistrationTests : IDisposable
         builder.Services.AddKeyedScoped<IImageProcessor>("other", (_, _) => throw new InvalidOperationException("Keyed factory must not run."));
         builder.AddMarkdownContent<FrontMatter>();
         builder.AddPageParameters<MarkdownPostTestPage>(provider => provider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(post => new { Slug = Path.GetFileNameWithoutExtension(post.Path), ContentKey = post.Path }));
+            .Select(post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
         await using (var app = builder.BuildSite())
         {
             var output = Path.Combine(_root, "dist");

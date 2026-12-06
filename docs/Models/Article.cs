@@ -9,18 +9,18 @@ public sealed class Article
 
     public Article(MarkdownContent<FrontMatter> content)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(content.Path, nameof(content.Path));
+        ArgumentException.ThrowIfNullOrWhiteSpace(content.Id, nameof(content.Id));
         ArgumentException.ThrowIfNullOrWhiteSpace(content.FrontMatter.Title, nameof(content.FrontMatter.Title));
         ArgumentException.ThrowIfNullOrWhiteSpace(content.FrontMatter.Description, nameof(content.FrontMatter.Description));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(content.FrontMatter.Order, nameof(content.FrontMatter.Order));
         ArgumentException.ThrowIfNullOrWhiteSpace(content.FrontMatter.Section, nameof(content.FrontMatter.Section));
 
-        var slug = string.Equals(Path.GetFileName(content.Path), "index.md", StringComparison.OrdinalIgnoreCase)
-            ? Path.GetFileName(Path.GetDirectoryName(content.Path))
-            : Path.GetFileNameWithoutExtension(content.Path);
+        var slug = string.Equals(Path.GetFileName(content.Id), "index.md", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetFileName(Path.GetDirectoryName(content.Id))
+            : Path.GetFileNameWithoutExtension(content.Id);
         if (string.IsNullOrWhiteSpace(slug))
         {
-            throw new InvalidOperationException($"Cannot determine a slug for '{content.Path}'.");
+            throw new InvalidOperationException($"Cannot determine a slug for '{content.Id}'.");
         }
 
         _content = content;
@@ -39,7 +39,7 @@ public sealed class Article
 
     public string Section => _content.FrontMatter.Section;
 
-    public string SourcePath => _content.Path;
+    public string SourcePath => _content.Id;
 
     public ValueTask<string> RenderAsync(CancellationToken cancellationToken = default) =>
         _content.RenderAsync(cancellationToken);

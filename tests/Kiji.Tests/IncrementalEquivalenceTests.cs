@@ -88,7 +88,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
     private static IEnumerable<object> Posts(IServiceProvider services) => services
         .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-        .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Path), ContentKey = post.Path });
+        .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id });
 
     private static string? FirstDifference(string expectedDirectory, string actualDirectory)
     {

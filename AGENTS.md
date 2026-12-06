@@ -47,9 +47,9 @@ may reuse; read them before touching reuse, caching or anything a page reads.
 
 - Follow the .NET host builder shape: CreateBuilder -> builder.Services/Add*/Use* -> Build
   -> RunAsync. StaticSite.CreateBuilder returns HostApplicationBuilder; Kiji registrations are
-  IHostApplicationBuilder extensions stored in DI. Add* adds, Use* sets a single value. Build
-  only composes: content loads, options are validated and publish or serve start (as hosted
-  services after ApplicationStarted) when the site runs.
+  HostApplicationBuilder extensions that return it, stored in DI. Add* adds, Use* sets a
+  single value. Build only composes: content loads, options are validated and publish or
+  serve start (as hosted services after ApplicationStarted) when the site runs.
 - Kiji adds no command-line options: watch serves, publish generates, clean removes the
   caches. Configuration stays project-local; publish's environment name, from
   DOTNET_ENVIRONMENT, is the one machine-dependent input.

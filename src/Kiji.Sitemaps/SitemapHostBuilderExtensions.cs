@@ -9,8 +9,8 @@ public static class SitemapHostBuilderExtensions
     /// <param name="builder">The site builder.</param>
     /// <param name="path">The output path; <c>sitemap.xml</c> by default.</param>
     /// <param name="excludedPaths">Page paths to leave out, percent-encoded or not.</param>
-    public static IHostApplicationBuilder AddSitemap(
-        this IHostApplicationBuilder builder,
+    public static HostApplicationBuilder AddSitemap(
+        this HostApplicationBuilder builder,
         string path = "sitemap.xml",
         IEnumerable<string>? excludedPaths = null)
     {

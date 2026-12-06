@@ -9,7 +9,7 @@ namespace Kiji.SyntheticSite;
 
 public static class SyntheticSiteDefinition
 {
-    public static void Configure(IHostApplicationBuilder builder)
+    public static void Configure(HostApplicationBuilder builder)
     {
         builder.UseSiteInfo(new SiteInfo
         {

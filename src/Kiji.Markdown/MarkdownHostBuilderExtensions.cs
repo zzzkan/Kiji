@@ -9,8 +9,8 @@ namespace Kiji.Markdown;
 public static class MarkdownHostBuilderExtensions
 {
     /// <summary>Adds a <see cref="ContentCollection{T}"/> of Markdown files.</summary>
-    public static IHostApplicationBuilder AddMarkdownContent<TFrontMatter>(
-        this IHostApplicationBuilder builder,
+    public static HostApplicationBuilder AddMarkdownContent<TFrontMatter>(
+        this HostApplicationBuilder builder,
         Action<MarkdownContentOptions>? configure = null)
         where TFrontMatter : class
     {
@@ -21,8 +21,8 @@ public static class MarkdownHostBuilderExtensions
 
     /// <summary>Adds a <see cref="ContentCollection{T}"/> of models made from Markdown files.</summary>
     /// <param name="select">Makes one model from one file, without reading other items.</param>
-    public static IHostApplicationBuilder AddMarkdownContent<TFrontMatter, TModel>(
-        this IHostApplicationBuilder builder,
+    public static HostApplicationBuilder AddMarkdownContent<TFrontMatter, TModel>(
+        this HostApplicationBuilder builder,
         Func<MarkdownContent<TFrontMatter>, TModel> select,
         Action<MarkdownContentOptions>? configure = null)
         where TFrontMatter : class
@@ -30,8 +30,8 @@ public static class MarkdownHostBuilderExtensions
         => AddMarkdownContentCore(builder, null, select, configure);
 
     /// <summary>Adds a keyed <see cref="ContentCollection{T}"/> of Markdown files.</summary>
-    public static IHostApplicationBuilder AddKeyedMarkdownContent<TFrontMatter>(
-        this IHostApplicationBuilder builder,
+    public static HostApplicationBuilder AddKeyedMarkdownContent<TFrontMatter>(
+        this HostApplicationBuilder builder,
         string serviceKey,
         Action<MarkdownContentOptions>? configure = null)
         where TFrontMatter : class
@@ -43,8 +43,8 @@ public static class MarkdownHostBuilderExtensions
     /// <param name="serviceKey">The collection's non-empty service key.</param>
     /// <param name="select">Makes one model from one file, without reading other items.</param>
     /// <param name="configure">Selects the directory and files.</param>
-    public static IHostApplicationBuilder AddKeyedMarkdownContent<TFrontMatter, TModel>(
-        this IHostApplicationBuilder builder,
+    public static HostApplicationBuilder AddKeyedMarkdownContent<TFrontMatter, TModel>(
+        this HostApplicationBuilder builder,
         string serviceKey,
         Func<MarkdownContent<TFrontMatter>, TModel> select,
         Action<MarkdownContentOptions>? configure = null)
@@ -55,8 +55,8 @@ public static class MarkdownHostBuilderExtensions
         return AddMarkdownContentCore(builder, serviceKey, select, configure);
     }
 
-    private static IHostApplicationBuilder AddMarkdownContentCore<TFrontMatter, TModel>(
-        IHostApplicationBuilder builder,
+    private static HostApplicationBuilder AddMarkdownContentCore<TFrontMatter, TModel>(
+        HostApplicationBuilder builder,
         string? serviceKey,
         Func<MarkdownContent<TFrontMatter>, TModel> select,
         Action<MarkdownContentOptions>? configure)

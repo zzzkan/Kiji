@@ -1,9 +1,13 @@
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Text.Json;
+using Kiji.Feeds;
+using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Routing;
+using Kiji.Sitemaps;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Kiji.Tests;
@@ -40,6 +44,26 @@ public sealed class PageRegistrationTests
 
         Assert.Equal(2, calls);
         Assert.Equal(["/items/one/", "/items/two/"], pages.Select(page => page.RoutePath).Order());
+    }
+
+    [Fact]
+    public void Registrations_ChainIntoBuild()
+    {
+        using var host = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(AppContext.BaseDirectory))
+            .UseSiteInfo(TestArticleContents.CreateSiteInfo())
+            .UseDefaultLayout<TestSite.MainLayout>()
+            .AddPageAssembly(typeof(PageRegistrationTests).Assembly)
+            .UseNotFoundPage<Fixed>()
+            .AddPageParameters<Parameterized>(static _ => [new { Value = "chained" }])
+            .AddArtifact("chained.txt", static (_, _, _) => Task.CompletedTask)
+            .AddMarkdownContent<ChainedFrontMatter>()
+            .AddRssFeed(static _ => [])
+            .AddSitemap()
+            .Build();
+
+        var pages = host.Services.GetRequiredService<SiteEngine>().CreateSnapshot().Pages;
+
+        Assert.Equal(["/404.html", "/items/chained/"], pages.Select(static page => page.RoutePath).Order());
     }
 
     [Fact]
@@ -335,6 +359,8 @@ public sealed class PageRegistrationTests
 
     [Route("/fixed/")]
     private sealed class Fixed : ComponentBase;
+
+    private sealed class ChainedFrontMatter;
 
     [Route("/one/{Value}/"), Route("/two/{Value}/")]
     private sealed class MultipleRoutes : ComponentBase

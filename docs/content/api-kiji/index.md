@@ -38,8 +38,10 @@ incomplete.
 ## `StaticSiteHostBuilderExtensions`
 
 Registration methods for a builder created by `StaticSite.CreateBuilder`; other builders
-are rejected. Use the builder's standard [Services](#services), [Environment](#environment),
-[Configuration](#configuration), and [Logging](#logging) as well.
+are rejected. Each method, including those in other namespaces below, returns the
+`HostApplicationBuilder`, so calls can chain into `Build()`. Use the builder's standard
+[Services](#services), [Environment](#environment), [Configuration](#configuration), and
+[Logging](#logging) as well.
 
 | Extension method                                                                                         | Behavior                                                                                                 |
 | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |

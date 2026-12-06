@@ -40,8 +40,8 @@ are missing from the CPU of a `dotnet publish` or `dotnet run`.
 | `douze-warm` | `douze -q` | cache and output from the previous run |
 | `hugo`, `eleventy`, `astro`, `jekyll` | the tool's build | no output, no cache |
 | `astro-warm`, `jekyll-warm` (docs) | `astro build`, `jekyll build --incremental` | caches and output from the previous run |
-| `kiji-gen` | the command `KijiGenerateSite` runs | no `.kiji`, no staged site; built binaries and the recorded JIT profile kept |
-| `kiji-warm` | the same | `.kiji` and staged site from the previous run, nothing changed |
+| `kiji-gen` | the command `KijiGenerateSite` runs, which writes into `dist` | no `.kiji` or `dist`; built binaries and the recorded JIT profile kept |
+| `kiji-warm` | the same | `.kiji` and `dist` from the previous run, nothing changed |
 | `kiji` | `dotnet publish -c Release -o dist` | as `kiji-gen`; the build is up to date |
 | `kiji-compile` | the same | `Program.cs` touched, so the project recompiles |
 | `kiji-clean` | the same | no `bin`, `obj`, `.kiji` or `dist`; restore, compile and generation all run |
@@ -73,54 +73,73 @@ validation is dropped for the remaining rounds and the larger sizes.
 
 ## Results
 
-Medians of five runs in seconds, on 4 logical processors (Xeon 2.1 GHz) and 15.7 GB. The full
-tables, with ranges, CPU and peak RSS, are `results/blog.md` and `results/docs.md`.
+Medians of five runs in seconds, on 4 logical processors (Xeon 2.3 GHz) and 15.7 GB, with
+Kiji at #101. The full tables, with ranges, CPU and peak RSS, are `results/blog.md` and
+`results/docs.md`.
 
 Generation alone:
 
 | Scenario | Pages | douze | hugo | eleventy | astro | jekyll | kiji-gen | blazorstatic-gen |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| blog | 1000 | 0.47 | 0.65 | 3.34 | 4.89 | 2.31 | 0.82 | 2.94 |
-| blog | 4000 | 1.12 | 1.06 | 12.28 | 11.04 | 5.17 | 1.32 | 13.50 |
-| docs | 1000 | 0.80 | 1.57 | 2.91 | 11.56 | 9.39 | 1.34 | 5.61 |
-| docs | 4000 | 3.16 | 6.15 | 9.35 | 38.36 | 35.79 | 3.22 | 14.31 |
-| docs | 16000 | 11.79 | 24.40 | 42.49 | failed | 146.61 | 9.55 | 42.07 |
+| blog | 1000 | 0.34 | 0.52 | 3.03 | 4.35 | 1.77 | 0.70 | 2.39 |
+| blog | 4000 | 0.85 | 0.86 | 10.06 | 8.38 | 4.11 | 1.03 | 10.75 |
+| docs | 1000 | 0.70 | 1.34 | 2.47 | 9.96 | 8.38 | 1.26 | 5.23 |
+| docs | 4000 | 2.62 | 5.60 | 8.69 | 34.20 | 31.24 | 3.52 | 12.94 |
+| docs | 16000 | 9.59 | 21.30 | 32.93 | failed | 123.57 | 8.82 | 33.85 |
 
 Including the build:
 
 | Scenario | Pages | kiji | kiji-compile | kiji-clean | blazorstatic | blazorstatic-compile | blazorstatic-clean |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| blog | 1000 | 2.89 | 2.78 | 3.25 | 5.48 | 5.80 | 6.24 |
-| blog | 4000 | 4.20 | 4.26 | 4.61 | 18.49 | 18.48 | 17.92 |
-| docs | 1000 | 3.06 | 3.50 | 3.87 | 8.24 | 8.21 | 8.89 |
-| docs | 4000 | 5.76 | 5.82 | 6.43 | 18.41 | 18.87 | 18.55 |
-| docs | 16000 | 14.36 | 15.23 | 15.91 | 51.78 | 54.51 | 49.82 |
+| blog | 1000 | 2.18 | 2.54 | 2.66 | 5.14 | 5.44 | 5.65 |
+| blog | 4000 | 2.70 | 2.95 | 3.16 | 15.78 | 15.35 | 15.06 |
+| docs | 1000 | 2.73 | 2.95 | 3.34 | 7.22 | 7.71 | 7.75 |
+| docs | 4000 | 5.47 | 5.47 | 5.61 | 16.70 | 17.47 | 17.24 |
+| docs | 16000 | 11.91 | 11.96 | 11.66 | 46.48 | 45.64 | 44.63 |
 
 Nothing changed since the previous run:
 
 | Scenario | Pages | douze-warm | kiji-warm | jekyll-warm | astro-warm |
 |---|---:|---:|---:|---:|---:|
-| blog | 1000 | 0.10 | 0.31 | | |
-| blog | 4000 | 0.30 | 0.62 | | |
-| docs | 1000 | 0.08 | 0.33 | 0.60 | 5.29 |
-| docs | 4000 | 0.24 | 0.71 | 1.23 | 15.43 |
-| docs | 16000 | 1.08 | 2.51 | 4.77 | failed |
+| blog | 1000 | 0.10 | 0.27 | | |
+| blog | 4000 | 0.27 | 0.48 | | |
+| docs | 1000 | 0.07 | 0.31 | 0.54 | 4.63 |
+| docs | 4000 | 0.21 | 0.63 | 1.13 | 14.76 |
+| docs | 16000 | 0.77 | 1.68 | 3.79 | failed |
 
 Astro 7.4.0 fails at 16,000 docs pages: serializing its content data store exceeds V8's
-maximum string length (`Invalid string length`). One `kiji-warm` run at 16,000 pages took
-13.8 s with the same CPU as the others (5.0 s), so it waited rather than worked; the
-preceding run had just written 16,000 files.
+maximum string length (`Invalid string length`).
+
+## What #101 changed
+
+The tables above cannot be set against the previous results, which ran on a 2.1 GHz
+processor. To isolate #101, the docs site at 16,000 pages was published with the packages
+packed from `fc7e9a9` (before) and `9a01829` (after), five rounds, alternating which ran
+first. Both produced 16,000 pages every run.
+
+| Medians (range), seconds | Before | After |
+| --- | ---: | ---: |
+| `dotnet publish`, no `.kiji` or `dist` | 16.29 (12.26 to 21.62) | 12.85 (9.95 to 14.15) |
+| `dotnet publish`, nothing changed | 8.86 (5.94 to 11.37) | 4.18 (3.99 to 4.54) |
+| Generator alone, no `.kiji` | 9.95 (8.46 to 12.95) | 10.76 (8.21 to 12.62) |
+
+The fresh publish was faster in all five pairs and the unchanged publish in all five, with
+ranges apart. The generator alone shows no measurable difference, and peak RSS stayed near
+950 MB in both. Before #101, an unchanged publish still copied all 16,000 staged files into
+`dist`. System CPU rose round after round in both packages as the disk fell behind, which is
+why the ranges are wide.
 
 ## What bounds the numbers
 
-Measured on the docs site at 16,000 pages, one run each, outside the tables above.
+Measured on the docs site at 16,000 pages, outside the tables above.
 
-- Kiji's `dotnet publish` adds about 5 s to generation. `-clp:PerformanceSummary` on a
-  `kiji` run (16.6 s) showed the generator process at 10.0 s, `KijiGenerateSite` around it at
-  10.9 s, and `_CopyResolvedFilesToPublishAlways` at 3.7 s: MSBuild copies every staged page
-  into `dist`. With the cache warm the copy still took 2.7 s.
+- Kiji's `dotnet publish` adds about 3 s to generation. `-clp:PerformanceSummary` on one
+  fresh publish (11.7 s) showed the generator process at 9.2 s and `KijiGenerateSite` around
+  it at 9.9 s, which includes listing `dist` for the SDK. Restore took 0.3 s, and the rest is
+  MSBuild itself. No copy step remains.
 - Highlighting is over half of Kiji's generation CPU. Without the Tint extension, three
-  alternating runs used 11.6 to 12.1 s of user CPU against 25.9 to 27.7 s with it, and wall
-  time fell by 1.3 to 2.7 s.
+  alternating runs used 9.3 to 10.1 s of user CPU against 21.2 to 24.8 s with it, and wall
+  time fell by 2.9 to 5.5 s. Douze highlights with the same Tint version.
 - BlazorStatic requests each page from its own Kestrel server one at a time. Its CPU/wall
-  stays near 1.3 while Kiji, Douze and Hugo reach 2.6 to 3.8 on four processors.
+  stays near 1.3, while at 16,000 docs pages Kiji, Douze and Hugo reach 2.6 to 3.8 on four
+  processors.

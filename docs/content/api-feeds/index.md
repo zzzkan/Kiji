@@ -10,7 +10,8 @@ section: API reference
 
 `AddRssFeed(Func<IServiceProvider, IEnumerable<FeedItem>> items, string path = "feed.xml")`
 writes an RSS 2.0 feed with items in the given order. The channel's title, description,
-language, and URLs come from `SiteInfo`.
+language, and URLs come from `SiteInfo`. Pass the output file path as it appears on disk.
+For example, `rss/news#ja.xml` gives the feed a self link ending in `rss/news%23ja.xml`.
 
 See [Recipes](../recipes/#rss-feed) for examples.
 

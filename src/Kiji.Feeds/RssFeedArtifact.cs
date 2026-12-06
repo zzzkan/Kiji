@@ -30,8 +30,10 @@ internal sealed class RssFeedArtifact(
         writer.WriteElementString(prefix: null, "description", ns: null, site.Description);
         writer.WriteElementString(prefix: null, "language", ns: null, site.Language);
 
+        var segments = outputRelativePath.Replace(Path.DirectorySeparatorChar, '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var selfUrl = site.ResolveUrl(string.Join('/', segments.Select(Uri.EscapeDataString)));
         writer.WriteStartElement("atom", "link", AtomNamespace);
-        writer.WriteAttributeString(prefix: null, "href", ns: null, site.ResolveUrl(outputRelativePath).AbsoluteUri);
+        writer.WriteAttributeString(prefix: null, "href", ns: null, selfUrl.AbsoluteUri);
         writer.WriteAttributeString(prefix: null, "rel", ns: null, "self");
         writer.WriteAttributeString(prefix: null, "type", ns: null, "application/rss+xml");
         writer.WriteEndElement();

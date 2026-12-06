@@ -74,7 +74,8 @@ public static class StaticSiteHostBuilderExtensions
         return builder;
     }
 
-    /// <summary>Renders a page with one route as <c>404.html</c> instead. A later call replaces it.</summary>
+    /// <summary>Renders a component as <c>404.html</c>. A later call replaces it.</summary>
+    /// <remarks>The component can declare at most one <c>@page</c> route and cannot receive page parameters.</remarks>
     public static HostApplicationBuilder UseNotFoundPage<TPage>(this HostApplicationBuilder builder)
         where TPage : IComponent
     {

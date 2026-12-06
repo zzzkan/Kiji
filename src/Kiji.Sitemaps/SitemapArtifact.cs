@@ -1,5 +1,4 @@
 using Kiji.Generation;
-using Kiji.Paths;
 
 namespace Kiji.Sitemaps;
 
@@ -7,8 +6,6 @@ internal sealed class SitemapArtifact
 {
     private const string NotFoundRelativePath = "404.html";
     private const string SitemapNamespace = "http://www.sitemaps.org/schemas/sitemap/0.9";
-
-    private static readonly SiteInfo ValidationSite = new() { BaseUrl = new Uri("https://localhost/"), Name = "validation" };
 
     private readonly List<string> _excludedPaths = [NotFoundRelativePath];
 
@@ -21,17 +18,22 @@ internal sealed class SitemapArtifact
 
         foreach (var path in excludedPaths)
         {
-            RelativePath.Validate(path, nameof(excludedPaths));
+            string pagePath;
             try
             {
-                ValidationSite.ResolveUrl(path);
+                pagePath = SiteInfo.NormalizeRelativePath(path, nameof(excludedPaths));
             }
             catch (ArgumentException exception)
             {
                 throw new ArgumentException($"Excluded path '{path}' is not a valid site-relative path. {exception.Message}", nameof(excludedPaths), exception);
             }
 
-            _excludedPaths.Add(path);
+            if (pagePath.AsSpan().IndexOfAny('?', '#') >= 0)
+            {
+                throw new ArgumentException($"Excluded path '{path}' names a page, so it cannot contain a query or fragment.", nameof(excludedPaths));
+            }
+
+            _excludedPaths.Add(pagePath);
         }
     }
 
@@ -56,12 +58,12 @@ internal sealed class SitemapArtifact
         writer.WriteStartDocument();
         writer.WriteStartElement(prefix: null, "urlset", SitemapNamespace);
 
-        foreach (var page in pages)
+        foreach (var (_, url) in pages)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             writer.WriteStartElement(prefix: null, "url", ns: null);
-            writer.WriteElementString(prefix: null, "loc", ns: null, page.Url);
+            writer.WriteElementString(prefix: null, "loc", ns: null, url);
             writer.WriteEndElement();
             await xml.WriteChunkAsync(cancellationToken);
         }

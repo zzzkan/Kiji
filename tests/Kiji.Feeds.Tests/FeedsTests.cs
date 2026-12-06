@@ -105,9 +105,27 @@ public sealed class FeedsTests
     }
 
     [Theory]
-    [InlineData("/blog/post/")]
+    [InlineData("/blog/post/", "blog/post/")]
+    [InlineData("blog/post/?draft=true", "blog/post/?draft=true")]
+    [InlineData("/blog/post/#comments", "blog/post/#comments")]
+    [InlineData("/", "")]
+    public async Task FeedItem_AcceptsWhatResolveUrlAccepts(string path, string expectedPath)
+    {
+        var item = new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, path);
+        var artifact = new RssFeedArtifact(_ => [item]);
+        var context = CreateContext(baseUrl: "https://example.com/kiji/");
+
+        var document = XDocument.Parse(await WriteFeedAsync(artifact, context));
+
+        Assert.Equal(expectedPath, item.RelativePath);
+        var link = Assert.Single(document.Root!.Element("channel")!.Elements("item")).Element("link")!.Value;
+        Assert.Equal(context.Site.ResolveUrl(path).AbsoluteUri, link);
+    }
+
+    [Theory]
     [InlineData("https://example.com/blog/post/")]
-    [InlineData("blog/post/?draft=true")]
+    [InlineData("//example.org/blog/post/")]
+    [InlineData("?draft=true")]
     [InlineData("blog\\post\\")]
     [InlineData("blog/../post/")]
     [InlineData(" blog/post/")]

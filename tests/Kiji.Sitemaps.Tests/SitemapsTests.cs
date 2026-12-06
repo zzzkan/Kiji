@@ -93,8 +93,25 @@ public sealed class SitemapsTests
         Assert.Equal("https://example.com/kiji/posts/a%2Fb/", loc);
     }
 
+    [Fact]
+    public async Task WriteAsync_ExcludedPathMayStartWithSlash()
+    {
+        var context = CreateContext([
+            new SitePageInfo("", "index.html"),
+            new SitePageInfo("preview/", "preview/index.html"),
+        ]);
+
+        var document = await WriteSitemapAsync(context, ["/preview/"]);
+
+        XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
+        var loc = Assert.Single(document.Root!.Elements(ns + "url")).Elements().First().Value;
+        Assert.Equal("https://example.com/", loc);
+    }
+
     [Theory]
-    [InlineData("/preview/")]
+    [InlineData("preview/?draft=true")]
+    [InlineData("preview/#top")]
+    [InlineData("//example.org/preview/")]
     [InlineData("preview/../internal/")]
     [InlineData(" preview/")]
     public void Constructor_RejectsInvalidExcludedPath(string path)

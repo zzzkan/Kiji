@@ -36,6 +36,12 @@ public sealed class SiteInfo
         return relativeUri is null ? BaseUrl : new Uri(BaseUrl, relativeUri);
     }
 
+    internal static string NormalizeRelativePath(string path, string parameterName)
+    {
+        ParseRelativePath(path, parameterName);
+        return path.StartsWith('/') ? path[1..] : path;
+    }
+
     internal static Uri? ParseRelativePath(string path, string parameterName)
     {
         ArgumentNullException.ThrowIfNull(path, parameterName);
@@ -50,7 +56,7 @@ public sealed class SiteInfo
         var pathPart = suffixStart < 0 ? relativePath.AsSpan() : relativePath.AsSpan(0, suffixStart);
         if (pathPart.IsEmpty)
         {
-            throw new ArgumentException("A query or fragment must follow a non-empty site-relative path.", nameof(path));
+            throw new ArgumentException("A query or fragment must follow a non-empty site-relative path.", parameterName);
         }
 
         if (pathPart[0] == '/'

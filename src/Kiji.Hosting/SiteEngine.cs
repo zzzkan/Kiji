@@ -328,6 +328,11 @@ internal sealed class SiteEngine
     {
         ValidatePageAssembly(componentType);
         var pages = PageDiscovery.FromType(componentType);
+        if (pages.Count == 0)
+        {
+            throw new InvalidOperationException(
+                $"Page component '{componentType.FullName}' does not declare a '@page' route template.");
+        }
         var parameterized = pages.Where(static page => page.PageDefinition.IsDynamic).ToArray();
         return parameterized.Length > 0 ? parameterized : pages;
     }
@@ -399,10 +404,10 @@ internal sealed class SiteEngine
 
         ValidatePageAssembly(_notFoundComponentType);
         var candidates = PageDiscovery.FromType(_notFoundComponentType);
-        if (candidates.Count != 1)
+        if (candidates.Count > 1)
         {
             throw new InvalidOperationException(
-                $"Not-found component '{_notFoundComponentType.FullName}' must declare exactly one '@page' route template.");
+                $"Not-found component '{_notFoundComponentType.FullName}' can declare at most one '@page' route template.");
         }
         var overridden = StaticPageDefinition.Create(
             "/404.html",

@@ -131,7 +131,7 @@ public sealed class PageDiscoveryTests
     }
 
     [Fact]
-    public void CreateSnapshot_UseNotFoundPageWithoutPageTemplate_ThrowsInformativeException()
+    public void CreateSnapshot_UseNotFoundPageWithoutPageTemplate_PlansNotFoundOutput()
     {
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(AppContext.BaseDirectory));
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
@@ -140,9 +140,9 @@ public sealed class PageDiscoveryTests
         builder.UseNotFoundPage<PostListComponent>();
         var app = builder.BuildSite();
 
-        var exception = Assert.Throws<InvalidOperationException>(() => app.CreateSnapshot());
-
-        Assert.Contains("does not declare a '@page' route template", exception.Message, StringComparison.Ordinal);
+        var request = Assert.Single(app.CreateSnapshot().Pages, static page => page.ComponentType == typeof(PostListComponent));
+        Assert.Equal("/404.html", request.RoutePath);
+        Assert.Equal("404.html", request.OutputRelativePath);
     }
 
     private static (TestSiteHost App, ContentCollection<Post> Posts) CreateAppWithTagRoutes(Func<IEnumerable<object>> tagRoutes)

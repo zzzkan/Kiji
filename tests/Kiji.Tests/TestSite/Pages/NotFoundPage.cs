@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Components.Rendering;
 
 namespace Kiji.Tests.TestSite.Pages;
 
-[Route("/not-found/")]
 internal sealed class NotFoundPage : ComponentBase
 {
     protected override void BuildRenderTree(RenderTreeBuilder builder)

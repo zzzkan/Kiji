@@ -49,7 +49,7 @@ are rejected. Each method, including those in other namespaces below, returns th
 | `UseDefaultLayout<TLayout>()`                                                                            | Sets the layout for pages without their own `@layout`.                                                   |
 | `AddPageAssembly(Assembly assembly)`                                                                     | Adds pages from another assembly without duplicates. The entry assembly is included automatically.       |
 | `AddPageParameters<TPage>(Func<IServiceProvider, IEnumerable<object>> parameters)`                       | Adds parameter sets. See [Page parameters](#page-parameters).                                            |
-| `UseNotFoundPage<TPage>()`                                                                               | Writes the component as `404.html`. It needs exactly one route and cannot receive page parameters.       |
+| `UseNotFoundPage<TPage>()`                                                                               | Writes the component as `404.html`. The component can have at most one route and cannot receive page parameters. |
 | `AddArtifact(string outputRelativePath, Func<Stream, SiteOutputContext, CancellationToken, Task> write)` | Writes a file after all pages. Do not dispose the stream. See [`SiteOutputContext`](#siteoutputcontext). |
 
 Extension methods in other namespaces register content and generated files:

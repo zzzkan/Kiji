@@ -131,15 +131,18 @@ public sealed class DevServerTests : IAsyncDisposable
             Assert.Contains("<h1>Hello World</h1>", blogHtml, StringComparison.Ordinal);
             Assert.Contains("href=\"https://example.com/blog/hello-world/\"", blogHtml, StringComparison.Ordinal);
 
-            foreach (var path in new[] { "/Blog/", "/no-such-page/", "/missing.html" })
+            foreach (var path in new[] { "/Blog/", "/no-such-page/", "/missing.html", "/not-found/" })
             {
                 using var missing = await client.GetAsync(new Uri(baseAddress, path));
                 Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
                 Assert.Equal("text/html", missing.Content.Headers.ContentType?.MediaType);
+                Assert.Contains("<h1>404</h1>", await missing.Content.ReadAsStringAsync(), StringComparison.Ordinal);
             }
             using var notFound = await client.GetAsync(new Uri(baseAddress, "/404.html"));
+            var notFoundHtml = await notFound.Content.ReadAsStringAsync();
             Assert.Equal(HttpStatusCode.OK, notFound.StatusCode);
-            Assert.Contains("/_kiji/livereload.js", await notFound.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            Assert.Contains("<h1>404</h1>", notFoundHtml, StringComparison.Ordinal);
+            Assert.Contains("/_kiji/livereload.js", notFoundHtml, StringComparison.Ordinal);
 
             var output = logs.ToString();
             Assert.Contains("Dev server started at", output, StringComparison.Ordinal);
@@ -651,7 +654,7 @@ public sealed class DevServerTests : IAsyncDisposable
             options => options.Directory = SourcePath(notes));
         builder.AddPageParameters<MarkdownPostTestPage>(services => services
             .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(post => new { Slug = "post", ContentKey = post.Path }));
+            .Select(post => new { Slug = "post", ContentKey = post.Id }));
         builder.AddPageParameters<ScopedNotesIndexPage>(_ => [new { Kind = "all" }]);
         _app = builder.BuildSite();
         using var logs = new StringWriter();
@@ -722,7 +725,7 @@ public sealed class DevServerTests : IAsyncDisposable
             {
                 Interlocked.Increment(ref _contentLoads);
                 return TestArticleContents.CreatePost(
-                        Path.GetFileNameWithoutExtension(content.Path),
+                        Path.GetFileNameWithoutExtension(content.Id),
                         content.FrontMatter.Title!,
                         "desc",
                         new DateOnly(2026, 1, 1),

@@ -119,7 +119,8 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         Assert.DoesNotContain("Other Post", tagHtml, StringComparison.Ordinal);
 
         var notFoundHtml = await File.ReadAllTextAsync(Path.Combine(_outputDir, "404.html"));
-        Assert.NotEmpty(notFoundHtml);
+        Assert.Contains("<h1>404</h1>", notFoundHtml, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_outputDir, "not-found", "index.html")));
 
         var sitemapXml = await File.ReadAllTextAsync(Path.Combine(_outputDir, "sitemap.xml"));
         Assert.Contains("https://example.com/blog/hello-world/", sitemapXml, StringComparison.Ordinal);
@@ -190,7 +191,7 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         TestArticleContents.MapSite(builder);
         builder.AddPageParameters<MarkdownPostTestPage>(static services => services
             .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Path), ContentKey = post.Path }));
+            .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
 
         await using var app = builder.BuildSite();
         await app.PublishAsync(_outputDir);
@@ -234,7 +235,7 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
             builder.AddMarkdownContent<FrontMatter>();
             builder.AddPageParameters<MarkdownPostTestPage>(static services => services
                 .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-                .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Path), ContentKey = post.Path }));
+                .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
             await using var app = builder.BuildSite();
             await app.PublishAsync(_outputDir);
             return await File.ReadAllTextAsync(Path.Combine(pageDir, "index.html"));

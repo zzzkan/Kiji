@@ -18,11 +18,17 @@ See [Recipes](../recipes/#rss-feed) for examples.
 ## `FeedItem`
 
 `FeedItem(string Title, string Description, DateTimeOffset PublishedAt, string RelativePath)`
-describes one item. `RelativePath` is the page path relative to `BaseUrl` without a leading
-`/`, such as `posts/hello/`, or `""` for the home page.
+describes one item. `RelativePath` takes any path that
+[`SiteInfo.ResolveUrl`](../api-kiji/#siteinfo) accepts, such as `posts/hello/`,
+`/posts/hello/#comments`, or `""` for the home page, and the item links to the URL it
+returns. The `RelativePath` property drops a leading `/`.
 
-The constructor throws `ArgumentException` for a path with a leading `/`, a query, or a
-fragment, for a path `SiteInfo.ResolveUrl` rejects, such as one with a `..` segment or
-surrounding whitespace, and for a title or description containing a character XML cannot
-represent. This includes unpaired UTF-16 surrogates and control characters other than tab,
-carriage return, and line feed.
+Each item must link to a page the site generates, ignoring a query or fragment, such as
+`posts/hello/` for the page at `/posts/hello/`. Otherwise the publish fails and names the
+feed and the item's path, so a slug that no longer matches the page's route stops the
+publish instead of shipping a broken link.
+
+The constructor throws `ArgumentException` for a path that `SiteInfo.ResolveUrl` rejects,
+such as an absolute URL, a `..` segment, or surrounding whitespace, and for a title or
+description containing a character XML cannot represent. This includes unpaired UTF-16
+surrogates and control characters other than tab, carriage return, and line feed.

@@ -1,6 +1,6 @@
 ---
 title: Routing
-description: Generate fixed, parameterized, and not-found pages from Razor routes.
+description: Generate fixed and parameterized pages from Razor routes and set a custom 404 page.
 order: 30
 section: Guides
 ---
@@ -109,17 +109,22 @@ rendered.
 
 ## Not-found pages
 
-Give the component a route and register it with `UseNotFoundPage<TPage>()`:
+Create a Razor component for the 404 page. The component can omit the `@page` directive.
 
 ```razor
-@page "/not-found/"
-
 <h1>Page not found</h1>
 ```
+
+Register the component with `UseNotFoundPage<TPage>()`.
 
 ```csharp
 builder.UseNotFoundPage<NotFoundPage>();
 ```
 
-Kiji writes it as `404.html` at the output root instead of `not-found/index.html`. Do not
-also register it with `AddPageParameters<TPage>`.
+Kiji writes the component as `404.html` at the output root. The development server
+renders it with HTTP 404 for unmatched paths. A direct request to `/404.html` returns
+HTTP 200.
+
+If the component declares one `@page` route, Kiji replaces that route with `/404.html`.
+Kiji rejects multiple route declarations and `AddPageParameters<TPage>` for the
+registered component.

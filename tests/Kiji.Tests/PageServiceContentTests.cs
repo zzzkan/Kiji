@@ -117,8 +117,8 @@ public sealed class PageServiceContentTests : IDisposable
         builder.AddPageParameters<RelatedPage>(provider => provider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
             .Select(post => new
             {
-                Slug = Path.GetFileNameWithoutExtension(post.Path),
-                ContentKey = post.Path,
+                Slug = Path.GetFileNameWithoutExtension(post.Id),
+                ContentKey = post.Id,
             }));
         return builder.BuildSite();
     }

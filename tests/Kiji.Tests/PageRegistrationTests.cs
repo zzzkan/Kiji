@@ -196,7 +196,7 @@ public sealed class PageRegistrationTests
         builder.UseNotFoundPage<MultipleRoutes>();
         await using var site = builder.BuildSite();
         var exception = Assert.Throws<InvalidOperationException>(() => site.CreateSnapshot());
-        Assert.Contains("exactly one", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("at most one '@page' route template", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

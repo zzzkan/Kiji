@@ -18,6 +18,6 @@ public sealed class ScopedNote
     {
         ArgumentNullException.ThrowIfNull(content);
 
-        return new ScopedNote(Path.GetFileNameWithoutExtension(content.Path), content.FrontMatter.Title ?? string.Empty);
+        return new ScopedNote(Path.GetFileNameWithoutExtension(content.Id), content.FrontMatter.Title ?? string.Empty);
     }
 }

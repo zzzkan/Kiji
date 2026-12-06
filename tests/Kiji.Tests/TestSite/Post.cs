@@ -29,7 +29,7 @@ public sealed class Post
 
     public string Key => Slug;
 
-    public string Id => _content.Path;
+    public string Id => _content.Id;
 
     public string Slug { get; }
 
@@ -57,15 +57,15 @@ public sealed class Post
         var frontMatter = content.FrontMatter;
         if (string.IsNullOrWhiteSpace(frontMatter.Title))
         {
-            throw new InvalidOperationException($"Missing title in front matter: {content.Path}");
+            throw new InvalidOperationException($"Missing title in front matter: {content.Id}");
         }
 
         if (frontMatter.CreatedAt is null)
         {
-            throw new InvalidOperationException($"Missing createdAt in front matter: {content.Path}");
+            throw new InvalidOperationException($"Missing createdAt in front matter: {content.Id}");
         }
 
-        var slug = CreateSlug(content.Path);
+        var slug = CreateSlug(content.Id);
         var tags = (frontMatter.Tags ?? [])
             .OrderBy(static tag => tag, StringComparer.OrdinalIgnoreCase)
             .Select(static tag => new Tag

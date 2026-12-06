@@ -651,7 +651,7 @@ public sealed class DevServerTests : IAsyncDisposable
             options => options.Directory = SourcePath(notes));
         builder.AddPageParameters<MarkdownPostTestPage>(services => services
             .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(post => new { Slug = "post", ContentKey = post.Path }));
+            .Select(post => new { Slug = "post", ContentKey = post.Id }));
         builder.AddPageParameters<ScopedNotesIndexPage>(_ => [new { Kind = "all" }]);
         _app = builder.BuildSite();
         using var logs = new StringWriter();
@@ -722,7 +722,7 @@ public sealed class DevServerTests : IAsyncDisposable
             {
                 Interlocked.Increment(ref _contentLoads);
                 return TestArticleContents.CreatePost(
-                        Path.GetFileNameWithoutExtension(content.Path),
+                        Path.GetFileNameWithoutExtension(content.Id),
                         content.FrontMatter.Title!,
                         "desc",
                         new DateOnly(2026, 1, 1),

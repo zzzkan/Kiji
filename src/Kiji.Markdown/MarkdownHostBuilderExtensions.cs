@@ -100,7 +100,7 @@ public static class MarkdownHostBuilderExtensions
                     var source = sources[i];
                     source.TrackFrontMatter(sourceId);
                     var item = select(source);
-                    items[i] = (source.Path, item, source.ContentHash,
+                    items[i] = (source.Id, item, source.ContentHash,
                         source.WasRendered ? source.ContentHash : source.FrontMatterDigest, source.FrontMatterDigest);
                 }
 

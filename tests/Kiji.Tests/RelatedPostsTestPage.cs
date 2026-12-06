@@ -25,7 +25,7 @@ public sealed class RelatedPostsTestPage : ComponentBase
         builder.OpenElement(2, "ul");
         foreach (var post in Posts)
         {
-            if (string.Equals(post.Path, ContentKey, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(post.Id, ContentKey, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }

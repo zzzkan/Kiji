@@ -26,7 +26,7 @@ public static class SyntheticSiteDefinition
 
         builder.AddPageParameters<PostPage>(static services => services
             .GetRequiredService<ContentCollection<MarkdownContent<PostFrontMatter>>>()
-            .Select(static post => new { Slug = PostSlug.From(post.Path), ContentKey = post.Path }));
+            .Select(static post => new { Slug = PostSlug.From(post.Id), ContentKey = post.Id }));
         builder.AddRssFeed(static services => services
             .GetRequiredService<ContentCollection<MarkdownContent<PostFrontMatter>>>()
             .OrderByDescending(static post => post.FrontMatter.CreatedAt)
@@ -34,7 +34,7 @@ public static class SyntheticSiteDefinition
                 post.FrontMatter.Title ?? string.Empty,
                 post.FrontMatter.Description ?? string.Empty,
                 post.FrontMatter.CreatedAt ?? DateTimeOffset.UnixEpoch,
-                RelativePath: $"blog/{PostSlug.From(post.Path)}/")));
+                RelativePath: $"blog/{PostSlug.From(post.Id)}/")));
         builder.AddSitemap();
     }
 }

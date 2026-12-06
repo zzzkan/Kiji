@@ -51,7 +51,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         Assert.Equal(0, renders);
 
         var item = Assert.Single(contents);
-        Assert.Equal("test-post", Path.GetFileNameWithoutExtension(item.Path));
+        Assert.Equal("test-post", Path.GetFileNameWithoutExtension(item.Id));
         Assert.Equal("Test Post", item.FrontMatter.Title);
         var html = await item.RenderAsync();
         Assert.Contains("<h1", html, StringComparison.Ordinal);
@@ -67,13 +67,13 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         await File.WriteAllTextAsync(markdownPath, CreateValidMarkdown("Update Test", new DateTime(2024, 1, 15), "Original content."));
 
         var firstContents = CreateBuilder().Build();
-        var firstItem = Assert.Single(firstContents, static item => Path.GetFileNameWithoutExtension(item.Path) == "update-test");
+        var firstItem = Assert.Single(firstContents, static item => Path.GetFileNameWithoutExtension(item.Id) == "update-test");
         Assert.Contains("Original content.", await firstItem.RenderAsync(), StringComparison.Ordinal);
 
         await File.WriteAllTextAsync(markdownPath, CreateValidMarkdown("Update Test", new DateTime(2024, 1, 15), "Updated content."));
 
         var secondContents = CreateBuilder().Build();
-        var secondItem = Assert.Single(secondContents, static item => Path.GetFileNameWithoutExtension(item.Path) == "update-test");
+        var secondItem = Assert.Single(secondContents, static item => Path.GetFileNameWithoutExtension(item.Id) == "update-test");
 
         Assert.Contains("Original content.", await firstItem.RenderAsync(), StringComparison.Ordinal);
         Assert.Contains("Updated content.", await secondItem.RenderAsync(), StringComparison.Ordinal);
@@ -94,7 +94,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
 
         var contents = CreateBuilder().Build();
 
-        Assert.Equal(expected, contents.Select(static item => Path.GetFileNameWithoutExtension(item.Path)));
+        Assert.Equal(expected, contents.Select(static item => Path.GetFileNameWithoutExtension(item.Id)));
         Assert.All(contents, static item => Assert.NotNull(item.FrontMatter.Title));
     }
 
@@ -134,8 +134,8 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         var second = builder.Build();
 
         Assert.Same(
-            Assert.Single(first, static item => Path.GetFileNameWithoutExtension(item.Path) == "changing").FrontMatter,
-            Assert.Single(second, static item => Path.GetFileNameWithoutExtension(item.Path) == "changing").FrontMatter);
+            Assert.Single(first, static item => Path.GetFileNameWithoutExtension(item.Id) == "changing").FrontMatter,
+            Assert.Single(second, static item => Path.GetFileNameWithoutExtension(item.Id) == "changing").FrontMatter);
 
         await File.WriteAllTextAsync(
             Path.Combine(_contentsDir, "changing.md"),
@@ -145,10 +145,10 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
 
         Assert.Equal(
             "Changing Updated Title",
-            Assert.Single(third, static item => Path.GetFileNameWithoutExtension(item.Path) == "changing").FrontMatter.Title);
+            Assert.Single(third, static item => Path.GetFileNameWithoutExtension(item.Id) == "changing").FrontMatter.Title);
         Assert.Same(
-            Assert.Single(first, static item => Path.GetFileNameWithoutExtension(item.Path) == "stable").FrontMatter,
-            Assert.Single(third, static item => Path.GetFileNameWithoutExtension(item.Path) == "stable").FrontMatter);
+            Assert.Single(first, static item => Path.GetFileNameWithoutExtension(item.Id) == "stable").FrontMatter,
+            Assert.Single(third, static item => Path.GetFileNameWithoutExtension(item.Id) == "stable").FrontMatter);
     }
 
     [Theory]
@@ -209,7 +209,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         Assert.Equal(seen.Order(StringComparer.Ordinal), seen);
         Assert.Equal(64, seen.Count);
         Assert.Equal(57, contents.Count);
-        Assert.DoesNotContain(contents, static item => item.Path.EndsWith("0.md", StringComparison.Ordinal));
+        Assert.DoesNotContain(contents, static item => item.Id.EndsWith("0.md", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -243,7 +243,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
 
         if (loads)
         {
-            Assert.Equal("real.md", Assert.Single(builder.Build()).Path);
+            Assert.Equal("real.md", Assert.Single(builder.Build()).Id);
             return;
         }
         var exception = Assert.Throws<InvalidOperationException>(() => builder.Build());

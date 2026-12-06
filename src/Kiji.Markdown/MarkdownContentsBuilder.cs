@@ -67,10 +67,10 @@ internal sealed class MarkdownContentsBuilder<TFrontMatter>(
         var ids = new Dictionary<string, MarkdownContent<TFrontMatter>>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in items)
         {
-            if (item is not null && !ids.TryAdd(item.Path, item))
+            if (item is not null && !ids.TryAdd(item.Id, item))
             {
                 throw new InvalidOperationException(
-                    $"Markdown files '{ids[item.Path].SourcePath}' and '{item.SourcePath}' share the content ID '{item.Path}'. "
+                    $"Markdown files '{ids[item.Id].SourcePath}' and '{item.SourcePath}' share the content ID '{item.Id}'. "
                     + "IDs ignore case and use '/' separators; rename one of the files.");
             }
         }

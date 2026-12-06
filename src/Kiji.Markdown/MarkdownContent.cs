@@ -27,7 +27,7 @@ public sealed class MarkdownContent<TFrontMatter>
         ArgumentNullException.ThrowIfNull(renderAsync);
 
         SourcePath = fileInfo.FullName;
-        Path = path ?? fileInfo.Name;
+        Id = path ?? fileInfo.Name;
         ContentHash = contentHash ?? BuildFingerprint.HashFile(fileInfo.FullName);
         FrontMatterDigest = frontMatterDigest ?? ContentHash;
         FrontMatter = frontMatter;
@@ -42,10 +42,10 @@ public sealed class MarkdownContent<TFrontMatter>
     internal bool WasRendered => Volatile.Read(ref _rendered) != 0;
 
     internal void TrackFrontMatter(string sourceId) =>
-        _frontMatterDependencyKey = sourceId + "#front-matter/" + Path.ToUpperInvariant();
+        _frontMatterDependencyKey = sourceId + "#front-matter/" + Id.ToUpperInvariant();
 
-    /// <summary>The path under the content directory, with <c>/</c> separators; also its collection ID.</summary>
-    public string Path { get; }
+    /// <summary>The ID in its <see cref="ContentCollection{T}"/>: the file's path under the content directory with <c>/</c> separators, such as <c>posts/hello.md</c>. It is not a URL.</summary>
+    public string Id { get; }
 
     internal string SourcePath { get; }
 

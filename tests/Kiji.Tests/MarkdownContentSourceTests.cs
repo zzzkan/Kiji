@@ -95,7 +95,7 @@ public sealed class MarkdownContentSourceTests : IDisposable
             ? Path.Combine(_testDir, "content") : "../content");
         await using var app = builder.BuildSite();
         Assert.Equal("inside.md", Assert.Single(app.ServiceProvider
-            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>().Select(content => content.Path)));
+            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>().Select(content => content.Id)));
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class MarkdownContentSourceTests : IDisposable
 
         var builder = CreateBuilder();
         builder.AddMarkdownContent<OrderedFrontMatter, ProjectedNote>(
-            select: static content => new ProjectedNote(Path.GetFileNameWithoutExtension(content.Path), content.FrontMatter.Title));
+            select: static content => new ProjectedNote(Path.GetFileNameWithoutExtension(content.Id), content.FrontMatter.Title));
         var app = builder.BuildSite();
         var notes = app.ServiceProvider.GetRequiredService<ContentCollection<ProjectedNote>>();
 
@@ -125,7 +125,7 @@ public sealed class MarkdownContentSourceTests : IDisposable
         var content = app.ServiceProvider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>();
 
         var item = Assert.Single(content);
-        Assert.Equal("nested/post.md", item.Path);
+        Assert.Equal("nested/post.md", item.Id);
         Assert.Same(item, content["nested/post.md"]);
     }
 
@@ -139,7 +139,7 @@ public sealed class MarkdownContentSourceTests : IDisposable
         builder.Services.Configure<MarkdownOptions>(options => options.Pipeline.Use(new PipelineCounter(() => pipelines++)));
         builder.AddMarkdownContent<FrontMatter>(options => options.Directory = "content/posts");
         builder.AddMarkdownContent<FrontMatter, ProjectedNote>(
-            content => new ProjectedNote(content.Path, content.FrontMatter.Title),
+            content => new ProjectedNote(content.Id, content.FrontMatter.Title),
             options => options.Directory = "content/notes");
         await using var app = builder.BuildSite();
         var posts = app.ServiceProvider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>();
@@ -211,7 +211,7 @@ public sealed class MarkdownContentSourceTests : IDisposable
         var builder = CreateBuilder(outputPath: output);
         builder.AddMarkdownContent<FrontMatter>();
         builder.AddMarkdownContent<FrontMatter, ProjectedNote>(
-            content => new ProjectedNote(content.Path, content.FrontMatter.Title),
+            content => new ProjectedNote(content.Id, content.FrontMatter.Title),
             options => options.Directory = directory);
         await using var app = builder.BuildSite();
 
@@ -264,6 +264,6 @@ public sealed class MarkdownContentSourceTests : IDisposable
         builder.AddMarkdownContent<FrontMatter>(configure);
         var app = builder.BuildSite();
         return [.. app.ServiceProvider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(static content => Path.GetFileNameWithoutExtension(content.Path))];
+            .Select(static content => Path.GetFileNameWithoutExtension(content.Id))];
     }
 }

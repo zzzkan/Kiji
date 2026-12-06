@@ -10,6 +10,6 @@ builder.Services.AddLocalization();
 builder.AddMarkdownContent<Article>();
 builder.AddPageParameters<ArticlePage>(services => services
     .GetRequiredService<ContentCollection<MarkdownContent<Article>>>()
-    .Select(entry => new { Slug = Path.GetFileNameWithoutExtension(entry.Path), ContentKey = entry.Path }));
+    .Select(entry => new { Slug = Path.GetFileNameWithoutExtension(entry.Id), ContentKey = entry.Id }));
 
 await builder.Build().RunAsync();

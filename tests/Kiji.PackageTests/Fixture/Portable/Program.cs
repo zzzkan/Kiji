@@ -9,7 +9,7 @@ builder.UseSiteInfo(new SiteInfo { Name = "Portable", BaseUrl = new Uri("https:/
 builder.AddMarkdownContent<FrontMatter>();
 builder.AddPageParameters<Article>(services => services
     .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-    .Select(entry => new { Slug = Path.GetFileNameWithoutExtension(entry.Path), Content = entry }));
+    .Select(entry => new { Slug = Path.GetFileNameWithoutExtension(entry.Id), Content = entry }));
 
 await builder.Build().RunAsync();
 

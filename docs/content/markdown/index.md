@@ -89,7 +89,7 @@ public sealed record Post(string Slug, MarkdownContent<FrontMatter> Content);
 
 ```csharp
 builder.AddMarkdownContent<FrontMatter, Post>(content => new Post(
-    Slug: Path.GetFileName(Path.GetDirectoryName(content.Path))!,
+    Slug: Path.GetFileName(Path.GetDirectoryName(content.Id))!,
     Content: content));
 ```
 
@@ -108,7 +108,7 @@ builder.AddKeyedMarkdownContent<FrontMatter>("ja", options => options.Directory 
 var english = services.GetRequiredKeyedService<ContentCollection<MarkdownContent<FrontMatter>>>("en");
 ```
 
-Each item's ID is still its `Path` relative to its own directory.
+Each item's `Id` is still its path relative to its own directory.
 
 ## Render a Markdown body
 

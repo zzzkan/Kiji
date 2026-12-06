@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiji 競合性能レポート</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Libre+Caslon+Text:wght@400&family=Noto+Sans+JP:wght@400;600&family=Noto+Serif+JP:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a benchmark bulletin for site authors choosing a generator
+   IDEA a central bank bulletin: finding as title, one main chart, a ruled column of figures
+   PICTURE build time against page count on log scales, one line per generator, Kiji leading
+   COLOUR white, ink #14161a, deep teal #0b5d63 for chrome; six validated series hues
+   TYPE Libre Caslon Text and Noto Serif JP for titles, Inter and Noto Sans JP for text
+   LAYOUT title across the top, two-thirds chart and one-third figures; stacked below 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e9eef0);--mute:light-dark(#5b6168,#9aa6ab);--rule:light-dark(#dfe3e6,#26333a);--grid:light-dark(#eceff1,#1e2a30);--axis:light-dark(#b9c0c5,#3c4b52);--teal:light-dark(#0b5d63,#5cc4cb);--wash:light-dark(#f1f6f6,#122024);
+--c-kiji:light-dark(#257de0,#338ced);--c-hugo:light-dark(#f47230,#e76624);--c-eleventy:light-dark(#00b894,#00a888);--c-astro:light-dark(#f2a600,#d28e05);--c-jekyll:light-dark(#ee7fac,#e24d8b);--c-blazorstatic:light-dark(#008a17,#0aac23)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 Inter,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Libre Caslon Text","Noto Serif JP",serif;font-weight:500;line-height:1.3;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(28px,3.6vw,44px);max-width:30ch}
+h2{font-size:clamp(23px,2.4vw,30px);margin-bottom:14px}
+h3{font-size:19px;margin:22px 0 8px}
+p{margin:0 0 14px;max-width:44em}
+a{color:var(--teal)}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.band+.band{border-top:1px solid var(--rule)}
+.top{background:var(--wash)}
+.lede{font-size:17px;margin-top:14px}
+.meta{color:var(--mute);font-size:14px;margin:6px 0 0}
+nav.scroll{display:flex;gap:6px 20px;flex-wrap:nowrap;overflow-x:auto;padding:10px max(5vw,16px);border-block:1px solid var(--rule);font-size:14px;background:var(--bg)}
+nav.scroll a{flex:none;text-decoration:none;color:var(--ink);padding:6px 0}
+nav.scroll a:hover{color:var(--teal)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.lead{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);margin-top:26px}
+@media(max-width:900px){.lead{grid-template-columns:minmax(0,1fr)}}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:10px}
+.seg{display:inline-flex;border:1px solid var(--axis);border-radius:8px;overflow:hidden}
+.seg button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.seg button+button{border-left:1px solid var(--axis)}
+.seg button[aria-pressed=true]{background:var(--teal);color:var(--bg)}
+.seg button:focus-visible,.fig svg:focus-visible,summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin:4px 0 6px;color:var(--ink)}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.key{display:inline-block;width:16px;height:3px;border-radius:2px}
+.fig{position:relative;min-height:380px}
+.fig.short{min-height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{font:13px Inter,"Noto Sans JP",sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg .lab{fill:var(--ink)}
+.grid{stroke:var(--grid);stroke-width:1}
+.base{stroke:var(--axis);stroke-width:1}
+.cross{position:absolute;top:14px;bottom:40px;width:1px;background:var(--axis);pointer-events:none;display:none}
+.tip{position:absolute;top:8px;pointer-events:none;display:none;background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.5;box-shadow:0 2px 10px rgb(0 0 0/.08);min-width:150px;z-index:2}
+.tip b{font-size:14px;font-variant-numeric:tabular-nums}
+.tip div{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.cap{font-size:14px;color:var(--mute);margin:6px 0 0}
+.figs{border-top:2px solid var(--ink)}
+.figs h3{margin:12px 0 2px;font-size:17px}
+.figs .sub{font-size:13px;color:var(--mute);margin:0 0 6px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--rule)}
+.row .n{display:flex;align-items:center;gap:8px}
+.row .v{font-size:22px;font-weight:600;white-space:nowrap}
+.row .x{font-size:14px;color:var(--mute);white-space:nowrap;min-width:4.5em;text-align:right}
+.row.me .n{font-weight:600}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,44px)}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.bars{margin-top:8px}
+.bar{display:grid;grid-template-columns:minmax(9em,15em) minmax(0,1fr) 5.5em;gap:12px;align-items:center;padding:5px 0;font-size:15px}
+.bar i{display:block;height:18px;border-radius:0 4px 4px 0;min-width:2px}
+.bar b{font-weight:600;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar.g{margin-top:12px;font-weight:600;font-size:15px;display:block}
+.bar .w{color:var(--mute);font-size:14px;text-align:right;white-space:nowrap}
+.mem .bar{grid-template-columns:minmax(7em,10em) minmax(0,1fr) 6em 4.5em}
+.bar.h{font-size:13px;color:var(--mute)}
+.pl{display:none}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) 5em;font-size:14px}.bar i{grid-column:1/-1;grid-row:2}.mem .bar{grid-template-columns:minmax(0,1fr) 5.5em 5.5em}.mem .bar i{grid-column:1/-1}.bar.h{display:none}.pl{display:inline}}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600}
+#method td:first-child,#tbl-tools td:first-child,#tbl-tools code{white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--teal);font-size:15px;min-height:44px;display:flex;align-items:center}
+pre{overflow-x:auto;background:var(--wash);padding:14px 16px;border-radius:8px;font-size:14px;line-height:1.6}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;overflow-wrap:anywhere}
+ul,ol{padding-left:1.3em;max-width:44em}
+li{margin-bottom:6px}
+.note{font-size:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px 6px 0}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mute)}}
+</style>
+</head>
+<body>
+<header class="band top">
+<div class="wrap">
+<h1>コード例の多いドキュメントサイトでは 2,000 ページ以上で Kiji の生成が最も速く、短い記事のブログでは Hugo が先行する</h1>
+<p class="lede">Kiji を Hugo、Eleventy、Astro、Jekyll、BlazorStatic と同じマシン、同じ原稿で計測した。16,000 ページのドキュメントサイトを、Kiji は <b data-v="docs|kiji-gen|16000"></b>で生成した。Hugo の <b data-r="docs|hugo|kiji-gen|16000"></b>、BlazorStatic の <b data-r="docs|blazorstatic-gen|kiji-gen|16000"></b>の速さである。パッケージの復元とコンパイルから始めるクリーンビルドでも <b data-v="docs|kiji-clean|16000"></b>で終わる。ビルドを含めると、Kiji が Hugo に追いつくのは 4,000 ページ、上回るのは 8,000 ページからである。1 KB 程度の記事が並ぶブログでは、どの規模でも Hugo の中央値が Kiji より小さい。BlazorStatic には、すべての規模で Kiji が速い。</p>
+<p class="meta" id="meta"></p>
+<div class="lead">
+<div>
+<div class="controls">
+<div class="seg" role="group" aria-label="サイトの種類"><button type="button" id="sc-docs" aria-pressed="true">ドキュメント</button><button type="button" id="sc-blog" aria-pressed="false">ブログ</button></div>
+<div class="seg" role="group" aria-label="計測範囲"><button type="button" id="md-gen" aria-pressed="true">生成のみ</button><button type="button" id="md-build" aria-pressed="false">ビルド込み</button></div>
+</div>
+<div class="legend" id="legend-main"></div>
+<div class="fig" id="fig-main"><svg tabindex="0" role="img" aria-label="ページ数ごとの所要時間"></svg><div class="cross"></div><div class="tip" role="status"></div></div>
+<p class="cap" id="cap-main"></p>
+<details><summary>表で見る</summary><div class="scroll" id="tbl-main"></div></details>
+</div>
+<aside class="figs" id="figs"></aside>
+</div>
+</div>
+</header>
+<nav class="scroll" aria-label="目次"><a href="#sites">生成するサイト</a><a href="#build">ビルドの内訳</a><a href="#warm">変更なしの再ビルド</a><a href="#resources">メモリと並列度</a><a href="#env">計測環境</a><a href="#method">計測方法</a><a href="#limits">前提と限界</a><a href="#repro">再現手順</a><a href="#data">全データ</a></nav>
+
+<section class="band" id="sites"><div class="wrap">
+<h2>生成するサイト</h2>
+<p>シナリオは Douze のベンチマーク（<a href="https://github.com/sebastienros/douze">sebastienros/douze</a> の <code>bench/ssg-comparison</code>）から借りた 2 種類である。Hugo、Eleventy、Astro、Jekyll の実装はそのベンチマークのものをそのまま使い、Kiji と BlazorStatic の実装は同じページ構成で新たに書いた。ページ数は原稿のファイル数で、図の横軸はこの数である。</p>
+<div class="two">
+<div>
+<h3>ブログ：短い記事が並ぶサイト</h3>
+<p>原稿は Zach Leatherman の <a href="https://github.com/zachleat/bench-framework-markdown">bench-framework-markdown</a> にある Markdown 記事で、1 記事は平均約 1 KB（タイトルと 3 段落ほどの文章）である。250、500、1,000、2,000、4,000 記事で計測した。Kiji と BlazorStatic の実装は次のページを生成する。</p>
+<ul><li>記事ごとのページ（前後の記事へのリンク付き）</li><li>トップページ、記事一覧、タグ一覧、About ページ</li><li>RSS フィードとサイトマップ</li></ul>
+<p class="note">検証では、どのツールについても各回の出力に全記事のページがあることを確かめた。</p>
+</div>
+<div>
+<h3>ドキュメント：コード例の多い技術文書</h3>
+<p>Douze のベンチマークの生成スクリプトで作った原稿で、1 ページは約 8 KB である。見出し、箇条書き、インラインコードのほかに、平均 4.5 個のコードブロックを含む。言語は JavaScript、TypeScript、C#、YAML、Bash、JSON、HTML の 7 種類である。250 から 16,000 ページまで計測した。各ページには次の要素がある。</p>
+<ul><li>ページごとに、ビルド時のシンタックスハイライト、<code>h2</code> の <code>id</code>、目次</li><li>JSON から読むサイドバー</li></ul>
+<p class="note">検証では、どのツールについても各回の出力の全ページに、ハイライト済みのトークンと <code>h2</code> の <code>id</code> があることを確かめた。目次とサイドバーは検証の対象外である。</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="build"><div class="wrap">
+<h2>ビルドの内訳：.NET の 2 ツールでは、ビルドが所要時間に加わる</h2>
+<p>Kiji と BlazorStatic は、サイトを .NET アプリケーションとして書く。Kiji は <code>dotnet publish</code> の中でページを生成し、BlazorStatic はアプリケーションを起動してページを書き出す。どちらもビルドを経ないとサイトができないので、作者が待つ時間にはビルドが含まれる。下の図は、最大規模のサイトで 4 つの状態を比べたものである。「クリーン」は <code>bin</code> と <code>obj</code> を消した状態で、パッケージの復元、コンパイル、生成がすべて走る。</p>
+<div class="bars" id="bars-build"></div>
+<p class="cap" id="cap-build"></p>
+</div></section>
+
+<section class="band" id="warm"><div class="wrap">
+<h2>変更なしの再ビルド：前回の結果を再利用できるツール</h2>
+<div class="two">
+<div>
+<p>原稿を変えずにもう一度ビルドしたときの時間である。Kiji は前回の生成結果をキャッシュから再利用し、変わっていないページを描画しない。Astro はデータストアを、Jekyll は <code>--incremental</code> を使う。Hugo と Eleventy の再ビルドは、このベンチマークでは計測していない。BlazorStatic は毎回すべてのページを描画する。</p>
+<p class="note">ドキュメントのシナリオのみ。Astro は 16,000 ページで失敗した。</p>
+</div>
+<div>
+<div class="legend" id="legend-warm"></div>
+<div class="fig short" id="fig-warm"><svg tabindex="0" role="img" aria-label="変更なしの再ビルドの所要時間"></svg><div class="cross"></div><div class="tip" role="status"></div></div>
+<details><summary>表で見る</summary><div class="scroll" id="tbl-warm"></div></details>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="resources"><div class="wrap">
+<h2>メモリと並列度</h2>
+<p>最大規模で生成したときのピークメモリ（RSS）と、CPU 時間を実時間で割った並列度である。マシンは 4 コアなので、並列度の上限は 4 になる。Kiji と BlazorStatic は生成のみの値で、ビルドを含まない。</p>
+<div class="bars mem" id="bars-mem"></div>
+<p class="cap" id="cap-mem"></p>
+</div></section>
+
+<section class="band" id="env"><div class="wrap">
+<h2>計測環境</h2>
+<div class="two">
+<div>
+<h3>マシンとランタイム</h3>
+<div class="scroll"><table id="tbl-env"><thead><tr><th>項目</th><th>値</th></tr></thead><tbody></tbody></table></div>
+<p class="note">すべてのツールを同じ仮想マシンの同じディスクで直接実行した。コンテナは使っていない。</p>
+</div>
+<div>
+<h3>ツールと設定</h3>
+<div class="scroll"><table class="stack" id="tbl-tools"><thead><tr><th>ツール</th><th>バージョン</th><th>ハイライト</th><th>コマンド</th></tr></thead><tbody></tbody></table></div>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="method"><div class="wrap">
+<h2>計測方法</h2>
+<div class="two">
+<div>
+<ol>
+<li>各規模で、すべての計測対象を 1 回ずつ実行する。この回は計測に含めない。</li>
+<li>すべての計測対象を 1 周実行する組を 5 回繰り返す。周ごとに開始位置を 1 つずらし、順番による偏りを分散させる。</li>
+<li>各回について、プロセスの開始から終了までの実時間を計る。CPU 時間とピークメモリは GNU time で取る。</li>
+<li>各回の出力を検証する。検証に通らなかった対象は、その規模の残りの回とそれより大きい規模から外す。</li>
+<li>5 回の中央値を報告する。最小値と最大値は全データの表にある。</li>
+</ol>
+</div>
+<div>
+<div class="scroll"><table class="stack"><thead><tr><th>表示</th><th>計測したもの</th></tr></thead><tbody>
+<tr><td data-l="表示">生成のみ</td><td data-l="計測したもの">Kiji はビルド済みのサイトを生成するプロセス単体。BlazorStatic はビルド済みのアプリケーションの実行。どちらも出力とキャッシュを消してから実行する。</td></tr>
+<tr><td data-l="表示">ビルド込み</td><td data-l="計測したもの">Kiji は <code>dotnet publish</code>、BlazorStatic は <code>dotnet run</code> を、<code>bin</code>、<code>obj</code>、出力を消してから実行する。</td></tr>
+<tr><td data-l="表示">他の 4 ツール</td><td data-l="計測したもの">各ツールのビルドコマンドを、出力とキャッシュを消してから実行する。ビルドがそのまま生成なので、両方の表示で同じ値を使う。</td></tr>
+<tr><td data-l="表示">変更なし</td><td data-l="計測したもの">直前の回の出力とキャッシュを残したまま、もう一度実行する。</td></tr>
+</tbody></table></div>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="limits"><div class="wrap">
+<h2>前提と限界</h2>
+<ul>
+<li>シンタックスハイライトは各ツールの標準を使った（Hugo は Chroma、Eleventy は Prism、Astro は Shiki、Jekyll は Rouge）。Kiji と BlazorStatic は同じ Markdig 拡張から Tint を呼ぶ。ハイライタが違えば、コードブロック 1 つあたりの仕事量も違う。</li>
+<li>Kiji の生成時間の半分強はハイライトに使われている。16,000 ページでハイライトを外すと、生成のユーザー CPU 時間は 21.2〜24.8 秒から 9.3〜10.1 秒に減った（交互に 3 回ずつ）。</li>
+<li>.NET の 2 ツールの「ビルド込み」の CPU 時間には、MSBuild のノードとコンパイラサーバーが含まれない。どちらも計測対象の子プロセスではないためである。実時間には影響しない。</li>
+<li>コンパイラサーバーと NuGet のキャッシュは、回をまたいで温まったままである。「クリーン」は、作者の手元で 2 回目以降に行うクリーンビルドに相当し、初めてのマシンでのビルドとは異なる。</li>
+<li>Ruby はシステムの 3.3.6 を使った。Douze のベンチマークは 3.4.11 を指定している。</li>
+<li>BlazorStatic はテンプレート標準の <code>appsettings.json</code> を使い、ASP.NET Core のログを Warning に抑えている。</li>
+<li>同じ規模の計測対象は交互に実行したが、規模ごとの計測は 2 日にわたる別々の実行で行った。実行をまたぐと、同じツールでも時間が最大で 2 割ほど変わる（Hugo の 8,000 ページは 10.45 秒と、確認のための再計測で 12.80 秒）。同じ規模の中での比較は確かだが、隣り合う規模のあいだの曲線の形は細かく読まないほうがよい。</li>
+<li>計測したのは Linux の仮想マシン 1 台だけである。Windows、macOS、ほかのストレージでは計測していない。16,000 ページの規模では、ディスクへの書き戻しが追いつかず回ごとの時間がばらつく。</li>
+</ul>
+</div></section>
+
+<section class="band" id="repro"><div class="wrap">
+<h2>再現手順</h2>
+<p>ハーネスは Kiji のリポジトリの <code>benchmarks/competitors</code> にある。固定したバージョンのツールを導入し、サイトを書き出し、計測と検証をすべて行う。作業ディレクトリはリポジトリの外に置く。</p>
+<pre><code>dotnet tool restore
+sudo apt-get install time
+dotnet pwsh benchmarks/competitors/Measure-Competitors.ps1 -Work &lt;作業ディレクトリ&gt; -Scenario blog -Sizes 250,500,1000,2000,4000
+dotnet pwsh benchmarks/competitors/Measure-Competitors.ps1 -Work &lt;作業ディレクトリ&gt; -Scenario docs -Sizes 250,1000,2000,4000
+dotnet pwsh benchmarks/competitors/Measure-Competitors.ps1 -Work &lt;作業ディレクトリ&gt; -Scenario docs -Sizes 8000,16000 -Append
+dotnet pwsh benchmarks/competitors/New-Report.ps1</code></pre>
+</div></section>
+
+<section class="band" id="data"><div class="wrap">
+<h2>全データ</h2>
+<p>規模と計測対象ごとの中央値、範囲、成功した回数、CPU 時間、ピークメモリである。Douze の計測値も同じ結果ファイルにあるが、このレポートでは扱わない。</p>
+<details><summary>表を開く</summary><div class="scroll" id="tbl-all"></div></details>
+</div></section>
+
+<script id="bench-data" type="application/json">{"rows":[{"scenario":"blog","generator":"astro","size":1000,"runs":5,"ok":5,"median":4.351,"min":3.94,"max":4.778,"cpu":5.84,"rss":592.0},{"scenario":"blog","generator":"astro","size":2000,"runs":5,"ok":5,"median":5.151,"min":4.884,"max":6.733,"cpu":6.77,"rss":654.0},{"scenario":"blog","generator":"astro","size":250,"runs":5,"ok":5,"median":2.182,"min":2.09,"max":2.729,"cpu":3.04,"rss":513.0},{"scenario":"blog","generator":"astro","size":4000,"runs":5,"ok":5,"median":8.383,"min":7.444,"max":9.823,"cpu":10.47,"rss":806.0},{"scenario":"blog","generator":"astro","size":500,"runs":5,"ok":5,"median":3.251,"min":2.703,"max":3.272,"cpu":4.45,"rss":536.0},{"scenario":"blog","generator":"blazorstatic","size":1000,"runs":5,"ok":5,"median":5.144,"min":4.436,"max":5.353,"cpu":8.1,"rss":283.0},{"scenario":"blog","generator":"blazorstatic","size":2000,"runs":5,"ok":5,"median":8.677,"min":6.491,"max":9.227,"cpu":13.2,"rss":314.0},{"scenario":"blog","generator":"blazorstatic","size":250,"runs":5,"ok":5,"median":2.578,"min":2.321,"max":2.77,"cpu":2.83,"rss":297.0},{"scenario":"blog","generator":"blazorstatic","size":4000,"runs":5,"ok":5,"median":15.784,"min":14.482,"max":16.889,"cpu":24.25,"rss":372.0},{"scenario":"blog","generator":"blazorstatic","size":500,"runs":5,"ok":5,"median":3.425,"min":3.053,"max":3.855,"cpu":3.96,"rss":261.0},{"scenario":"blog","generator":"blazorstatic-clean","size":1000,"runs":5,"ok":5,"median":5.647,"min":5.359,"max":6.111,"cpu":8.59,"rss":309.0},{"scenario":"blog","generator":"blazorstatic-clean","size":2000,"runs":5,"ok":5,"median":9.517,"min":7.849,"max":10.029,"cpu":14.19,"rss":329.0},{"scenario":"blog","generator":"blazorstatic-clean","size":250,"runs":5,"ok":5,"median":3.027,"min":2.598,"max":3.182,"cpu":3.23,"rss":323.0},{"scenario":"blog","generator":"blazorstatic-clean","size":4000,"runs":5,"ok":5,"median":15.055,"min":14.639,"max":16.196,"cpu":23.47,"rss":363.0},{"scenario":"blog","generator":"blazorstatic-clean","size":500,"runs":5,"ok":5,"median":3.997,"min":3.35,"max":4.167,"cpu":4.47,"rss":280.0},{"scenario":"blog","generator":"blazorstatic-compile","size":1000,"runs":5,"ok":5,"median":5.437,"min":5.198,"max":5.565,"cpu":8.22,"rss":287.0},{"scenario":"blog","generator":"blazorstatic-compile","size":2000,"runs":5,"ok":5,"median":7.14,"min":6.297,"max":8.127,"cpu":10.71,"rss":314.0},{"scenario":"blog","generator":"blazorstatic-compile","size":250,"runs":5,"ok":5,"median":2.497,"min":2.398,"max":2.868,"cpu":2.64,"rss":303.0},{"scenario":"blog","generator":"blazorstatic-compile","size":4000,"runs":5,"ok":5,"median":15.351,"min":14.822,"max":16.371,"cpu":23.88,"rss":358.0},{"scenario":"blog","generator":"blazorstatic-compile","size":500,"runs":5,"ok":5,"median":3.544,"min":3.108,"max":4.061,"cpu":5.07,"rss":268.0},{"scenario":"blog","generator":"blazorstatic-gen","size":1000,"runs":5,"ok":5,"median":2.392,"min":2.038,"max":2.708,"cpu":3.14,"rss":136.0},{"scenario":"blog","generator":"blazorstatic-gen","size":2000,"runs":5,"ok":5,"median":5.103,"min":4.68,"max":6.652,"cpu":7.01,"rss":155.0},{"scenario":"blog","generator":"blazorstatic-gen","size":250,"runs":5,"ok":5,"median":0.869,"min":0.851,"max":1.168,"cpu":0.99,"rss":109.0},{"scenario":"blog","generator":"blazorstatic-gen","size":4000,"runs":5,"ok":5,"median":10.754,"min":10.172,"max":12.338,"cpu":15.04,"rss":201.0},{"scenario":"blog","generator":"blazorstatic-gen","size":500,"runs":5,"ok":5,"median":1.569,"min":1.176,"max":1.685,"cpu":1.85,"rss":120.0},{"scenario":"blog","generator":"douze","size":1000,"runs":5,"ok":5,"median":0.337,"min":0.228,"max":0.44,"cpu":1.01,"rss":128.0},{"scenario":"blog","generator":"douze","size":2000,"runs":5,"ok":5,"median":0.589,"min":0.362,"max":0.987,"cpu":1.7,"rss":163.0},{"scenario":"blog","generator":"douze","size":250,"runs":5,"ok":5,"median":0.11,"min":0.1,"max":0.185,"cpu":0.27,"rss":111.0},{"scenario":"blog","generator":"douze","size":4000,"runs":5,"ok":5,"median":0.845,"min":0.72,"max":0.929,"cpu":2.66,"rss":240.0},{"scenario":"blog","generator":"douze","size":500,"runs":5,"ok":5,"median":0.186,"min":0.128,"max":0.305,"cpu":0.51,"rss":109.0},{"scenario":"blog","generator":"douze-warm","size":1000,"runs":5,"ok":5,"median":0.1,"min":0.074,"max":0.112,"cpu":0.2,"rss":109.0},{"scenario":"blog","generator":"douze-warm","size":2000,"runs":5,"ok":5,"median":0.163,"min":0.129,"max":0.194,"cpu":0.38,"rss":139.0},{"scenario":"blog","generator":"douze-warm","size":250,"runs":5,"ok":5,"median":0.051,"min":0.038,"max":0.055,"cpu":0.07,"rss":91.0},{"scenario":"blog","generator":"douze-warm","size":4000,"runs":5,"ok":5,"median":0.271,"min":0.259,"max":0.287,"cpu":0.65,"rss":173.0},{"scenario":"blog","generator":"douze-warm","size":500,"runs":5,"ok":5,"median":0.057,"min":0.051,"max":0.07,"cpu":0.09,"rss":101.0},{"scenario":"blog","generator":"eleventy","size":1000,"runs":5,"ok":5,"median":3.033,"min":2.813,"max":3.178,"cpu":4.04,"rss":359.0},{"scenario":"blog","generator":"eleventy","size":2000,"runs":5,"ok":5,"median":4.832,"min":4.673,"max":5.532,"cpu":6.19,"rss":516.0},{"scenario":"blog","generator":"eleventy","size":250,"runs":5,"ok":5,"median":1.256,"min":1.165,"max":1.397,"cpu":1.64,"rss":204.0},{"scenario":"blog","generator":"eleventy","size":4000,"runs":5,"ok":5,"median":10.061,"min":9.395,"max":13.492,"cpu":12.43,"rss":762.0},{"scenario":"blog","generator":"eleventy","size":500,"runs":5,"ok":5,"median":2.045,"min":1.706,"max":2.199,"cpu":2.74,"rss":290.0},{"scenario":"blog","generator":"hugo","size":1000,"runs":5,"ok":5,"median":0.519,"min":0.325,"max":0.631,"cpu":1.21,"rss":97.0},{"scenario":"blog","generator":"hugo","size":2000,"runs":5,"ok":5,"median":0.763,"min":0.378,"max":0.875,"cpu":1.79,"rss":139.0},{"scenario":"blog","generator":"hugo","size":250,"runs":5,"ok":5,"median":0.122,"min":0.092,"max":0.148,"cpu":0.21,"rss":64.0},{"scenario":"blog","generator":"hugo","size":4000,"runs":5,"ok":5,"median":0.857,"min":0.745,"max":1.174,"cpu":2.17,"rss":226.0},{"scenario":"blog","generator":"hugo","size":500,"runs":5,"ok":5,"median":0.3,"min":0.283,"max":0.414,"cpu":0.71,"rss":74.0},{"scenario":"blog","generator":"jekyll","size":1000,"runs":5,"ok":5,"median":1.766,"min":1.222,"max":2.159,"cpu":1.76,"rss":70.0},{"scenario":"blog","generator":"jekyll","size":2000,"runs":5,"ok":5,"median":2.715,"min":2.173,"max":3.195,"cpu":2.71,"rss":80.0},{"scenario":"blog","generator":"jekyll","size":250,"runs":5,"ok":5,"median":0.649,"min":0.595,"max":0.733,"cpu":0.64,"rss":58.0},{"scenario":"blog","generator":"jekyll","size":4000,"runs":5,"ok":5,"median":4.111,"min":3.628,"max":5.043,"cpu":4.08,"rss":112.0},{"scenario":"blog","generator":"jekyll","size":500,"runs":5,"ok":5,"median":1.005,"min":0.823,"max":1.08,"cpu":0.98,"rss":59.0},{"scenario":"blog","generator":"kiji","size":1000,"runs":5,"ok":5,"median":2.178,"min":2.007,"max":2.475,"cpu":3.23,"rss":232.0},{"scenario":"blog","generator":"kiji","size":2000,"runs":5,"ok":5,"median":2.322,"min":2.242,"max":2.608,"cpu":3.67,"rss":242.0},{"scenario":"blog","generator":"kiji","size":250,"runs":5,"ok":5,"median":1.651,"min":1.444,"max":1.775,"cpu":2.13,"rss":215.0},{"scenario":"blog","generator":"kiji","size":4000,"runs":5,"ok":5,"median":2.697,"min":2.528,"max":3.314,"cpu":4.81,"rss":296.0},{"scenario":"blog","generator":"kiji","size":500,"runs":5,"ok":5,"median":1.586,"min":1.5,"max":1.957,"cpu":2.12,"rss":219.0},{"scenario":"blog","generator":"kiji-clean","size":1000,"runs":5,"ok":5,"median":2.66,"min":2.412,"max":2.884,"cpu":3.6,"rss":248.0},{"scenario":"blog","generator":"kiji-clean","size":2000,"runs":5,"ok":5,"median":3.122,"min":2.725,"max":3.29,"cpu":4.76,"rss":258.0},{"scenario":"blog","generator":"kiji-clean","size":250,"runs":5,"ok":5,"median":2.125,"min":1.822,"max":2.138,"cpu":2.56,"rss":233.0},{"scenario":"blog","generator":"kiji-clean","size":4000,"runs":5,"ok":5,"median":3.163,"min":2.928,"max":3.885,"cpu":4.87,"rss":296.0},{"scenario":"blog","generator":"kiji-clean","size":500,"runs":5,"ok":5,"median":2.105,"min":1.925,"max":2.304,"cpu":2.78,"rss":237.0},{"scenario":"blog","generator":"kiji-compile","size":1000,"runs":5,"ok":5,"median":2.54,"min":2.378,"max":2.761,"cpu":3.86,"rss":233.0},{"scenario":"blog","generator":"kiji-compile","size":2000,"runs":5,"ok":5,"median":2.847,"min":2.325,"max":3.509,"cpu":4.38,"rss":244.0},{"scenario":"blog","generator":"kiji-compile","size":250,"runs":5,"ok":5,"median":1.71,"min":1.639,"max":2.055,"cpu":2.17,"rss":218.0},{"scenario":"blog","generator":"kiji-compile","size":4000,"runs":5,"ok":5,"median":2.949,"min":2.74,"max":3.538,"cpu":5.0,"rss":298.0},{"scenario":"blog","generator":"kiji-compile","size":500,"runs":5,"ok":5,"median":1.593,"min":1.555,"max":2.02,"cpu":2.01,"rss":222.0},{"scenario":"blog","generator":"kiji-gen","size":1000,"runs":5,"ok":5,"median":0.7,"min":0.556,"max":0.809,"cpu":2.0,"rss":182.0},{"scenario":"blog","generator":"kiji-gen","size":2000,"runs":5,"ok":5,"median":0.834,"min":0.588,"max":0.972,"cpu":2.44,"rss":208.0},{"scenario":"blog","generator":"kiji-gen","size":250,"runs":5,"ok":5,"median":0.298,"min":0.283,"max":0.335,"cpu":0.69,"rss":122.0},{"scenario":"blog","generator":"kiji-gen","size":4000,"runs":5,"ok":5,"median":1.034,"min":0.932,"max":1.471,"cpu":2.94,"rss":296.0},{"scenario":"blog","generator":"kiji-gen","size":500,"runs":5,"ok":5,"median":0.378,"min":0.337,"max":0.508,"cpu":1.01,"rss":139.0},{"scenario":"blog","generator":"kiji-warm","size":1000,"runs":5,"ok":5,"median":0.27,"min":0.254,"max":0.287,"cpu":0.62,"rss":144.0},{"scenario":"blog","generator":"kiji-warm","size":2000,"runs":5,"ok":5,"median":0.331,"min":0.303,"max":0.374,"cpu":0.73,"rss":171.0},{"scenario":"blog","generator":"kiji-warm","size":250,"runs":5,"ok":5,"median":0.22,"min":0.212,"max":0.265,"cpu":0.44,"rss":116.0},{"scenario":"blog","generator":"kiji-warm","size":4000,"runs":5,"ok":5,"median":0.479,"min":0.444,"max":0.505,"cpu":1.1,"rss":262.0},{"scenario":"blog","generator":"kiji-warm","size":500,"runs":5,"ok":5,"median":0.247,"min":0.222,"max":0.273,"cpu":0.52,"rss":127.0},{"scenario":"docs","generator":"astro","size":1000,"runs":5,"ok":5,"median":9.96,"min":8.966,"max":10.421,"cpu":12.34,"rss":1147.0},{"scenario":"docs","generator":"astro","size":16000,"runs":1,"ok":0,"median":null,"min":null,"max":null,"cpu":null,"rss":null},{"scenario":"docs","generator":"astro","size":2000,"runs":5,"ok":5,"median":17.172,"min":15.901,"max":18.664,"cpu":20.76,"rss":2240.0},{"scenario":"docs","generator":"astro","size":250,"runs":5,"ok":5,"median":3.797,"min":3.662,"max":4.473,"cpu":5.04,"rss":810.0},{"scenario":"docs","generator":"astro","size":4000,"runs":5,"ok":5,"median":34.201,"min":33.255,"max":37.333,"cpu":41.45,"rss":2564.0},{"scenario":"docs","generator":"astro","size":8000,"runs":5,"ok":5,"median":68.604,"min":66.035,"max":69.824,"cpu":81.9,"rss":4734.0},{"scenario":"docs","generator":"astro-warm","size":1000,"runs":5,"ok":5,"median":4.633,"min":4.102,"max":5.106,"cpu":5.78,"rss":1133.0},{"scenario":"docs","generator":"astro-warm","size":16000,"runs":1,"ok":0,"median":null,"min":null,"max":null,"cpu":null,"rss":null},{"scenario":"docs","generator":"astro-warm","size":2000,"runs":5,"ok":5,"median":7.197,"min":6.909,"max":8.673,"cpu":8.92,"rss":1876.0},{"scenario":"docs","generator":"astro-warm","size":250,"runs":5,"ok":5,"median":2.226,"min":2.09,"max":2.553,"cpu":3.0,"rss":643.0},{"scenario":"docs","generator":"astro-warm","size":4000,"runs":5,"ok":5,"median":14.763,"min":14.141,"max":15.147,"cpu":18.23,"rss":2692.0},{"scenario":"docs","generator":"astro-warm","size":8000,"runs":5,"ok":5,"median":27.946,"min":25.822,"max":30.545,"cpu":34.69,"rss":3836.0},{"scenario":"docs","generator":"blazorstatic","size":1000,"runs":5,"ok":5,"median":7.219,"min":7.175,"max":7.945,"cpu":9.43,"rss":268.0},{"scenario":"docs","generator":"blazorstatic","size":16000,"runs":5,"ok":5,"median":46.479,"min":44.191,"max":49.492,"cpu":63.97,"rss":1000.0},{"scenario":"docs","generator":"blazorstatic","size":2000,"runs":5,"ok":5,"median":9.871,"min":8.779,"max":10.73,"cpu":14.27,"rss":307.0},{"scenario":"docs","generator":"blazorstatic","size":250,"runs":5,"ok":5,"median":4.031,"min":3.9,"max":4.389,"cpu":4.4,"rss":295.0},{"scenario":"docs","generator":"blazorstatic","size":4000,"runs":5,"ok":5,"median":16.704,"min":15.529,"max":19.845,"cpu":24.72,"rss":374.0},{"scenario":"docs","generator":"blazorstatic","size":8000,"runs":5,"ok":5,"median":24.466,"min":23.715,"max":27.053,"cpu":36.13,"rss":563.0},{"scenario":"docs","generator":"blazorstatic-clean","size":1000,"runs":5,"ok":5,"median":7.754,"min":7.09,"max":8.664,"cpu":11.0,"rss":306.0},{"scenario":"docs","generator":"blazorstatic-clean","size":16000,"runs":5,"ok":5,"median":44.626,"min":43.353,"max":47.301,"cpu":61.61,"rss":999.0},{"scenario":"docs","generator":"blazorstatic-clean","size":2000,"runs":5,"ok":5,"median":11.022,"min":10.802,"max":11.827,"cpu":16.03,"rss":325.0},{"scenario":"docs","generator":"blazorstatic-clean","size":250,"runs":5,"ok":5,"median":4.353,"min":4.013,"max":5.076,"cpu":4.78,"rss":322.0},{"scenario":"docs","generator":"blazorstatic-clean","size":4000,"runs":5,"ok":5,"median":17.24,"min":16.785,"max":17.854,"cpu":26.23,"rss":410.0},{"scenario":"docs","generator":"blazorstatic-clean","size":8000,"runs":5,"ok":5,"median":26.045,"min":24.324,"max":26.606,"cpu":38.54,"rss":557.0},{"scenario":"docs","generator":"blazorstatic-compile","size":1000,"runs":5,"ok":5,"median":7.705,"min":6.7,"max":7.866,"cpu":11.15,"rss":284.0},{"scenario":"docs","generator":"blazorstatic-compile","size":16000,"runs":5,"ok":5,"median":45.637,"min":41.841,"max":46.621,"cpu":62.21,"rss":1008.0},{"scenario":"docs","generator":"blazorstatic-compile","size":2000,"runs":5,"ok":5,"median":10.827,"min":9.072,"max":11.424,"cpu":15.66,"rss":311.0},{"scenario":"docs","generator":"blazorstatic-compile","size":250,"runs":5,"ok":5,"median":4.298,"min":3.536,"max":4.667,"cpu":4.67,"rss":300.0},{"scenario":"docs","generator":"blazorstatic-compile","size":4000,"runs":5,"ok":5,"median":17.471,"min":15.738,"max":18.187,"cpu":26.26,"rss":416.0},{"scenario":"docs","generator":"blazorstatic-compile","size":8000,"runs":5,"ok":5,"median":24.856,"min":21.883,"max":27.984,"cpu":36.72,"rss":564.0},{"scenario":"docs","generator":"blazorstatic-gen","size":1000,"runs":5,"ok":5,"median":5.231,"min":4.95,"max":5.858,"cpu":6.76,"rss":246.0},{"scenario":"docs","generator":"blazorstatic-gen","size":16000,"runs":5,"ok":5,"median":33.849,"min":30.302,"max":35.976,"cpu":43.85,"rss":999.0},{"scenario":"docs","generator":"blazorstatic-gen","size":2000,"runs":5,"ok":5,"median":7.035,"min":6.897,"max":8.306,"cpu":9.39,"rss":298.0},{"scenario":"docs","generator":"blazorstatic-gen","size":250,"runs":5,"ok":5,"median":2.176,"min":2.079,"max":2.497,"cpu":2.39,"rss":186.0},{"scenario":"docs","generator":"blazorstatic-gen","size":4000,"runs":5,"ok":5,"median":12.943,"min":11.214,"max":13.865,"cpu":17.86,"rss":394.0},{"scenario":"docs","generator":"blazorstatic-gen","size":8000,"runs":5,"ok":5,"median":21.017,"min":19.162,"max":23.886,"cpu":27.99,"rss":554.0},{"scenario":"docs","generator":"douze","size":1000,"runs":5,"ok":5,"median":0.697,"min":0.634,"max":0.702,"cpu":2.38,"rss":199.0},{"scenario":"docs","generator":"douze","size":16000,"runs":5,"ok":5,"median":9.59,"min":8.669,"max":10.402,"cpu":35.1,"rss":999.0},{"scenario":"docs","generator":"douze","size":2000,"runs":5,"ok":5,"median":1.224,"min":1.139,"max":1.301,"cpu":4.38,"rss":265.0},{"scenario":"docs","generator":"douze","size":250,"runs":5,"ok":5,"median":0.249,"min":0.207,"max":0.281,"cpu":0.8,"rss":161.0},{"scenario":"docs","generator":"douze","size":4000,"runs":5,"ok":5,"median":2.622,"min":2.365,"max":2.953,"cpu":9.27,"rss":379.0},{"scenario":"docs","generator":"douze","size":8000,"runs":5,"ok":5,"median":4.773,"min":4.169,"max":5.039,"cpu":17.34,"rss":553.0},{"scenario":"docs","generator":"douze-warm","size":1000,"runs":5,"ok":5,"median":0.067,"min":0.065,"max":0.079,"cpu":0.13,"rss":120.0},{"scenario":"docs","generator":"douze-warm","size":16000,"runs":5,"ok":5,"median":0.771,"min":0.671,"max":0.88,"cpu":2.11,"rss":402.0},{"scenario":"docs","generator":"douze-warm","size":2000,"runs":5,"ok":5,"median":0.107,"min":0.097,"max":0.119,"cpu":0.23,"rss":132.0},{"scenario":"docs","generator":"douze-warm","size":250,"runs":5,"ok":5,"median":0.048,"min":0.041,"max":0.052,"cpu":0.06,"rss":96.0},{"scenario":"docs","generator":"douze-warm","size":4000,"runs":5,"ok":5,"median":0.208,"min":0.161,"max":0.241,"cpu":0.5,"rss":168.0},{"scenario":"docs","generator":"douze-warm","size":8000,"runs":5,"ok":5,"median":0.467,"min":0.345,"max":0.477,"cpu":1.17,"rss":285.0},{"scenario":"docs","generator":"eleventy","size":1000,"runs":5,"ok":5,"median":2.466,"min":2.279,"max":2.565,"cpu":3.15,"rss":318.0},{"scenario":"docs","generator":"eleventy","size":16000,"runs":5,"ok":5,"median":32.93,"min":32.424,"max":35.867,"cpu":40.52,"rss":2669.0},{"scenario":"docs","generator":"eleventy","size":2000,"runs":5,"ok":5,"median":4.093,"min":3.819,"max":4.718,"cpu":5.07,"rss":465.0},{"scenario":"docs","generator":"eleventy","size":250,"runs":5,"ok":5,"median":1.075,"min":1.033,"max":1.258,"cpu":1.41,"rss":183.0},{"scenario":"docs","generator":"eleventy","size":4000,"runs":5,"ok":5,"median":8.687,"min":7.708,"max":8.859,"cpu":10.52,"rss":727.0},{"scenario":"docs","generator":"eleventy","size":8000,"runs":5,"ok":5,"median":17.016,"min":16.484,"max":17.763,"cpu":20.68,"rss":1366.0},{"scenario":"docs","generator":"hugo","size":1000,"runs":5,"ok":5,"median":1.342,"min":1.323,"max":1.537,"cpu":4.91,"rss":364.0},{"scenario":"docs","generator":"hugo","size":16000,"runs":5,"ok":5,"median":21.299,"min":20.185,"max":23.081,"cpu":80.23,"rss":3948.0},{"scenario":"docs","generator":"hugo","size":2000,"runs":5,"ok":5,"median":2.579,"min":2.299,"max":2.85,"cpu":9.47,"rss":680.0},{"scenario":"docs","generator":"hugo","size":250,"runs":5,"ok":5,"median":0.427,"min":0.387,"max":0.501,"cpu":1.33,"rss":145.0},{"scenario":"docs","generator":"hugo","size":4000,"runs":5,"ok":5,"median":5.603,"min":5.107,"max":6.141,"cpu":20.88,"rss":1232.0},{"scenario":"docs","generator":"hugo","size":8000,"runs":5,"ok":5,"median":10.451,"min":10.038,"max":10.862,"cpu":39.31,"rss":2422.0},{"scenario":"docs","generator":"jekyll","size":1000,"runs":5,"ok":5,"median":8.381,"min":8.012,"max":8.636,"cpu":8.34,"rss":131.0},{"scenario":"docs","generator":"jekyll","size":16000,"runs":5,"ok":5,"median":123.574,"min":118.729,"max":129.271,"cpu":123.36,"rss":1120.0},{"scenario":"docs","generator":"jekyll","size":2000,"runs":5,"ok":5,"median":15.816,"min":15.207,"max":17.492,"cpu":15.78,"rss":198.0},{"scenario":"docs","generator":"jekyll","size":250,"runs":5,"ok":5,"median":2.792,"min":2.47,"max":2.974,"cpu":2.77,"rss":81.0},{"scenario":"docs","generator":"jekyll","size":4000,"runs":5,"ok":5,"median":31.241,"min":30.88,"max":32.832,"cpu":31.11,"rss":333.0},{"scenario":"docs","generator":"jekyll","size":8000,"runs":5,"ok":5,"median":66.146,"min":61.967,"max":68.243,"cpu":64.17,"rss":590.0},{"scenario":"docs","generator":"jekyll-warm","size":1000,"runs":5,"ok":5,"median":0.536,"min":0.489,"max":0.578,"cpu":0.52,"rss":68.0},{"scenario":"docs","generator":"jekyll-warm","size":16000,"runs":5,"ok":5,"median":3.786,"min":3.174,"max":4.191,"cpu":3.51,"rss":346.0},{"scenario":"docs","generator":"jekyll-warm","size":2000,"runs":5,"ok":5,"median":0.802,"min":0.586,"max":0.817,"cpu":0.78,"rss":91.0},{"scenario":"docs","generator":"jekyll-warm","size":250,"runs":5,"ok":5,"median":0.466,"min":0.366,"max":0.501,"cpu":0.44,"rss":51.0},{"scenario":"docs","generator":"jekyll-warm","size":4000,"runs":5,"ok":5,"median":1.126,"min":0.9,"max":1.177,"cpu":1.11,"rss":132.0},{"scenario":"docs","generator":"jekyll-warm","size":8000,"runs":5,"ok":5,"median":1.889,"min":1.608,"max":1.95,"cpu":1.78,"rss":204.0},{"scenario":"docs","generator":"kiji","size":1000,"runs":5,"ok":5,"median":2.73,"min":2.626,"max":3.352,"cpu":5.53,"rss":382.0},{"scenario":"docs","generator":"kiji","size":16000,"runs":5,"ok":5,"median":11.909,"min":11.319,"max":11.934,"cpu":33.12,"rss":1069.0},{"scenario":"docs","generator":"kiji","size":2000,"runs":5,"ok":5,"median":3.261,"min":2.895,"max":3.726,"cpu":7.11,"rss":437.0},{"scenario":"docs","generator":"kiji","size":250,"runs":5,"ok":5,"median":2.027,"min":1.85,"max":2.16,"cpu":3.31,"rss":370.0},{"scenario":"docs","generator":"kiji","size":4000,"runs":5,"ok":5,"median":5.466,"min":4.599,"max":6.004,"cpu":14.4,"rss":542.0},{"scenario":"docs","generator":"kiji","size":8000,"runs":5,"ok":5,"median":6.557,"min":6.354,"max":6.98,"cpu":17.83,"rss":720.0},{"scenario":"docs","generator":"kiji-clean","size":1000,"runs":5,"ok":5,"median":3.339,"min":3.283,"max":4.416,"cpu":6.03,"rss":388.0},{"scenario":"docs","generator":"kiji-clean","size":16000,"runs":5,"ok":5,"median":11.657,"min":10.769,"max":12.549,"cpu":30.81,"rss":1089.0},{"scenario":"docs","generator":"kiji-clean","size":2000,"runs":5,"ok":5,"median":3.739,"min":3.51,"max":4.531,"cpu":7.65,"rss":454.0},{"scenario":"docs","generator":"kiji-clean","size":250,"runs":5,"ok":5,"median":2.512,"min":2.209,"max":2.777,"cpu":3.62,"rss":370.0},{"scenario":"docs","generator":"kiji-clean","size":4000,"runs":5,"ok":5,"median":5.611,"min":4.93,"max":6.257,"cpu":13.55,"rss":540.0},{"scenario":"docs","generator":"kiji-clean","size":8000,"runs":5,"ok":5,"median":8.157,"min":7.357,"max":8.555,"cpu":19.89,"rss":719.0},{"scenario":"docs","generator":"kiji-compile","size":1000,"runs":5,"ok":5,"median":2.948,"min":2.716,"max":2.965,"cpu":5.75,"rss":382.0},{"scenario":"docs","generator":"kiji-compile","size":16000,"runs":5,"ok":5,"median":11.963,"min":10.605,"max":14.374,"cpu":32.31,"rss":1072.0},{"scenario":"docs","generator":"kiji-compile","size":2000,"runs":5,"ok":5,"median":3.263,"min":3.093,"max":3.353,"cpu":6.96,"rss":438.0},{"scenario":"docs","generator":"kiji-compile","size":250,"runs":5,"ok":5,"median":2.122,"min":1.956,"max":2.362,"cpu":3.43,"rss":372.0},{"scenario":"docs","generator":"kiji-compile","size":4000,"runs":5,"ok":5,"median":5.471,"min":5.022,"max":5.779,"cpu":13.48,"rss":542.0},{"scenario":"docs","generator":"kiji-compile","size":8000,"runs":5,"ok":5,"median":7.392,"min":6.313,"max":7.942,"cpu":20.01,"rss":720.0},{"scenario":"docs","generator":"kiji-gen","size":1000,"runs":5,"ok":5,"median":1.261,"min":1.118,"max":1.508,"cpu":4.06,"rss":381.0},{"scenario":"docs","generator":"kiji-gen","size":16000,"runs":5,"ok":5,"median":8.817,"min":8.231,"max":9.334,"cpu":29.17,"rss":1071.0},{"scenario":"docs","generator":"kiji-gen","size":2000,"runs":5,"ok":5,"median":1.688,"min":1.635,"max":1.807,"cpu":5.5,"rss":438.0},{"scenario":"docs","generator":"kiji-gen","size":250,"runs":5,"ok":5,"median":0.674,"min":0.603,"max":0.722,"cpu":1.84,"rss":372.0},{"scenario":"docs","generator":"kiji-gen","size":4000,"runs":5,"ok":5,"median":3.521,"min":2.828,"max":3.635,"cpu":11.91,"rss":536.0},{"scenario":"docs","generator":"kiji-gen","size":8000,"runs":5,"ok":5,"median":5.126,"min":4.629,"max":5.518,"cpu":17.47,"rss":719.0},{"scenario":"docs","generator":"kiji-warm","size":1000,"runs":5,"ok":5,"median":0.306,"min":0.286,"max":0.317,"cpu":0.69,"rss":210.0},{"scenario":"docs","generator":"kiji-warm","size":16000,"runs":5,"ok":5,"median":1.68,"min":1.652,"max":1.888,"cpu":4.12,"rss":964.0},{"scenario":"docs","generator":"kiji-warm","size":2000,"runs":5,"ok":5,"median":0.423,"min":0.363,"max":0.439,"cpu":0.99,"rss":314.0},{"scenario":"docs","generator":"kiji-warm","size":250,"runs":5,"ok":5,"median":0.227,"min":0.216,"max":0.24,"cpu":0.47,"rss":130.0},{"scenario":"docs","generator":"kiji-warm","size":4000,"runs":5,"ok":5,"median":0.632,"min":0.619,"max":0.646,"cpu":1.64,"rss":465.0},{"scenario":"docs","generator":"kiji-warm","size":8000,"runs":5,"ok":5,"median":1.006,"min":0.905,"max":1.095,"cpu":2.52,"rss":644.0}],"environment":{"date":"2026-12-05T22:48:40Z","cpu":"Intel(R) Xeon(R) Processor @ 2.30GHz, 4 logical processors, 15.7 GB","kernel":"Linux 6.18.44-fc-v1252","dotnet":"10.0.404","node":"v24.22.1","ruby":"ruby 3.3.6 (2024-11-05 revision 75015d4c1f) [x86_64-linux]","hugo":"hugo v0.168.0-e27a6760c5547237f87d353aebe0580feadb20f4+extended linux/amd64 BuildDate=2026-10-13T16:42:50Z VendorInfo=gohugoio","douze":"0.5.4+c29a5852486b1c1adcb443b7b8b932dfc8188534","kiji":"0.0.0-preview.0.56 from 59098251c76c0cd7e4e6e7c94085864133d6cb32","pinned Node":"24.22.1","pinned Hugo":"0.168.0","pinned Douze":"0.5.4","pinned DouzeCommit":"c29a5852486b1c1adcb443b7b8b932dfc8188534","pinned BenchCommit":"fbda1c16fdf9d06bc2a3d785207a05c5c7f3b148","pinned Eleventy":"3.1.7","pinned EleventyBaseBlog":"cf0cc1f1b5972d9d7d06b9a0f0488e61839f3207","pinned EleventySyntaxHighlight":"5.0.2","pinned MarkdownItAnchor":"10.0.0","pinned Astro":"7.4.0","pinned Jekyll":"4.4.1","pinned Minima":"2.5.2","pinned BlazorStatic":"1.0.0-beta.17","pinned Tint":"0.3.0"}}</script>
+<script>
+{
+const D=JSON.parse(document.getElementById("bench-data").textContent);
+const R=D.rows,E=D.environment;
+const S=[
+{id:'kiji',name:'Kiji',gen:'kiji-gen',build:'kiji-clean',warm:'kiji-warm'},
+{id:'hugo',name:'Hugo',gen:'hugo',build:'hugo'},
+{id:'eleventy',name:'Eleventy',gen:'eleventy',build:'eleventy'},
+{id:'astro',name:'Astro',gen:'astro',build:'astro',warm:'astro-warm'},
+{id:'jekyll',name:'Jekyll',gen:'jekyll',build:'jekyll',warm:'jekyll-warm'},
+{id:'blazorstatic',name:'BlazorStatic',gen:'blazorstatic-gen',build:'blazorstatic-clean'}
+];
+const NAMES={'kiji-gen':'Kiji 生成のみ','kiji':'Kiji dotnet publish（ビルド済み）','kiji-compile':'Kiji dotnet publish（再コンパイル）','kiji-clean':'Kiji dotnet publish（クリーン）','kiji-warm':'Kiji 変更なし','blazorstatic-gen':'BlazorStatic 生成のみ','blazorstatic':'BlazorStatic dotnet run（ビルド済み）','blazorstatic-compile':'BlazorStatic dotnet run（再コンパイル）','blazorstatic-clean':'BlazorStatic dotnet run（クリーン）','hugo':'Hugo','eleventy':'Eleventy','astro':'Astro','astro-warm':'Astro 変更なし','jekyll':'Jekyll','jekyll-warm':'Jekyll 変更なし'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=n=>Number(n).toLocaleString('ja-JP');
+const fmt=x=>x>=100?x.toFixed(0):x>=10?x.toFixed(1):x.toFixed(2);
+const get=(sc,g,n)=>R.find(r=>r.scenario===sc&&r.generator===g&&r.size===n);
+const sizes=sc=>[...new Set(R.filter(r=>r.scenario===sc).map(r=>r.size))].sort((a,b)=>a-b);
+const SC={docs:'ドキュメント',blog:'ブログ'};
+const st={sc:'docs',md:'gen'};
+const key=id=>`<span class="key" style="background:var(--c-${id})"></span>`;
+
+for(const el of document.querySelectorAll('[data-v]')){const [sc,g,n]=el.dataset.v.split('|');const r=get(sc,g,+n);el.textContent=r&&r.ok?fmt(r.median)+' 秒':'—'}
+for(const el of document.querySelectorAll('[data-r]')){const [sc,a,b,n]=el.dataset.r.split('|');const x=get(sc,a,+n),y=get(sc,b,+n);el.textContent=x&&y&&x.ok&&y.ok?(x.median/y.median).toFixed(1)+' 倍':'—'}
+document.getElementById('meta').textContent=`計測 2026 年 12 月 5〜6 日、${E.cpu||''}、各点は 5 回の中央値`;
+
+function lineChart(fig,cfg){
+  const svg=fig.querySelector('svg'),tip=fig.querySelector('.tip'),cross=fig.querySelector('.cross');
+  let g=null,idx=-1;
+  function lines(){const c=cfg();return {c,ls:c.series.map(s=>({...s,pts:sizes(c.sc).map(n=>{const r=get(c.sc,s.v,n);return {n,r,y:r&&r.ok?r.median:null}})})).filter(s=>s.pts.some(p=>p.r))}}
+  function draw(){
+    const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+    const {c,ls}=lines(),xs=sizes(c.sc),narrow=W<520;
+    const m={l:46,r:narrow?78:132,t:14,b:40};
+    const vals=ls.flatMap(s=>s.pts.filter(p=>p.y!=null).map(p=>p.y));
+    const lo=Math.min(...vals)/1.3,hi=Math.max(...vals)*1.3,lx0=Math.log(xs[0]),lx1=Math.log(xs.at(-1));
+    const X=n=>m.l+(Math.log(n)-lx0)/(lx1-lx0)*(W-m.l-m.r);
+    const Y=v=>m.t+(1-(Math.log(v)-Math.log(lo))/(Math.log(hi)-Math.log(lo)))*(H-m.t-m.b);
+    let o='';
+    for(const t of [0.02,0.05,0.1,0.2,0.5,1,2,5,10,20,50,100,200,500].filter(t=>t>=lo&&t<=hi)){o+=`<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${m.l-8}" y="${Y(t)+4}" text-anchor="end">${t}</text>`}
+    o+=`<line class="base" x1="${m.l}" x2="${W-m.r}" y1="${H-m.b}" y2="${H-m.b}"/>`;
+    const shown=[];for(const n of [...xs].reverse()){if(shown.every(k=>Math.abs(X(k)-X(n))>=(narrow?52:64)))shown.push(n)}for(const n of shown)o+=`<text x="${X(n)}" y="${H-m.b+22}" text-anchor="middle">${nf(n)}</text>`;
+    const order=[...ls].sort((a,b)=>(a.id==='kiji')-(b.id==='kiji'));
+    for(const s of order){
+      let d='',on=false;
+      for(const p of s.pts){if(p.y==null){on=false;continue}d+=`${on?'L':'M'}${X(p.n).toFixed(1)},${Y(p.y).toFixed(1)}`;on=true}
+      o+=`<path d="${d}" fill="none" stroke="var(--c-${s.id})" stroke-width="${s.id==='kiji'?3:2}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      for(const p of s.pts){if(p.y!=null)o+=`<circle cx="${X(p.n)}" cy="${Y(p.y)}" r="4" fill="var(--c-${s.id})" stroke="var(--bg)" stroke-width="2"/>`;else if(p.r)o+=`<text x="${X(p.n)}" y="${m.t+10}" text-anchor="middle" class="lab">×</text>`}
+    }
+    const labs=ls.map(s=>{const p=[...s.pts].reverse().find(q=>q.y!=null);return {s,p,py:Y(p.y),y:Y(p.y)}}).sort((a,b)=>a.y-b.y);
+    for(let i=1;i<labs.length;i++)labs[i].y=Math.max(labs[i].y,labs[i-1].y+17);
+    const over=labs.length?labs.at(-1).y-(H-m.b-4):0;if(over>0)for(const l of labs)l.y-=over;
+    for(let i=labs.length-2;i>=0;i--)labs[i].y=Math.min(labs[i].y,labs[i+1].y-17);
+    const lx=W-m.r+10;
+    for(const l of labs){
+      const px=X(l.p.n);
+      o+=`<polyline points="${px+6},${l.py} ${lx-14},${l.py} ${lx-4},${l.y}" fill="none" stroke="var(--axis)" stroke-width="1"/>`;
+      o+=`<rect x="${lx}" y="${l.y-1.5}" width="10" height="3" rx="1.5" fill="var(--c-${l.s.id})"/>`;
+      o+=`<text class="lab" x="${lx+14}" y="${l.y+4.5}">${narrow?'':esc(l.s.name)+' '}${fmt(l.p.y)}</text>`;
+    }
+    svg.innerHTML=o;g={xs,X,c,ls};
+    if(idx>=0)show(idx);
+  }
+  function show(i){
+    if(!g)return;idx=Math.max(0,Math.min(g.xs.length-1,i));const n=g.xs[idx],x=g.X(n);
+    cross.style.display='block';cross.style.left=x+'px';
+    const rows=g.ls.map(s=>({s,p:s.pts.find(q=>q.n===n)})).filter(o=>o.p&&o.p.r).sort((a,b)=>(a.p.y??1e9)-(b.p.y??1e9));
+    tip.innerHTML=`<div><span>${nf(n)} ページ</span></div>`+rows.map(o=>`<div>${key(o.s.id)}<b>${o.p.y!=null?fmt(o.p.y)+' 秒':'失敗'}</b><span>${esc(o.s.name)}</span></div>`).join('');
+    tip.style.display='block';const w=tip.offsetWidth,W=svg.clientWidth;tip.style.left=(x+12+w>W?Math.max(0,x-12-w):x+12)+'px';
+  }
+  function hide(){idx=-1;tip.style.display='none';cross.style.display='none'}
+  svg.addEventListener('pointermove',e=>{if(!g)return;const x=e.clientX-svg.getBoundingClientRect().left;let b=0;g.xs.forEach((n,i)=>{if(Math.abs(g.X(n)-x)<Math.abs(g.X(g.xs[b])-x))b=i});show(b)});
+  svg.addEventListener('pointerleave',hide);
+  svg.addEventListener('blur',hide);
+  svg.addEventListener('focus',()=>show(g?g.xs.length-1:0));
+  svg.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){show(idx+1);e.preventDefault()}if(e.key==='ArrowLeft'){show(idx-1);e.preventDefault()}});
+  const ro=new ResizeObserver(draw);ro.observe(svg);
+  return draw;
+}
+
+function table(sc,series){
+  const xs=sizes(sc);
+  return `<table><thead><tr><th>ツール</th>${xs.map(n=>`<th class="num">${nf(n)}</th>`).join('')}</tr></thead><tbody>`+series.map(s=>`<tr><td>${esc(s.name)}</td>${xs.map(n=>{const r=get(sc,s.v,n);return `<td class="num">${!r?'—':r.ok?fmt(r.median):'失敗'}</td>`}).join('')}</tr>`).join('')+`</tbody></table><p class="note">中央値、秒。列はページ数。</p>`;
+}
+const legend=(el,series)=>{el.innerHTML=series.map(s=>`<span>${key(s.id)}${esc(s.name)}</span>`).join('')};
+
+const mainSeries=()=>S.map(s=>({id:s.id,name:s.name,v:s[st.md]}));
+const drawMain=lineChart(document.getElementById('fig-main'),()=>({sc:st.sc,series:mainSeries()}));
+const warmSeries=S.filter(s=>s.warm).map(s=>({id:s.id,name:s.name,v:s.warm}));
+lineChart(document.getElementById('fig-warm'),()=>({sc:'docs',series:warmSeries}));
+legend(document.getElementById('legend-main'),S);
+legend(document.getElementById('legend-warm'),warmSeries);
+document.getElementById('tbl-warm').innerHTML=table('docs',warmSeries);
+
+function failures(sc,series){return series.flatMap(s=>R.filter(r=>r.scenario===sc&&r.generator===s.v&&!r.ok).map(r=>`${s.name} は ${nf(r.size)} ページで失敗した`))}
+
+function render(){
+  for(const [k,v] of [['sc-docs',st.sc==='docs'],['sc-blog',st.sc==='blog'],['md-gen',st.md==='gen'],['md-build',st.md==='build']])document.getElementById(k).setAttribute('aria-pressed',v);
+  drawMain();
+  const ser=mainSeries(),xs=sizes(st.sc),N=xs.at(-1),f=failures(st.sc,ser);
+  document.getElementById('cap-main').textContent=`${SC[st.sc]}のシナリオ。縦軸は所要時間（秒、対数）、横軸はページ数（対数）。各点は 5 回の中央値。${st.md==='build'?'Kiji と BlazorStatic はクリーンビルドの時間で、他の 4 ツールは両方の表示で同じ値。':'Kiji と BlazorStatic はビルドを含まない。'}${f.length?f.join('。')+'（×印）。':''}`;
+  document.getElementById('tbl-main').innerHTML=table(st.sc,ser);
+  const k=get(st.sc,S[0][st.md],N);
+  const rows=ser.map(s=>({s,r:get(st.sc,s.v,N)})).filter(o=>o.r).sort((a,b)=>(a.r.ok?a.r.median:1e9)-(b.r.ok?b.r.median:1e9));
+  document.getElementById('figs').innerHTML=`<h3>${nf(N)} ページの${SC[st.sc]}</h3><p class="sub">${st.md==='build'?'ビルド込み':'生成のみ'}、中央値。右列は Kiji に対する倍率。</p>`+rows.map(o=>`<div class="row${o.s.id==='kiji'?' me':''}"><span class="n">${key(o.s.id)}${esc(o.s.name)}</span><span class="v">${o.r.ok?fmt(o.r.median)+' 秒':'失敗'}</span><span class="x">${o.s.id==='kiji'?'基準':o.r.ok&&k&&k.ok?'×'+(o.r.median/k.median).toFixed(1):'—'}</span></div>`).join('');
+  const groups=[['Kiji','kiji',[['生成のみ','kiji-gen'],['dotnet publish（ビルド済み）','kiji'],['dotnet publish（再コンパイル）','kiji-compile'],['dotnet publish（クリーン）','kiji-clean']]],['BlazorStatic','blazorstatic',[['生成のみ','blazorstatic-gen'],['dotnet run（ビルド済み）','blazorstatic'],['dotnet run（再コンパイル）','blazorstatic-compile'],['dotnet run（クリーン）','blazorstatic-clean']]]];
+  const bmax=Math.max(...groups.flatMap(gr=>gr[2].map(([,v])=>get(st.sc,v,N)?.median||0)));
+  document.getElementById('bars-build').innerHTML=groups.map(([name,id,items])=>`<div class="bar g">${esc(name)}</div>`+items.map(([l,v])=>{const r=get(st.sc,v,N);return `<div class="bar"><span>${esc(l)}</span><i style="width:${r&&r.ok?r.median/bmax*100:0}%;background:var(--c-${id})"></i><b>${r&&r.ok?fmt(r.median)+' 秒':'—'}</b></div>`}).join('')).join('');
+  const kg=get(st.sc,'kiji-gen',N),kc=get(st.sc,'kiji-clean',N),bg=get(st.sc,'blazorstatic-gen',N),bc=get(st.sc,'blazorstatic-clean',N);
+  document.getElementById('cap-build').textContent=`${nf(N)} ページの${SC[st.sc]}、中央値。クリーンビルドが生成に足した時間は、Kiji が ${fmt(kc.median-kg.median)} 秒、BlazorStatic が ${fmt(bc.median-bg.median)} 秒。上の切り替えでシナリオを変えられる。`;
+  const mem=S.map(s=>({s,r:get(st.sc,s.gen,N)})).filter(o=>o.r);
+  const mmax=Math.max(...mem.map(o=>o.r.rss||0));
+  document.getElementById('bars-mem').innerHTML=`<div class="bar h"><span>ツール</span><span></span><span class="w">ピーク RSS</span><span class="w">並列度</span></div>`+mem.map(o=>`<div class="bar"><span class="n">${esc(o.s.name)}</span><i style="width:${o.r.ok?o.r.rss/mmax*100:0}%;background:var(--c-${o.s.id})"></i><b>${o.r.ok?nf(o.r.rss)+' MB':'失敗'}</b><span class="w"><span class="pl">並列度 </span>${o.r.ok?(o.r.cpu/o.r.median).toFixed(1):'—'}</span></div>`).join('');
+  document.getElementById('cap-mem').textContent=`${nf(N)} ページの${SC[st.sc]}、5 回の中央値。`;
+}
+for(const [id,k,v] of [['sc-docs','sc','docs'],['sc-blog','sc','blog'],['md-gen','md','gen'],['md-build','md','build']])document.getElementById(id).addEventListener('click',()=>{st[k]=v;render()});
+render();
+
+const env=[['CPU',E.cpu],['カーネル',E.kernel],['.NET SDK',E.dotnet],['Node.js',E.node],['Ruby',E.ruby],['Kiji パッケージ',E.kiji]];
+document.querySelector('#tbl-env tbody').innerHTML=env.filter(r=>r[1]).map(([k,v])=>`<tr><td data-l="項目">${esc(k)}</td><td data-l="値">${esc(v)}</td></tr>`).join('');
+const P=k=>E['pinned '+k]||'';
+const tools=[['Kiji',(E.kiji||'').split(' ')[0],'Tint '+P('Tint')+'（Markdig 拡張）','dotnet publish -c Release'],['Hugo',P('Hugo')+' extended','Chroma','hugo'],['Eleventy',P('Eleventy')+'（eleventy-base-blog）','Prism（eleventy-plugin-syntaxhighlight '+P('EleventySyntaxHighlight')+'）','npx @11ty/eleventy'],['Astro',P('Astro'),'Shiki','npx astro build'],['Jekyll',P('Jekyll')+'（minima '+P('Minima')+'）','Rouge','bundle exec jekyll build'],['BlazorStatic',P('BlazorStatic'),'Tint '+P('Tint')+'（Markdig 拡張）','dotnet run -c Release']];
+document.querySelector('#tbl-tools tbody').innerHTML=tools.map(t=>`<tr><td data-l="ツール">${esc(t[0])}</td><td data-l="バージョン">${esc(t[1])}</td><td data-l="ハイライト">${esc(t[2])}</td><td data-l="コマンド"><code>${esc(t[3])}</code></td></tr>`).join('');
+
+const all=R.filter(r=>r.generator in NAMES).sort((a,b)=>a.scenario.localeCompare(b.scenario)||a.size-b.size||(a.median??1e9)-(b.median??1e9));
+document.getElementById('tbl-all').innerHTML=`<table class="stack"><thead><tr><th>シナリオ</th><th class="num">ページ</th><th>計測対象</th><th class="num">中央値 秒</th><th class="num">範囲 秒</th><th class="num">成功</th><th class="num">CPU 秒</th><th class="num">RSS MB</th></tr></thead><tbody>`+all.map(r=>`<tr><td data-l="シナリオ">${SC[r.scenario]}</td><td class="num" data-l="ページ">${nf(r.size)}</td><td data-l="計測対象">${esc(NAMES[r.generator])}</td><td class="num" data-l="中央値 秒">${r.ok?fmt(r.median):'失敗'}</td><td class="num" data-l="範囲 秒">${r.ok?fmt(r.min)+'〜'+fmt(r.max):''}</td><td class="num" data-l="成功">${r.ok}/${r.runs}</td><td class="num" data-l="CPU 秒">${r.cpu??''}</td><td class="num" data-l="RSS MB">${r.rss!=null?nf(r.rss):''}</td></tr>`).join('')+`</tbody></table>`;
+}
+</script>
+</body>
+</html>

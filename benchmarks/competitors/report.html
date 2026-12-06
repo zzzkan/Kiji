@@ -77,10 +77,13 @@ svg .lab{fill:var(--ink)}
 .bar.g{margin-top:12px;font-weight:600;font-size:15px;display:block}
 .bar .w{color:var(--mute);font-size:14px;text-align:right;white-space:nowrap}
 .mem .bar{grid-template-columns:minmax(7em,10em) minmax(0,1fr) 6em 4.5em}
-@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) 5em;font-size:14px}.bar i{grid-column:1/-1;grid-row:2}.mem .bar{grid-template-columns:minmax(0,1fr) 5.5em 4em}.mem .bar i{grid-column:1/-1}}
+.bar.h{font-size:13px;color:var(--mute)}
+.pl{display:none}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) 5em;font-size:14px}.bar i{grid-column:1/-1;grid-row:2}.mem .bar{grid-template-columns:minmax(0,1fr) 5.5em 5.5em}.mem .bar i{grid-column:1/-1}.bar.h{display:none}.pl{display:inline}}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}
 th{font-weight:600}
+#method td:first-child,#tbl-tools td:first-child,#tbl-tools code{white-space:nowrap}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .scroll{overflow-x:auto}
 details{margin-top:12px}
@@ -96,8 +99,8 @@ li{margin-bottom:6px}
 <body>
 <header class="band top">
 <div class="wrap">
-<h1>コード例の多いドキュメントサイトでは Kiji が最も速く、短い記事のブログでは Hugo が先行する</h1>
-<p class="lede">Kiji を Hugo、Eleventy、Astro、Jekyll、BlazorStatic と同じマシン、同じ原稿で計測した。16,000 ページのドキュメントサイトを、Kiji は <b data-v="docs|kiji-gen|16000"></b>で生成した。Hugo の <b data-r="docs|hugo|kiji-gen|16000"></b>、BlazorStatic の <b data-r="docs|blazorstatic-gen|kiji-gen|16000"></b> の速さである。復元とコンパイルから始めるクリーンビルドでも <b data-v="docs|kiji-clean|16000"></b>で終わる。一方、1 KB 程度の記事が並ぶブログでは、どの規模でも Hugo が Kiji より速い。</p>
+<h1>コード例の多いドキュメントサイトでは 2,000 ページ以上で Kiji の生成が最も速く、短い記事のブログでは Hugo が先行する</h1>
+<p class="lede">Kiji を Hugo、Eleventy、Astro、Jekyll、BlazorStatic と同じマシン、同じ原稿で計測した。16,000 ページのドキュメントサイトを、Kiji は <b data-v="docs|kiji-gen|16000"></b>で生成した。Hugo の <b data-r="docs|hugo|kiji-gen|16000"></b>、BlazorStatic の <b data-r="docs|blazorstatic-gen|kiji-gen|16000"></b>の速さである。パッケージの復元とコンパイルから始めるクリーンビルドでも <b data-v="docs|kiji-clean|16000"></b>で終わる。ビルドを含めると、Kiji が Hugo に追いつくのは 4,000 ページ、上回るのは 8,000 ページからである。1 KB 程度の記事が並ぶブログでは、どの規模でも Hugo の中央値が Kiji より小さい。BlazorStatic には、すべての規模で Kiji が速い。</p>
 <p class="meta" id="meta"></p>
 <div class="lead">
 <div>
@@ -122,15 +125,15 @@ li{margin-bottom:6px}
 <div class="two">
 <div>
 <h3>ブログ：短い記事が並ぶサイト</h3>
-<p>原稿は Zach Leatherman の <a href="https://github.com/zachleat/bench-framework-markdown">bench-framework-markdown</a> にある Markdown 記事で、1 記事は平均約 1 KB（タイトルと 3 段落ほどの文章）である。250、500、1,000、2,000、4,000 記事で計測した。</p>
+<p>原稿は Zach Leatherman の <a href="https://github.com/zachleat/bench-framework-markdown">bench-framework-markdown</a> にある Markdown 記事で、1 記事は平均約 1 KB（タイトルと 3 段落ほどの文章）である。250、500、1,000、2,000、4,000 記事で計測した。Kiji と BlazorStatic の実装は次のページを生成する。</p>
 <ul><li>記事ごとのページ（前後の記事へのリンク付き）</li><li>トップページ、記事一覧、タグ一覧、About ページ</li><li>RSS フィードとサイトマップ</li></ul>
-<p class="note">各回の出力について、全記事のページが存在することを確かめた。</p>
+<p class="note">検証では、どのツールについても各回の出力に全記事のページがあることを確かめた。</p>
 </div>
 <div>
 <h3>ドキュメント：コード例の多い技術文書</h3>
-<p>Douze のベンチマークの生成スクリプトで作った原稿で、1 ページは約 8 KB である。見出し、箇条書き、インラインコードのほかに、平均 4.5 個のコードブロックを含む。言語は JavaScript、TypeScript、C#、YAML、Bash、JSON、HTML の 7 種類である。250 から 16,000 ページまで計測した。</p>
+<p>Douze のベンチマークの生成スクリプトで作った原稿で、1 ページは約 8 KB である。見出し、箇条書き、インラインコードのほかに、平均 4.5 個のコードブロックを含む。言語は JavaScript、TypeScript、C#、YAML、Bash、JSON、HTML の 7 種類である。250 から 16,000 ページまで計測した。各ページには次の要素がある。</p>
 <ul><li>ページごとに、ビルド時のシンタックスハイライト、<code>h2</code> の <code>id</code>、目次</li><li>JSON から読むサイドバー</li></ul>
-<p class="note">各回の出力について、全ページにハイライト済みのトークンと <code>h2</code> の <code>id</code> があることを確かめた。</p>
+<p class="note">検証では、どのツールについても各回の出力の全ページに、ハイライト済みのトークンと <code>h2</code> の <code>id</code> があることを確かめた。目次とサイドバーは検証の対象外である。</p>
 </div>
 </div>
 </div></section>
@@ -146,7 +149,7 @@ li{margin-bottom:6px}
 <h2>変更なしの再ビルド：前回の結果を再利用できるツール</h2>
 <div class="two">
 <div>
-<p>原稿を変えずにもう一度ビルドしたときの時間である。Kiji は前回の生成結果をキャッシュから再利用し、変わっていないページを描画しない。Astro はデータストアを、Jekyll は <code>--incremental</code> を使う。Hugo と Eleventy にも開発サーバー向けの差分ビルドはあるが、このベンチマークでは計測していない。BlazorStatic は毎回すべてのページを描画する。</p>
+<p>原稿を変えずにもう一度ビルドしたときの時間である。Kiji は前回の生成結果をキャッシュから再利用し、変わっていないページを描画しない。Astro はデータストアを、Jekyll は <code>--incremental</code> を使う。Hugo と Eleventy の再ビルドは、このベンチマークでは計測していない。BlazorStatic は毎回すべてのページを描画する。</p>
 <p class="note">ドキュメントのシナリオのみ。Astro は 16,000 ページで失敗した。</p>
 </div>
 <div>
@@ -169,7 +172,7 @@ li{margin-bottom:6px}
 <div class="two">
 <div>
 <h3>マシンとランタイム</h3>
-<div class="scroll"><table class="stack" id="tbl-env"><thead><tr><th>項目</th><th>値</th></tr></thead><tbody></tbody></table></div>
+<div class="scroll"><table id="tbl-env"><thead><tr><th>項目</th><th>値</th></tr></thead><tbody></tbody></table></div>
 <p class="note">すべてのツールを同じ仮想マシンの同じディスクで直接実行した。コンテナは使っていない。</p>
 </div>
 <div>
@@ -211,6 +214,7 @@ li{margin-bottom:6px}
 <li>コンパイラサーバーと NuGet のキャッシュは、回をまたいで温まったままである。「クリーン」は、作者の手元で 2 回目以降に行うクリーンビルドに相当し、初めてのマシンでのビルドとは異なる。</li>
 <li>Ruby はシステムの 3.3.6 を使った。Douze のベンチマークは 3.4.11 を指定している。</li>
 <li>BlazorStatic はテンプレート標準の <code>appsettings.json</code> を使い、ASP.NET Core のログを Warning に抑えている。</li>
+<li>同じ規模の計測対象は交互に実行したが、規模ごとの計測は 2 日にわたる別々の実行で行った。実行をまたぐと、同じツールでも時間が最大で 2 割ほど変わる（Hugo の 8,000 ページは 10.45 秒と、確認のための再計測で 12.80 秒）。同じ規模の中での比較は確かだが、隣り合う規模のあいだの曲線の形は細かく読まないほうがよい。</li>
 <li>計測したのは Linux の仮想マシン 1 台だけである。Windows、macOS、ほかのストレージでは計測していない。16,000 ページの規模では、ディスクへの書き戻しが追いつかず回ごとの時間がばらつく。</li>
 </ul>
 </div></section>
@@ -232,10 +236,10 @@ dotnet pwsh benchmarks/competitors/New-Report.ps1</code></pre>
 <details><summary>表を開く</summary><div class="scroll" id="tbl-all"></div></details>
 </div></section>
 
-<script id="data" type="application/json">__DATA__</script>
+<script id="bench-data" type="application/json">__DATA__</script>
 <script>
 {
-const D=JSON.parse(document.getElementById('data').textContent);
+const D=JSON.parse(document.getElementById("bench-data").textContent);
 const R=D.rows,E=D.environment;
 const S=[
 {id:'kiji',name:'Kiji',gen:'kiji-gen',build:'kiji-clean',warm:'kiji-warm'},
@@ -257,7 +261,7 @@ const key=id=>`<span class="key" style="background:var(--c-${id})"></span>`;
 
 for(const el of document.querySelectorAll('[data-v]')){const [sc,g,n]=el.dataset.v.split('|');const r=get(sc,g,+n);el.textContent=r&&r.ok?fmt(r.median)+' 秒':'—'}
 for(const el of document.querySelectorAll('[data-r]')){const [sc,a,b,n]=el.dataset.r.split('|');const x=get(sc,a,+n),y=get(sc,b,+n);el.textContent=x&&y&&x.ok&&y.ok?(x.median/y.median).toFixed(1)+' 倍':'—'}
-document.getElementById('meta').textContent=`計測 ${(E.date||'').slice(0,10)}（UTC）、${E.cpu||''}`;
+document.getElementById('meta').textContent=`計測 2026 年 12 月 5〜6 日、${E.cpu||''}、各点は 5 回の中央値`;
 
 function lineChart(fig,cfg){
   const svg=fig.querySelector('svg'),tip=fig.querySelector('.tip'),cross=fig.querySelector('.cross');
@@ -274,7 +278,7 @@ function lineChart(fig,cfg){
     let o='';
     for(const t of [0.02,0.05,0.1,0.2,0.5,1,2,5,10,20,50,100,200,500].filter(t=>t>=lo&&t<=hi)){o+=`<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${m.l-8}" y="${Y(t)+4}" text-anchor="end">${t}</text>`}
     o+=`<line class="base" x1="${m.l}" x2="${W-m.r}" y1="${H-m.b}" y2="${H-m.b}"/>`;
-    xs.forEach((n,i)=>{if(narrow&&i%2&&i!==xs.length-1)return;o+=`<text x="${X(n)}" y="${H-m.b+22}" text-anchor="middle">${nf(n)}</text>`});
+    const shown=[];for(const n of [...xs].reverse()){if(shown.every(k=>Math.abs(X(k)-X(n))>=(narrow?52:64)))shown.push(n)}for(const n of shown)o+=`<text x="${X(n)}" y="${H-m.b+22}" text-anchor="middle">${nf(n)}</text>`;
     const order=[...ls].sort((a,b)=>(a.id==='kiji')-(b.id==='kiji'));
     for(const s of order){
       let d='',on=false;
@@ -345,7 +349,7 @@ function render(){
   document.getElementById('cap-build').textContent=`${nf(N)} ページの${SC[st.sc]}、中央値。クリーンビルドが生成に足した時間は、Kiji が ${fmt(kc.median-kg.median)} 秒、BlazorStatic が ${fmt(bc.median-bg.median)} 秒。上の切り替えでシナリオを変えられる。`;
   const mem=S.map(s=>({s,r:get(st.sc,s.gen,N)})).filter(o=>o.r);
   const mmax=Math.max(...mem.map(o=>o.r.rss||0));
-  document.getElementById('bars-mem').innerHTML=`<div class="bar" style="font-size:13px;color:var(--mute)"><span>ツール</span><span></span><span class="w">ピーク RSS</span><span class="w">並列度</span></div>`+mem.map(o=>`<div class="bar"><span class="n">${esc(o.s.name)}</span><i style="width:${o.r.ok?o.r.rss/mmax*100:0}%;background:var(--c-${o.s.id})"></i><b>${o.r.ok?nf(o.r.rss)+' MB':'失敗'}</b><span class="w">${o.r.ok?(o.r.cpu/o.r.median).toFixed(1):'—'}</span></div>`).join('');
+  document.getElementById('bars-mem').innerHTML=`<div class="bar h"><span>ツール</span><span></span><span class="w">ピーク RSS</span><span class="w">並列度</span></div>`+mem.map(o=>`<div class="bar"><span class="n">${esc(o.s.name)}</span><i style="width:${o.r.ok?o.r.rss/mmax*100:0}%;background:var(--c-${o.s.id})"></i><b>${o.r.ok?nf(o.r.rss)+' MB':'失敗'}</b><span class="w"><span class="pl">並列度 </span>${o.r.ok?(o.r.cpu/o.r.median).toFixed(1):'—'}</span></div>`).join('');
   document.getElementById('cap-mem').textContent=`${nf(N)} ページの${SC[st.sc]}、5 回の中央値。`;
 }
 for(const [id,k,v] of [['sc-docs','sc','docs'],['sc-blog','sc','blog'],['md-gen','md','gen'],['md-build','md','build']])document.getElementById(id).addEventListener('click',()=>{st[k]=v;render()});

@@ -8,10 +8,15 @@ output. The results in `results/` come from the commit named in `results/*-envir
 ```pwsh
 dotnet tool restore
 sudo apt-get install time
-dotnet pwsh benchmarks/competitors/Measure-Competitors.ps1 -Work <directory outside the repository> -Scenario blog
-dotnet pwsh benchmarks/competitors/Measure-Competitors.ps1 -Work <same directory> -Scenario docs
-dotnet pwsh benchmarks/competitors/Measure-Competitors.ps1 -Work <same directory> -Scenario docs -Sizes 16000 -Append
+dotnet pwsh benchmarks/competitors/Measure-Competitors.ps1 -Work <directory outside the repository> -Scenario blog -Sizes 250,500,1000,2000,4000
+dotnet pwsh benchmarks/competitors/Measure-Competitors.ps1 -Work <same directory> -Scenario docs -Sizes 250,1000,2000,4000
+dotnet pwsh benchmarks/competitors/Measure-Competitors.ps1 -Work <same directory> -Scenario docs -Sizes 8000,16000 -Append
+dotnet pwsh benchmarks/competitors/New-Report.ps1
 ```
+
+`New-Report.ps1` fills the template `report.html` with the result files and writes
+`results/report.html`, a Japanese report of the comparison against Hugo, Eleventy, Astro,
+Jekyll and BlazorStatic with charts by page count.
 
 ## Scenarios
 
@@ -74,7 +79,8 @@ validation is dropped for the remaining rounds and the larger sizes.
 ## Results
 
 Medians of five runs in seconds, on 4 logical processors (Xeon 2.3 GHz) and 15.7 GB, with
-Kiji at #101. The full tables, with ranges, CPU and peak RSS, are `results/blog.md` and
+Kiji at #101, at the sizes measured before 250, 500, 2,000 and 8,000 were added. The full
+tables, with every size, ranges, CPU and peak RSS, are `results/blog.md` and
 `results/docs.md`.
 
 Generation alone:

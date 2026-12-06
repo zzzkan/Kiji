@@ -10,7 +10,7 @@ namespace Kiji;
 public static class StaticSiteHostBuilderExtensions
 {
     /// <summary>Sets the site metadata, which every site needs. A later call replaces it.</summary>
-    public static IHostApplicationBuilder UseSiteInfo(this IHostApplicationBuilder builder, SiteInfo siteInfo)
+    public static HostApplicationBuilder UseSiteInfo(this HostApplicationBuilder builder, SiteInfo siteInfo)
     {
         var context = SiteBuilderContext.Get(builder);
         ArgumentNullException.ThrowIfNull(siteInfo);
@@ -24,8 +24,8 @@ public static class StaticSiteHostBuilderExtensions
         return builder;
     }
 
-    internal static IHostApplicationBuilder RegisterContent<T>(
-        this IHostApplicationBuilder builder,
+    internal static HostApplicationBuilder RegisterContent<T>(
+        this HostApplicationBuilder builder,
         Func<IServiceProvider, IReadOnlyList<(string Id, T Item, string? Digest)>> loader,
         string contentSetScope = "",
         string? directory = null,
@@ -35,8 +35,8 @@ public static class StaticSiteHostBuilderExtensions
             .Select(static entry => (entry.Id, entry.Item, entry.Digest, entry.Digest, (string?)null))],
             contentSetScope, directory, serviceKey);
 
-    internal static IHostApplicationBuilder RegisterContent<T>(
-        this IHostApplicationBuilder builder,
+    internal static HostApplicationBuilder RegisterContent<T>(
+        this HostApplicationBuilder builder,
         Func<IServiceProvider, string, IReadOnlyList<(string Id, T Item, string? Digest, string? ProjectionDigest, string? FrontMatterDigest)>> loader,
         string contentSetScope = "",
         string? directory = null,
@@ -56,7 +56,7 @@ public static class StaticSiteHostBuilderExtensions
     }
 
     /// <summary>Sets the layout of pages without their own <c>@layout</c>.</summary>
-    public static IHostApplicationBuilder UseDefaultLayout<TLayout>(this IHostApplicationBuilder builder)
+    public static HostApplicationBuilder UseDefaultLayout<TLayout>(this HostApplicationBuilder builder)
         where TLayout : LayoutComponentBase
     {
         var context = SiteBuilderContext.Get(builder);
@@ -65,7 +65,7 @@ public static class StaticSiteHostBuilderExtensions
     }
 
     /// <summary>Discovers pages in another assembly; the entry assembly is always included.</summary>
-    public static IHostApplicationBuilder AddPageAssembly(this IHostApplicationBuilder builder, Assembly assembly)
+    public static HostApplicationBuilder AddPageAssembly(this HostApplicationBuilder builder, Assembly assembly)
     {
         var context = SiteBuilderContext.Get(builder);
         ArgumentNullException.ThrowIfNull(assembly);
@@ -75,7 +75,7 @@ public static class StaticSiteHostBuilderExtensions
     }
 
     /// <summary>Renders a page with one route as <c>404.html</c> instead. A later call replaces it.</summary>
-    public static IHostApplicationBuilder UseNotFoundPage<TPage>(this IHostApplicationBuilder builder)
+    public static HostApplicationBuilder UseNotFoundPage<TPage>(this HostApplicationBuilder builder)
         where TPage : IComponent
     {
         var context = SiteBuilderContext.Get(builder);
@@ -91,7 +91,7 @@ public static class StaticSiteHostBuilderExtensions
     /// <summary>Renders a page once per parameter set at its parameterized routes.</summary>
     /// <param name="parameters">Called once per build; each object sets route values and parameters by property name.</param>
     /// <remarks>Calls add sets. An empty result renders no pages. Values that cannot be fingerprinted render on every publish.</remarks>
-    public static IHostApplicationBuilder AddPageParameters<TPage>(this IHostApplicationBuilder builder, Func<IServiceProvider, IEnumerable<object>> parameters)
+    public static HostApplicationBuilder AddPageParameters<TPage>(this HostApplicationBuilder builder, Func<IServiceProvider, IEnumerable<object>> parameters)
         where TPage : IComponent
     {
         var context = SiteBuilderContext.Get(builder);
@@ -107,14 +107,14 @@ public static class StaticSiteHostBuilderExtensions
     }
 
     /// <summary>Adds a file written after all pages.</summary>
-    public static IHostApplicationBuilder AddArtifact(
-        this IHostApplicationBuilder builder,
+    public static HostApplicationBuilder AddArtifact(
+        this HostApplicationBuilder builder,
         string outputRelativePath,
         Func<Stream, SiteOutputContext, CancellationToken, Task> write)
         => builder.AddArtifact(outputRelativePath, write, preserveUnchangedOutput: false);
 
-    internal static IHostApplicationBuilder AddArtifact(
-        this IHostApplicationBuilder builder,
+    internal static HostApplicationBuilder AddArtifact(
+        this HostApplicationBuilder builder,
         string outputRelativePath,
         Func<Stream, SiteOutputContext, CancellationToken, Task> write,
         bool preserveUnchangedOutput,

@@ -339,7 +339,8 @@ internal sealed class IncrementalBuildPlanner(
                 {
                     if (entry is DirectoryInfo child && !IsLink(child)) { children.Add(child); continue; }
                     var relativePath = Path.GetRelativePath(options.OutputDirectory, entry.FullName).Replace(Path.DirectorySeparatorChar, '/');
-                    if (expected.TryGetValue(relativePath, out var page))
+                    if (expected.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(relativePath, out var expectedPath, out var page)
+                        && MatchesOutputSpelling(options.OutputDirectory, relativePath, expectedPath))
                     {
                         if (entry is not FileInfo file) { continue; }
                         var stamp = new OutputStamp(file.Length, file.LastWriteTimeUtc);
@@ -385,6 +386,25 @@ internal sealed class IncrementalBuildPlanner(
             PruneEmptyDirectories(new DirectoryInfo(options.OutputDirectory));
             _logger.OutputsRemoved(strays.Count);
         }
+    }
+
+    private static bool MatchesOutputSpelling(string root, string actualPath, string expectedPath)
+    {
+        if (actualPath == expectedPath) { return true; }
+        var directory = new DirectoryInfo(root);
+        var actual = actualPath.Split('/');
+        var expected = expectedPath.Split('/');
+        for (var i = 0; i < actual.Length; i++)
+        {
+            if (actual[i] != expected[i]
+                && (!Path.Exists(Path.Combine(directory.FullName, expected[i]))
+                    || directory.EnumerateFileSystemInfos().Any(entry => entry.Name == expected[i])))
+            {
+                return false;
+            }
+            directory = new DirectoryInfo(Path.Combine(directory.FullName, actual[i]));
+        }
+        return true;
     }
 
     private (HashSet<string> Paths, DateTime Listed) ReadDerivedOutputs(Dictionary<string, BuildManifestPage?> expected)

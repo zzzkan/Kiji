@@ -24,4 +24,5 @@ describes one item. `RelativePath` is the page path relative to `BaseUrl` withou
 The constructor throws `ArgumentException` for a path with a leading `/`, a query, or a
 fragment, for a path `SiteInfo.ResolveUrl` rejects, such as one with a `..` segment or
 surrounding whitespace, and for a title or description containing a character XML cannot
-represent, such as a control character other than tab or newline.
+represent. This includes unpaired UTF-16 surrogates and control characters other than tab,
+carriage return, and line feed.

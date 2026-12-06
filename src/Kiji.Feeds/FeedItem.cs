@@ -40,14 +40,19 @@ public sealed record FeedItem
 
     private static void ValidateXmlText(string value, string parameterName, string relativePath)
     {
-        foreach (var character in value)
+        for (var index = 0; index < value.Length; index++)
         {
-            if (!XmlConvert.IsXmlChar(character) && !char.IsSurrogate(character))
+            var character = value[index];
+            if (XmlConvert.IsXmlChar(character)) { continue; }
+            if (char.IsSurrogatePair(value, index))
             {
-                throw new ArgumentException(
-                    $"The {parameterName} of feed item '{relativePath}' contains the character U+{(int)character:X4}, which XML cannot represent.",
-                    parameterName);
+                index++;
+                continue;
             }
+
+            throw new ArgumentException(
+                $"The {parameterName} of feed item '{relativePath}' contains the character U+{(int)character:X4}, which XML cannot represent.",
+                parameterName);
         }
     }
 }

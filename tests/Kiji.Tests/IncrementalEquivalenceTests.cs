@@ -53,6 +53,23 @@ public sealed class IncrementalEquivalenceTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task IncrementalBuild_AfterCaseOnlyRouteRename_KeepsOnlyTheCurrentPage()
+    {
+        var site = new EditableSite(Path.Combine(_testDir, "incremental"), new Random(1));
+        await BuildAsync(site.Root, site.BaseUrl);
+        var content = Path.Combine(site.Root, "content");
+        File.Move(Path.Combine(content, "alpha.md"), Path.Combine(content, "renamed.md"));
+        File.Move(Path.Combine(content, "renamed.md"), Path.Combine(content, "Alpha.md"));
+
+        await BuildAsync(site.Root, site.BaseUrl);
+
+        var pages = Path.Combine(site.Root, "dist", "md");
+        Assert.True(File.Exists(Path.Combine(pages, "Alpha", "index.html")));
+        Assert.Single(Directory.EnumerateDirectories(pages),
+            path => string.Equals(Path.GetFileName(path), "Alpha", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static async Task BuildAsync(string root, Uri baseUrl)
     {
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")));

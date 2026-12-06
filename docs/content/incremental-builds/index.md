@@ -8,6 +8,9 @@ section: Guides
 The first `dotnet publish` renders every page. Later publishes reuse a page's HTML when
 nothing it depends on has changed, and always produce a complete site.
 
+On a case-sensitive filesystem, changing a route from `posts/First/` to `posts/first/`
+removes the old page from the publish directory.
+
 ## What changes cause work?
 
 | Change | Pages rendered again |

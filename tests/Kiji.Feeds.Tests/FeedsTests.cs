@@ -76,16 +76,18 @@ public sealed class FeedsTests
         Assert.Equal(Enumerable.Range(0, 500).Select(static i => $"Post {i}"), titles);
     }
 
-    [Fact]
-    public async Task WriteAsync_CustomPath_SetsAtomSelfLink()
+    [Theory]
+    [InlineData("rss/all.xml", "rss/all.xml")]
+    [InlineData("rss/archive 2/news%20#ja.xml", "rss/archive%202/news%2520%23ja.xml")]
+    public async Task WriteAsync_CustomPath_SetsAtomSelfLink(string outputPath, string expectedPath)
     {
-        var artifact = new RssFeedArtifact(static _ => [], outputRelativePath: "rss/all.xml");
+        var artifact = new RssFeedArtifact(static _ => [], outputRelativePath: outputPath);
 
-        var document = XDocument.Parse(await WriteFeedAsync(artifact, CreateContext()));
+        var document = XDocument.Parse(await WriteFeedAsync(artifact, CreateContext(baseUrl: "https://example.com/kiji/")));
 
         XNamespace atom = "http://www.w3.org/2005/Atom";
         var selfLink = document.Root!.Element("channel")!.Element(atom + "link")!;
-        Assert.Equal("https://example.com/rss/all.xml", selfLink.Attribute("href")!.Value);
+        Assert.Equal("https://example.com/kiji/" + expectedPath, selfLink.Attribute("href")!.Value);
     }
 
     [Fact]

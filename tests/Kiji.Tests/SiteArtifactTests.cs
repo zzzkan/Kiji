@@ -65,9 +65,12 @@ public sealed class SiteArtifactTests : IDisposable
         var sitemap = await File.ReadAllTextAsync(Path.Combine(_outputDir, "seo", "sitemap.xml"));
         Assert.DoesNotContain("/mirror/hello-world/", sitemap, StringComparison.Ordinal);
         Assert.Contains("/blog/hello-world/", sitemap, StringComparison.Ordinal);
+        Assert.DoesNotContain("404.html", sitemap, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(_outputDir, "404.html")));
         var context = artifact.ObservedContext!;
-        Assert.Contains(context.Pages, static page => page.RelativePath == "blog/hello-world/");
-        Assert.Contains(context.Pages, static page => page.RelativePath == "404.html");
+        var page = Assert.Single(context.Pages, static page => page.RelativePath == "blog/hello-world/");
+        Assert.Equal("blog/hello-world/index.html", page.OutputRelativePath);
+        Assert.DoesNotContain(context.Pages, static page => page.OutputRelativePath == "404.html");
     }
 
     [Fact]

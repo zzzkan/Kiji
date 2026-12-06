@@ -4,10 +4,9 @@ namespace Kiji.Sitemaps;
 
 internal sealed class SitemapArtifact
 {
-    private const string NotFoundRelativePath = "404.html";
     private const string SitemapNamespace = "http://www.sitemaps.org/schemas/sitemap/0.9";
 
-    private readonly List<string> _excludedPaths = [NotFoundRelativePath];
+    private readonly List<string> _excludedPaths = [];
 
     public SitemapArtifact(IEnumerable<string>? excludedPaths = null)
     {

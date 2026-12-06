@@ -239,17 +239,18 @@ Passed to the writer registered with `AddArtifact`.
 | Property                            | Behavior                                      |
 | ----------------------------------- | --------------------------------------------- |
 | `SiteInfo Site`                     | The site metadata.                            |
-| `IReadOnlyList<SitePageInfo> Pages` | Every generated page.                         |
+| `IReadOnlyList<SitePageInfo> Pages` | Every generated page except `404.html`.       |
 | `IServiceProvider Services`         | Site services, including content collections. |
 
 ## `SitePageInfo`
 
-A generated page, listed in `SiteOutputContext.Pages`.
+A generated page, listed in `SiteOutputContext.Pages`. Kiji creates these; the type has no
+public constructor.
 
 | Property                    | Behavior                                                                               |
 | --------------------------- | -------------------------------------------------------------------------------------- |
 | `string RelativePath`       | The page URL relative to `BaseUrl`, such as `posts/hello/`, or `""` for the home page. |
-| `string OutputRelativePath` | The output file, such as `posts/hello/index.html`, with `\` separators on Windows.     |
+| `string OutputRelativePath` | The output file, such as `posts/hello/index.html`, with `/` separators on every OS.    |
 
 ## `AlwaysRenderAttribute`
 

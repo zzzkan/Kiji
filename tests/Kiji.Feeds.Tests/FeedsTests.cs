@@ -117,10 +117,15 @@ public sealed class FeedsTests
     }
 
     [Theory]
-    [InlineData("Bad\u0001title", "Description", "Title")]
-    [InlineData("Title", "Bad\uFFFEdescription", "Description")]
-    public void FeedItem_RejectsTextXmlCannotRepresent_NamingTheItem(string title, string description, string parameter)
+    [InlineData(0x0001, "Title")]
+    [InlineData(0xFFFE, "Description")]
+    [InlineData(0xD800, "Title")]
+    [InlineData(0xDC00, "Description")]
+    public void FeedItem_RejectsTextXmlCannotRepresent_NamingTheItem(int invalidCodeUnit, string parameter)
     {
+        var text = "Bad" + (char)invalidCodeUnit;
+        var title = parameter == "Title" ? text : "Title";
+        var description = parameter == "Description" ? text : "Description";
         var exception = Assert.Throws<ArgumentException>(() => new FeedItem(title, description, DateTimeOffset.UtcNow, "blog/post/"));
         Assert.Equal(parameter, exception.ParamName);
         Assert.Contains("'blog/post/'", exception.Message, StringComparison.Ordinal);

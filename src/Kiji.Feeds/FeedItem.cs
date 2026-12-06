@@ -9,14 +9,13 @@ public sealed record FeedItem
     /// <param name="Title">The entry title.</param>
     /// <param name="Description">The entry description.</param>
     /// <param name="PublishedAt">The publication time.</param>
-    /// <param name="RelativePath">The page path under <see cref="SiteInfo.BaseUrl"/>, without a leading slash.</param>
-    /// <exception cref="ArgumentException">The path is not a plain page path, or a text contains a character XML cannot hold.</exception>
+    /// <param name="RelativePath">A path <see cref="SiteInfo.ResolveUrl"/> accepts, such as <c>blog/hello/</c> or <c>/blog/hello/#comments</c>.</param>
+    /// <exception cref="ArgumentException"><see cref="SiteInfo.ResolveUrl"/> rejects the path, or a text contains a character XML cannot hold.</exception>
     public FeedItem(string Title, string Description, DateTimeOffset PublishedAt, string RelativePath)
     {
         ArgumentNullException.ThrowIfNull(Title);
         ArgumentNullException.ThrowIfNull(Description);
-        Paths.RelativePath.Validate(RelativePath, nameof(RelativePath));
-        SiteInfo.ParseRelativePath(RelativePath, nameof(RelativePath));
+        RelativePath = SiteInfo.NormalizeRelativePath(RelativePath, nameof(RelativePath));
         ValidateXmlText(Title, nameof(Title), RelativePath);
         ValidateXmlText(Description, nameof(Description), RelativePath);
 
@@ -35,7 +34,7 @@ public sealed record FeedItem
     /// <summary>The publication time.</summary>
     public DateTimeOffset PublishedAt { get; }
 
-    /// <summary>The page path under <see cref="SiteInfo.BaseUrl"/>.</summary>
+    /// <summary>The path under <see cref="SiteInfo.BaseUrl"/>, without a leading slash.</summary>
     public string RelativePath { get; }
 
     private static void ValidateXmlText(string value, string parameterName, string relativePath)

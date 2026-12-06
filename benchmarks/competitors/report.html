@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiji 競合性能レポート</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Libre+Caslon+Text:wght@400&family=Noto+Sans+JP:wght@400;600&family=Noto+Serif+JP:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a benchmark bulletin for site authors choosing a generator
+   IDEA a central bank bulletin: finding as title, one main chart, a ruled column of figures
+   PICTURE build time against page count on log scales, one line per generator, Kiji leading
+   COLOUR white, ink #14161a, deep teal #0b5d63 for chrome; six validated series hues
+   TYPE Libre Caslon Text and Noto Serif JP for titles, Inter and Noto Sans JP for text
+   LAYOUT title across the top, two-thirds chart and one-third figures; stacked below 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e9eef0);--mute:light-dark(#5b6168,#9aa6ab);--rule:light-dark(#dfe3e6,#26333a);--grid:light-dark(#eceff1,#1e2a30);--axis:light-dark(#b9c0c5,#3c4b52);--teal:light-dark(#0b5d63,#5cc4cb);--wash:light-dark(#f1f6f6,#122024);
+--c-kiji:light-dark(#257de0,#338ced);--c-hugo:light-dark(#f47230,#e76624);--c-eleventy:light-dark(#00b894,#00a888);--c-astro:light-dark(#f2a600,#d28e05);--c-jekyll:light-dark(#ee7fac,#e24d8b);--c-blazorstatic:light-dark(#008a17,#0aac23)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 Inter,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Libre Caslon Text","Noto Serif JP",serif;font-weight:500;line-height:1.3;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(28px,3.6vw,44px);max-width:30ch}
+h2{font-size:clamp(23px,2.4vw,30px);margin-bottom:14px}
+h3{font-size:19px;margin:22px 0 8px}
+p{margin:0 0 14px;max-width:44em}
+a{color:var(--teal)}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.band+.band{border-top:1px solid var(--rule)}
+.top{background:var(--wash)}
+.lede{font-size:17px;margin-top:14px}
+.meta{color:var(--mute);font-size:14px;margin:6px 0 0}
+nav.scroll{display:flex;gap:6px 20px;flex-wrap:nowrap;overflow-x:auto;padding:10px max(5vw,16px);border-block:1px solid var(--rule);font-size:14px;background:var(--bg)}
+nav.scroll a{flex:none;text-decoration:none;color:var(--ink);padding:6px 0}
+nav.scroll a:hover{color:var(--teal)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.lead{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);margin-top:26px}
+@media(max-width:900px){.lead{grid-template-columns:minmax(0,1fr)}}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:10px}
+.seg{display:inline-flex;border:1px solid var(--axis);border-radius:8px;overflow:hidden}
+.seg button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.seg button+button{border-left:1px solid var(--axis)}
+.seg button[aria-pressed=true]{background:var(--teal);color:var(--bg)}
+.seg button:focus-visible,.fig svg:focus-visible,summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin:4px 0 6px;color:var(--ink)}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.key{display:inline-block;width:16px;height:3px;border-radius:2px}
+.fig{position:relative;min-height:380px}
+.fig.short{min-height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{font:13px Inter,"Noto Sans JP",sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+svg .lab{fill:var(--ink)}
+.grid{stroke:var(--grid);stroke-width:1}
+.base{stroke:var(--axis);stroke-width:1}
+.cross{position:absolute;top:14px;bottom:40px;width:1px;background:var(--axis);pointer-events:none;display:none}
+.tip{position:absolute;top:8px;pointer-events:none;display:none;background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.5;box-shadow:0 2px 10px rgb(0 0 0/.08);min-width:150px;z-index:2}
+.tip b{font-size:14px;font-variant-numeric:tabular-nums}
+.tip div{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.cap{font-size:14px;color:var(--mute);margin:6px 0 0}
+.figs{border-top:2px solid var(--ink)}
+.figs h3{margin:12px 0 2px;font-size:17px}
+.figs .sub{font-size:13px;color:var(--mute);margin:0 0 6px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--rule)}
+.row .n{display:flex;align-items:center;gap:8px}
+.row .v{font-size:22px;font-weight:600;white-space:nowrap}
+.row .x{font-size:14px;color:var(--mute);white-space:nowrap;min-width:4.5em;text-align:right}
+.row.me .n{font-weight:600}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,44px)}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.bars{margin-top:8px}
+.bar{display:grid;grid-template-columns:minmax(9em,15em) minmax(0,1fr) 5.5em;gap:12px;align-items:center;padding:5px 0;font-size:15px}
+.bar i{display:block;height:18px;border-radius:0 4px 4px 0;min-width:2px}
+.bar b{font-weight:600;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar.g{margin-top:12px;font-weight:600;font-size:15px;display:block}
+.bar .w{color:var(--mute);font-size:14px;text-align:right;white-space:nowrap}
+.mem .bar{grid-template-columns:minmax(7em,10em) minmax(0,1fr) 6em 4.5em}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) 5em;font-size:14px}.bar i{grid-column:1/-1;grid-row:2}.mem .bar{grid-template-columns:minmax(0,1fr) 5.5em 4em}.mem .bar i{grid-column:1/-1}}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--teal);font-size:15px;min-height:44px;display:flex;align-items:center}
+pre{overflow-x:auto;background:var(--wash);padding:14px 16px;border-radius:8px;font-size:14px;line-height:1.6}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em;overflow-wrap:anywhere}
+ul,ol{padding-left:1.3em;max-width:44em}
+li{margin-bottom:6px}
+.note{font-size:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px 6px 0}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mute)}}
+</style>
+</head>
+<body>
+<header class="band top">
+<div class="wrap">
+<h1>コード例の多いドキュメントサイトでは Kiji が最も速く、短い記事のブログでは Hugo が先行する</h1>
+<p class="lede">Kiji を Hugo、Eleventy、Astro、Jekyll、BlazorStatic と同じマシン、同じ原稿で計測した。16,000 ページのドキュメントサイトを、Kiji は <b data-v="docs|kiji-gen|16000"></b>で生成した。Hugo の <b data-r="docs|hugo|kiji-gen|16000"></b>、BlazorStatic の <b data-r="docs|blazorstatic-gen|kiji-gen|16000"></b> の速さである。復元とコンパイルから始めるクリーンビルドでも <b data-v="docs|kiji-clean|16000"></b>で終わる。一方、1 KB 程度の記事が並ぶブログでは、どの規模でも Hugo が Kiji より速い。</p>
+<p class="meta" id="meta"></p>
+<div class="lead">
+<div>
+<div class="controls">
+<div class="seg" role="group" aria-label="サイトの種類"><button type="button" id="sc-docs" aria-pressed="true">ドキュメント</button><button type="button" id="sc-blog" aria-pressed="false">ブログ</button></div>
+<div class="seg" role="group" aria-label="計測範囲"><button type="button" id="md-gen" aria-pressed="true">生成のみ</button><button type="button" id="md-build" aria-pressed="false">ビルド込み</button></div>
+</div>
+<div class="legend" id="legend-main"></div>
+<div class="fig" id="fig-main"><svg tabindex="0" role="img" aria-label="ページ数ごとの所要時間"></svg><div class="cross"></div><div class="tip" role="status"></div></div>
+<p class="cap" id="cap-main"></p>
+<details><summary>表で見る</summary><div class="scroll" id="tbl-main"></div></details>
+</div>
+<aside class="figs" id="figs"></aside>
+</div>
+</div>
+</header>
+<nav class="scroll" aria-label="目次"><a href="#sites">生成するサイト</a><a href="#build">ビルドの内訳</a><a href="#warm">変更なしの再ビルド</a><a href="#resources">メモリと並列度</a><a href="#env">計測環境</a><a href="#method">計測方法</a><a href="#limits">前提と限界</a><a href="#repro">再現手順</a><a href="#data">全データ</a></nav>
+
+<section class="band" id="sites"><div class="wrap">
+<h2>生成するサイト</h2>
+<p>シナリオは Douze のベンチマーク（<a href="https://github.com/sebastienros/douze">sebastienros/douze</a> の <code>bench/ssg-comparison</code>）から借りた 2 種類である。Hugo、Eleventy、Astro、Jekyll の実装はそのベンチマークのものをそのまま使い、Kiji と BlazorStatic の実装は同じページ構成で新たに書いた。ページ数は原稿のファイル数で、図の横軸はこの数である。</p>
+<div class="two">
+<div>
+<h3>ブログ：短い記事が並ぶサイト</h3>
+<p>原稿は Zach Leatherman の <a href="https://github.com/zachleat/bench-framework-markdown">bench-framework-markdown</a> にある Markdown 記事で、1 記事は平均約 1 KB（タイトルと 3 段落ほどの文章）である。250、500、1,000、2,000、4,000 記事で計測した。</p>
+<ul><li>記事ごとのページ（前後の記事へのリンク付き）</li><li>トップページ、記事一覧、タグ一覧、About ページ</li><li>RSS フィードとサイトマップ</li></ul>
+<p class="note">各回の出力について、全記事のページが存在することを確かめた。</p>
+</div>
+<div>
+<h3>ドキュメント：コード例の多い技術文書</h3>
+<p>Douze のベンチマークの生成スクリプトで作った原稿で、1 ページは約 8 KB である。見出し、箇条書き、インラインコードのほかに、平均 4.5 個のコードブロックを含む。言語は JavaScript、TypeScript、C#、YAML、Bash、JSON、HTML の 7 種類である。250 から 16,000 ページまで計測した。</p>
+<ul><li>ページごとに、ビルド時のシンタックスハイライト、<code>h2</code> の <code>id</code>、目次</li><li>JSON から読むサイドバー</li></ul>
+<p class="note">各回の出力について、全ページにハイライト済みのトークンと <code>h2</code> の <code>id</code> があることを確かめた。</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="build"><div class="wrap">
+<h2>ビルドの内訳：.NET の 2 ツールでは、ビルドが所要時間に加わる</h2>
+<p>Kiji と BlazorStatic は、サイトを .NET アプリケーションとして書く。Kiji は <code>dotnet publish</code> の中でページを生成し、BlazorStatic はアプリケーションを起動してページを書き出す。どちらもビルドを経ないとサイトができないので、作者が待つ時間にはビルドが含まれる。下の図は、最大規模のサイトで 4 つの状態を比べたものである。「クリーン」は <code>bin</code> と <code>obj</code> を消した状態で、パッケージの復元、コンパイル、生成がすべて走る。</p>
+<div class="bars" id="bars-build"></div>
+<p class="cap" id="cap-build"></p>
+</div></section>
+
+<section class="band" id="warm"><div class="wrap">
+<h2>変更なしの再ビルド：前回の結果を再利用できるツール</h2>
+<div class="two">
+<div>
+<p>原稿を変えずにもう一度ビルドしたときの時間である。Kiji は前回の生成結果をキャッシュから再利用し、変わっていないページを描画しない。Astro はデータストアを、Jekyll は <code>--incremental</code> を使う。Hugo と Eleventy にも開発サーバー向けの差分ビルドはあるが、このベンチマークでは計測していない。BlazorStatic は毎回すべてのページを描画する。</p>
+<p class="note">ドキュメントのシナリオのみ。Astro は 16,000 ページで失敗した。</p>
+</div>
+<div>
+<div class="legend" id="legend-warm"></div>
+<div class="fig short" id="fig-warm"><svg tabindex="0" role="img" aria-label="変更なしの再ビルドの所要時間"></svg><div class="cross"></div><div class="tip" role="status"></div></div>
+<details><summary>表で見る</summary><div class="scroll" id="tbl-warm"></div></details>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="resources"><div class="wrap">
+<h2>メモリと並列度</h2>
+<p>最大規模で生成したときのピークメモリ（RSS）と、CPU 時間を実時間で割った並列度である。マシンは 4 コアなので、並列度の上限は 4 になる。Kiji と BlazorStatic は生成のみの値で、ビルドを含まない。</p>
+<div class="bars mem" id="bars-mem"></div>
+<p class="cap" id="cap-mem"></p>
+</div></section>
+
+<section class="band" id="env"><div class="wrap">
+<h2>計測環境</h2>
+<div class="two">
+<div>
+<h3>マシンとランタイム</h3>
+<div class="scroll"><table class="stack" id="tbl-env"><thead><tr><th>項目</th><th>値</th></tr></thead><tbody></tbody></table></div>
+<p class="note">すべてのツールを同じ仮想マシンの同じディスクで直接実行した。コンテナは使っていない。</p>
+</div>
+<div>
+<h3>ツールと設定</h3>
+<div class="scroll"><table class="stack" id="tbl-tools"><thead><tr><th>ツール</th><th>バージョン</th><th>ハイライト</th><th>コマンド</th></tr></thead><tbody></tbody></table></div>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="method"><div class="wrap">
+<h2>計測方法</h2>
+<div class="two">
+<div>
+<ol>
+<li>各規模で、すべての計測対象を 1 回ずつ実行する。この回は計測に含めない。</li>
+<li>すべての計測対象を 1 周実行する組を 5 回繰り返す。周ごとに開始位置を 1 つずらし、順番による偏りを分散させる。</li>
+<li>各回について、プロセスの開始から終了までの実時間を計る。CPU 時間とピークメモリは GNU time で取る。</li>
+<li>各回の出力を検証する。検証に通らなかった対象は、その規模の残りの回とそれより大きい規模から外す。</li>
+<li>5 回の中央値を報告する。最小値と最大値は全データの表にある。</li>
+</ol>
+</div>
+<div>
+<div class="scroll"><table class="stack"><thead><tr><th>表示</th><th>計測したもの</th></tr></thead><tbody>
+<tr><td data-l="表示">生成のみ</td><td data-l="計測したもの">Kiji はビルド済みのサイトを生成するプロセス単体。BlazorStatic はビルド済みのアプリケーションの実行。どちらも出力とキャッシュを消してから実行する。</td></tr>
+<tr><td data-l="表示">ビルド込み</td><td data-l="計測したもの">Kiji は <code>dotnet publish</code>、BlazorStatic は <code>dotnet run</code> を、<code>bin</code>、<code>obj</code>、出力を消してから実行する。</td></tr>
+<tr><td data-l="表示">他の 4 ツール</td><td data-l="計測したもの">各ツールのビルドコマンドを、出力とキャッシュを消してから実行する。ビルドがそのまま生成なので、両方の表示で同じ値を使う。</td></tr>
+<tr><td data-l="表示">変更なし</td><td data-l="計測したもの">直前の回の出力とキャッシュを残したまま、もう一度実行する。</td></tr>
+</tbody></table></div>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="limits"><div class="wrap">
+<h2>前提と限界</h2>
+<ul>
+<li>シンタックスハイライトは各ツールの標準を使った（Hugo は Chroma、Eleventy は Prism、Astro は Shiki、Jekyll は Rouge）。Kiji と BlazorStatic は同じ Markdig 拡張から Tint を呼ぶ。ハイライタが違えば、コードブロック 1 つあたりの仕事量も違う。</li>
+<li>Kiji の生成時間の半分強はハイライトに使われている。16,000 ページでハイライトを外すと、生成のユーザー CPU 時間は 21.2〜24.8 秒から 9.3〜10.1 秒に減った（交互に 3 回ずつ）。</li>
+<li>.NET の 2 ツールの「ビルド込み」の CPU 時間には、MSBuild のノードとコンパイラサーバーが含まれない。どちらも計測対象の子プロセスではないためである。実時間には影響しない。</li>
+<li>コンパイラサーバーと NuGet のキャッシュは、回をまたいで温まったままである。「クリーン」は、作者の手元で 2 回目以降に行うクリーンビルドに相当し、初めてのマシンでのビルドとは異なる。</li>
+<li>Ruby はシステムの 3.3.6 を使った。Douze のベンチマークは 3.4.11 を指定している。</li>
+<li>BlazorStatic はテンプレート標準の <code>appsettings.json</code> を使い、ASP.NET Core のログを Warning に抑えている。</li>
+<li>計測したのは Linux の仮想マシン 1 台だけである。Windows、macOS、ほかのストレージでは計測していない。16,000 ページの規模では、ディスクへの書き戻しが追いつかず回ごとの時間がばらつく。</li>
+</ul>
+</div></section>
+
+<section class="band" id="repro"><div class="wrap">
+<h2>再現手順</h2>
+<p>ハーネスは Kiji のリポジトリの <code>benchmarks/competitors</code> にある。固定したバージョンのツールを導入し、サイトを書き出し、計測と検証をすべて行う。作業ディレクトリはリポジトリの外に置く。</p>
+<pre><code>dotnet tool restore
+sudo apt-get install time
+dotnet pwsh benchmarks/competitors/Measure-Competitors.ps1 -Work &lt;作業ディレクトリ&gt; -Scenario blog -Sizes 250,500,1000,2000,4000
+dotnet pwsh benchmarks/competitors/Measure-Competitors.ps1 -Work &lt;作業ディレクトリ&gt; -Scenario docs -Sizes 250,1000,2000,4000
+dotnet pwsh benchmarks/competitors/Measure-Competitors.ps1 -Work &lt;作業ディレクトリ&gt; -Scenario docs -Sizes 8000,16000 -Append
+dotnet pwsh benchmarks/competitors/New-Report.ps1</code></pre>
+</div></section>
+
+<section class="band" id="data"><div class="wrap">
+<h2>全データ</h2>
+<p>規模と計測対象ごとの中央値、範囲、成功した回数、CPU 時間、ピークメモリである。Douze の計測値も同じ結果ファイルにあるが、このレポートでは扱わない。</p>
+<details><summary>表を開く</summary><div class="scroll" id="tbl-all"></div></details>
+</div></section>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent);
+const R=D.rows,E=D.environment;
+const S=[
+{id:'kiji',name:'Kiji',gen:'kiji-gen',build:'kiji-clean',warm:'kiji-warm'},
+{id:'hugo',name:'Hugo',gen:'hugo',build:'hugo'},
+{id:'eleventy',name:'Eleventy',gen:'eleventy',build:'eleventy'},
+{id:'astro',name:'Astro',gen:'astro',build:'astro',warm:'astro-warm'},
+{id:'jekyll',name:'Jekyll',gen:'jekyll',build:'jekyll',warm:'jekyll-warm'},
+{id:'blazorstatic',name:'BlazorStatic',gen:'blazorstatic-gen',build:'blazorstatic-clean'}
+];
+const NAMES={'kiji-gen':'Kiji 生成のみ','kiji':'Kiji dotnet publish（ビルド済み）','kiji-compile':'Kiji dotnet publish（再コンパイル）','kiji-clean':'Kiji dotnet publish（クリーン）','kiji-warm':'Kiji 変更なし','blazorstatic-gen':'BlazorStatic 生成のみ','blazorstatic':'BlazorStatic dotnet run（ビルド済み）','blazorstatic-compile':'BlazorStatic dotnet run（再コンパイル）','blazorstatic-clean':'BlazorStatic dotnet run（クリーン）','hugo':'Hugo','eleventy':'Eleventy','astro':'Astro','astro-warm':'Astro 変更なし','jekyll':'Jekyll','jekyll-warm':'Jekyll 変更なし'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=n=>Number(n).toLocaleString('ja-JP');
+const fmt=x=>x>=100?x.toFixed(0):x>=10?x.toFixed(1):x.toFixed(2);
+const get=(sc,g,n)=>R.find(r=>r.scenario===sc&&r.generator===g&&r.size===n);
+const sizes=sc=>[...new Set(R.filter(r=>r.scenario===sc).map(r=>r.size))].sort((a,b)=>a-b);
+const SC={docs:'ドキュメント',blog:'ブログ'};
+const st={sc:'docs',md:'gen'};
+const key=id=>`<span class="key" style="background:var(--c-${id})"></span>`;
+
+for(const el of document.querySelectorAll('[data-v]')){const [sc,g,n]=el.dataset.v.split('|');const r=get(sc,g,+n);el.textContent=r&&r.ok?fmt(r.median)+' 秒':'—'}
+for(const el of document.querySelectorAll('[data-r]')){const [sc,a,b,n]=el.dataset.r.split('|');const x=get(sc,a,+n),y=get(sc,b,+n);el.textContent=x&&y&&x.ok&&y.ok?(x.median/y.median).toFixed(1)+' 倍':'—'}
+document.getElementById('meta').textContent=`計測 ${(E.date||'').slice(0,10)}（UTC）、${E.cpu||''}`;
+
+function lineChart(fig,cfg){
+  const svg=fig.querySelector('svg'),tip=fig.querySelector('.tip'),cross=fig.querySelector('.cross');
+  let g=null,idx=-1;
+  function lines(){const c=cfg();return {c,ls:c.series.map(s=>({...s,pts:sizes(c.sc).map(n=>{const r=get(c.sc,s.v,n);return {n,r,y:r&&r.ok?r.median:null}})})).filter(s=>s.pts.some(p=>p.r))}}
+  function draw(){
+    const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+    const {c,ls}=lines(),xs=sizes(c.sc),narrow=W<520;
+    const m={l:46,r:narrow?78:132,t:14,b:40};
+    const vals=ls.flatMap(s=>s.pts.filter(p=>p.y!=null).map(p=>p.y));
+    const lo=Math.min(...vals)/1.3,hi=Math.max(...vals)*1.3,lx0=Math.log(xs[0]),lx1=Math.log(xs.at(-1));
+    const X=n=>m.l+(Math.log(n)-lx0)/(lx1-lx0)*(W-m.l-m.r);
+    const Y=v=>m.t+(1-(Math.log(v)-Math.log(lo))/(Math.log(hi)-Math.log(lo)))*(H-m.t-m.b);
+    let o='';
+    for(const t of [0.02,0.05,0.1,0.2,0.5,1,2,5,10,20,50,100,200,500].filter(t=>t>=lo&&t<=hi)){o+=`<line class="grid" x1="${m.l}" x2="${W-m.r}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${m.l-8}" y="${Y(t)+4}" text-anchor="end">${t}</text>`}
+    o+=`<line class="base" x1="${m.l}" x2="${W-m.r}" y1="${H-m.b}" y2="${H-m.b}"/>`;
+    xs.forEach((n,i)=>{if(narrow&&i%2&&i!==xs.length-1)return;o+=`<text x="${X(n)}" y="${H-m.b+22}" text-anchor="middle">${nf(n)}</text>`});
+    const order=[...ls].sort((a,b)=>(a.id==='kiji')-(b.id==='kiji'));
+    for(const s of order){
+      let d='',on=false;
+      for(const p of s.pts){if(p.y==null){on=false;continue}d+=`${on?'L':'M'}${X(p.n).toFixed(1)},${Y(p.y).toFixed(1)}`;on=true}
+      o+=`<path d="${d}" fill="none" stroke="var(--c-${s.id})" stroke-width="${s.id==='kiji'?3:2}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      for(const p of s.pts){if(p.y!=null)o+=`<circle cx="${X(p.n)}" cy="${Y(p.y)}" r="4" fill="var(--c-${s.id})" stroke="var(--bg)" stroke-width="2"/>`;else if(p.r)o+=`<text x="${X(p.n)}" y="${m.t+10}" text-anchor="middle" class="lab">×</text>`}
+    }
+    const labs=ls.map(s=>{const p=[...s.pts].reverse().find(q=>q.y!=null);return {s,p,py:Y(p.y),y:Y(p.y)}}).sort((a,b)=>a.y-b.y);
+    for(let i=1;i<labs.length;i++)labs[i].y=Math.max(labs[i].y,labs[i-1].y+17);
+    const over=labs.length?labs.at(-1).y-(H-m.b-4):0;if(over>0)for(const l of labs)l.y-=over;
+    for(let i=labs.length-2;i>=0;i--)labs[i].y=Math.min(labs[i].y,labs[i+1].y-17);
+    const lx=W-m.r+10;
+    for(const l of labs){
+      const px=X(l.p.n);
+      o+=`<polyline points="${px+6},${l.py} ${lx-14},${l.py} ${lx-4},${l.y}" fill="none" stroke="var(--axis)" stroke-width="1"/>`;
+      o+=`<rect x="${lx}" y="${l.y-1.5}" width="10" height="3" rx="1.5" fill="var(--c-${l.s.id})"/>`;
+      o+=`<text class="lab" x="${lx+14}" y="${l.y+4.5}">${narrow?'':esc(l.s.name)+' '}${fmt(l.p.y)}</text>`;
+    }
+    svg.innerHTML=o;g={xs,X,c,ls};
+    if(idx>=0)show(idx);
+  }
+  function show(i){
+    if(!g)return;idx=Math.max(0,Math.min(g.xs.length-1,i));const n=g.xs[idx],x=g.X(n);
+    cross.style.display='block';cross.style.left=x+'px';
+    const rows=g.ls.map(s=>({s,p:s.pts.find(q=>q.n===n)})).filter(o=>o.p&&o.p.r).sort((a,b)=>(a.p.y??1e9)-(b.p.y??1e9));
+    tip.innerHTML=`<div><span>${nf(n)} ページ</span></div>`+rows.map(o=>`<div>${key(o.s.id)}<b>${o.p.y!=null?fmt(o.p.y)+' 秒':'失敗'}</b><span>${esc(o.s.name)}</span></div>`).join('');
+    tip.style.display='block';const w=tip.offsetWidth,W=svg.clientWidth;tip.style.left=(x+12+w>W?Math.max(0,x-12-w):x+12)+'px';
+  }
+  function hide(){idx=-1;tip.style.display='none';cross.style.display='none'}
+  svg.addEventListener('pointermove',e=>{if(!g)return;const x=e.clientX-svg.getBoundingClientRect().left;let b=0;g.xs.forEach((n,i)=>{if(Math.abs(g.X(n)-x)<Math.abs(g.X(g.xs[b])-x))b=i});show(b)});
+  svg.addEventListener('pointerleave',hide);
+  svg.addEventListener('blur',hide);
+  svg.addEventListener('focus',()=>show(g?g.xs.length-1:0));
+  svg.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){show(idx+1);e.preventDefault()}if(e.key==='ArrowLeft'){show(idx-1);e.preventDefault()}});
+  const ro=new ResizeObserver(draw);ro.observe(svg);
+  return draw;
+}
+
+function table(sc,series){
+  const xs=sizes(sc);
+  return `<table><thead><tr><th>ツール</th>${xs.map(n=>`<th class="num">${nf(n)}</th>`).join('')}</tr></thead><tbody>`+series.map(s=>`<tr><td>${esc(s.name)}</td>${xs.map(n=>{const r=get(sc,s.v,n);return `<td class="num">${!r?'—':r.ok?fmt(r.median):'失敗'}</td>`}).join('')}</tr>`).join('')+`</tbody></table><p class="note">中央値、秒。列はページ数。</p>`;
+}
+const legend=(el,series)=>{el.innerHTML=series.map(s=>`<span>${key(s.id)}${esc(s.name)}</span>`).join('')};
+
+const mainSeries=()=>S.map(s=>({id:s.id,name:s.name,v:s[st.md]}));
+const drawMain=lineChart(document.getElementById('fig-main'),()=>({sc:st.sc,series:mainSeries()}));
+const warmSeries=S.filter(s=>s.warm).map(s=>({id:s.id,name:s.name,v:s.warm}));
+lineChart(document.getElementById('fig-warm'),()=>({sc:'docs',series:warmSeries}));
+legend(document.getElementById('legend-main'),S);
+legend(document.getElementById('legend-warm'),warmSeries);
+document.getElementById('tbl-warm').innerHTML=table('docs',warmSeries);
+
+function failures(sc,series){return series.flatMap(s=>R.filter(r=>r.scenario===sc&&r.generator===s.v&&!r.ok).map(r=>`${s.name} は ${nf(r.size)} ページで失敗した`))}
+
+function render(){
+  for(const [k,v] of [['sc-docs',st.sc==='docs'],['sc-blog',st.sc==='blog'],['md-gen',st.md==='gen'],['md-build',st.md==='build']])document.getElementById(k).setAttribute('aria-pressed',v);
+  drawMain();
+  const ser=mainSeries(),xs=sizes(st.sc),N=xs.at(-1),f=failures(st.sc,ser);
+  document.getElementById('cap-main').textContent=`${SC[st.sc]}のシナリオ。縦軸は所要時間（秒、対数）、横軸はページ数（対数）。各点は 5 回の中央値。${st.md==='build'?'Kiji と BlazorStatic はクリーンビルドの時間で、他の 4 ツールは両方の表示で同じ値。':'Kiji と BlazorStatic はビルドを含まない。'}${f.length?f.join('。')+'（×印）。':''}`;
+  document.getElementById('tbl-main').innerHTML=table(st.sc,ser);
+  const k=get(st.sc,S[0][st.md],N);
+  const rows=ser.map(s=>({s,r:get(st.sc,s.v,N)})).filter(o=>o.r).sort((a,b)=>(a.r.ok?a.r.median:1e9)-(b.r.ok?b.r.median:1e9));
+  document.getElementById('figs').innerHTML=`<h3>${nf(N)} ページの${SC[st.sc]}</h3><p class="sub">${st.md==='build'?'ビルド込み':'生成のみ'}、中央値。右列は Kiji に対する倍率。</p>`+rows.map(o=>`<div class="row${o.s.id==='kiji'?' me':''}"><span class="n">${key(o.s.id)}${esc(o.s.name)}</span><span class="v">${o.r.ok?fmt(o.r.median)+' 秒':'失敗'}</span><span class="x">${o.s.id==='kiji'?'基準':o.r.ok&&k&&k.ok?'×'+(o.r.median/k.median).toFixed(1):'—'}</span></div>`).join('');
+  const groups=[['Kiji','kiji',[['生成のみ','kiji-gen'],['dotnet publish（ビルド済み）','kiji'],['dotnet publish（再コンパイル）','kiji-compile'],['dotnet publish（クリーン）','kiji-clean']]],['BlazorStatic','blazorstatic',[['生成のみ','blazorstatic-gen'],['dotnet run（ビルド済み）','blazorstatic'],['dotnet run（再コンパイル）','blazorstatic-compile'],['dotnet run（クリーン）','blazorstatic-clean']]]];
+  const bmax=Math.max(...groups.flatMap(gr=>gr[2].map(([,v])=>get(st.sc,v,N)?.median||0)));
+  document.getElementById('bars-build').innerHTML=groups.map(([name,id,items])=>`<div class="bar g">${esc(name)}</div>`+items.map(([l,v])=>{const r=get(st.sc,v,N);return `<div class="bar"><span>${esc(l)}</span><i style="width:${r&&r.ok?r.median/bmax*100:0}%;background:var(--c-${id})"></i><b>${r&&r.ok?fmt(r.median)+' 秒':'—'}</b></div>`}).join('')).join('');
+  const kg=get(st.sc,'kiji-gen',N),kc=get(st.sc,'kiji-clean',N),bg=get(st.sc,'blazorstatic-gen',N),bc=get(st.sc,'blazorstatic-clean',N);
+  document.getElementById('cap-build').textContent=`${nf(N)} ページの${SC[st.sc]}、中央値。クリーンビルドが生成に足した時間は、Kiji が ${fmt(kc.median-kg.median)} 秒、BlazorStatic が ${fmt(bc.median-bg.median)} 秒。上の切り替えでシナリオを変えられる。`;
+  const mem=S.map(s=>({s,r:get(st.sc,s.gen,N)})).filter(o=>o.r);
+  const mmax=Math.max(...mem.map(o=>o.r.rss||0));
+  document.getElementById('bars-mem').innerHTML=`<div class="bar" style="font-size:13px;color:var(--mute)"><span>ツール</span><span></span><span class="w">ピーク RSS</span><span class="w">並列度</span></div>`+mem.map(o=>`<div class="bar"><span class="n">${esc(o.s.name)}</span><i style="width:${o.r.ok?o.r.rss/mmax*100:0}%;background:var(--c-${o.s.id})"></i><b>${o.r.ok?nf(o.r.rss)+' MB':'失敗'}</b><span class="w">${o.r.ok?(o.r.cpu/o.r.median).toFixed(1):'—'}</span></div>`).join('');
+  document.getElementById('cap-mem').textContent=`${nf(N)} ページの${SC[st.sc]}、5 回の中央値。`;
+}
+for(const [id,k,v] of [['sc-docs','sc','docs'],['sc-blog','sc','blog'],['md-gen','md','gen'],['md-build','md','build']])document.getElementById(id).addEventListener('click',()=>{st[k]=v;render()});
+render();
+
+const env=[['CPU',E.cpu],['カーネル',E.kernel],['.NET SDK',E.dotnet],['Node.js',E.node],['Ruby',E.ruby],['Kiji パッケージ',E.kiji]];
+document.querySelector('#tbl-env tbody').innerHTML=env.filter(r=>r[1]).map(([k,v])=>`<tr><td data-l="項目">${esc(k)}</td><td data-l="値">${esc(v)}</td></tr>`).join('');
+const P=k=>E['pinned '+k]||'';
+const tools=[['Kiji',(E.kiji||'').split(' ')[0],'Tint '+P('Tint')+'（Markdig 拡張）','dotnet publish -c Release'],['Hugo',P('Hugo')+' extended','Chroma','hugo'],['Eleventy',P('Eleventy')+'（eleventy-base-blog）','Prism（eleventy-plugin-syntaxhighlight '+P('EleventySyntaxHighlight')+'）','npx @11ty/eleventy'],['Astro',P('Astro'),'Shiki','npx astro build'],['Jekyll',P('Jekyll')+'（minima '+P('Minima')+'）','Rouge','bundle exec jekyll build'],['BlazorStatic',P('BlazorStatic'),'Tint '+P('Tint')+'（Markdig 拡張）','dotnet run -c Release']];
+document.querySelector('#tbl-tools tbody').innerHTML=tools.map(t=>`<tr><td data-l="ツール">${esc(t[0])}</td><td data-l="バージョン">${esc(t[1])}</td><td data-l="ハイライト">${esc(t[2])}</td><td data-l="コマンド"><code>${esc(t[3])}</code></td></tr>`).join('');
+
+const all=R.filter(r=>r.generator in NAMES).sort((a,b)=>a.scenario.localeCompare(b.scenario)||a.size-b.size||(a.median??1e9)-(b.median??1e9));
+document.getElementById('tbl-all').innerHTML=`<table class="stack"><thead><tr><th>シナリオ</th><th class="num">ページ</th><th>計測対象</th><th class="num">中央値 秒</th><th class="num">範囲 秒</th><th class="num">成功</th><th class="num">CPU 秒</th><th class="num">RSS MB</th></tr></thead><tbody>`+all.map(r=>`<tr><td data-l="シナリオ">${SC[r.scenario]}</td><td class="num" data-l="ページ">${nf(r.size)}</td><td data-l="計測対象">${esc(NAMES[r.generator])}</td><td class="num" data-l="中央値 秒">${r.ok?fmt(r.median):'失敗'}</td><td class="num" data-l="範囲 秒">${r.ok?fmt(r.min)+'〜'+fmt(r.max):''}</td><td class="num" data-l="成功">${r.ok}/${r.runs}</td><td class="num" data-l="CPU 秒">${r.cpu??''}</td><td class="num" data-l="RSS MB">${r.rss!=null?nf(r.rss):''}</td></tr>`).join('')+`</tbody></table>`;
+}
+</script>
+</body>
+</html>

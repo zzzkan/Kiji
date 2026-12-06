@@ -1,23 +1,17 @@
 namespace Kiji;
 
-/// <summary>A generated page.</summary>
+/// <summary>A generated page other than the not-found page.</summary>
 public sealed record SitePageInfo
 {
-    /// <summary>Creates a generated page.</summary>
-    /// <param name="RelativePath">The page path under <see cref="SiteInfo.BaseUrl"/>, such as <c>blog/my-post/</c>.</param>
-    /// <param name="OutputRelativePath">The file path in the output directory.</param>
-    public SitePageInfo(string RelativePath, string OutputRelativePath)
+    internal SitePageInfo(string relativePath, string outputRelativePath)
     {
-        Paths.RelativePath.Validate(RelativePath, nameof(RelativePath));
-        ArgumentException.ThrowIfNullOrWhiteSpace(OutputRelativePath);
-
-        this.RelativePath = RelativePath;
-        this.OutputRelativePath = OutputRelativePath;
+        RelativePath = relativePath;
+        OutputRelativePath = outputRelativePath.Replace(Path.DirectorySeparatorChar, '/');
     }
 
-    /// <summary>The page path under <see cref="SiteInfo.BaseUrl"/>.</summary>
+    /// <summary>The page path under <see cref="SiteInfo.BaseUrl"/>, such as <c>blog/my-post/</c>, or empty for the home page.</summary>
     public string RelativePath { get; }
 
-    /// <summary>The file path in the output directory.</summary>
+    /// <summary>The file path in the output directory with <c>/</c> separators on every OS, such as <c>blog/my-post/index.html</c>.</summary>
     public string OutputRelativePath { get; }
 }

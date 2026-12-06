@@ -28,12 +28,11 @@ public sealed class SitemapsTests
     }
 
     [Fact]
-    public async Task WriteAsync_ListsPagesSorted_AndExcludesNotFoundByDefault()
+    public async Task WriteAsync_ListsPagesSorted()
     {
         var context = CreateContext([
             new SitePageInfo("blog/zebra/", "blog/zebra/index.html"),
             new SitePageInfo("", "index.html"),
-            new SitePageInfo("404.html", "404.html"),
             new SitePageInfo("blog/alpha/", "blog/alpha/index.html"),
         ], "https://example.com/kiji/");
 

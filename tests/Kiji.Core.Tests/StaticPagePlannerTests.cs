@@ -20,6 +20,9 @@ public sealed class StaticPagePlannerTests
     [InlineData("/posts/..  /", "dot segments")]
     [InlineData("/posts/  ./{slug}/", "dot segments")]
     [InlineData("/posts/%20%2e.%20/", "dot segments")]
+    [InlineData("/posts/a%2Fb/", "file name")]
+    [InlineData("/posts/a%5Cb/", "file name")]
+    [InlineData("/posts/a%00b/", "file name")]
     public void UnsupportedRouteSyntax_FailsWithTemplateAndReason(string template, string reason)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => StaticPageDefinition.Create(template));
@@ -28,16 +31,17 @@ public sealed class StaticPagePlannerTests
     }
 
     [Theory]
-    [InlineData("v1.2")]
-    [InlineData("v1%2E2")]
-    [InlineData("%252E%252E")]
-    public void BindPath_LiteralSegmentsKeepTheirSpelling(string segment)
+    [InlineData("v1.2", "v1.2")]
+    [InlineData("v1%2E2", "v1.2")]
+    [InlineData("%252E%252E", "%2E%2E")]
+    [InlineData("summer%20sale", "summer sale")]
+    public void BindPath_DecodesLiteralSegmentsOnceForTheFileSystem(string segment, string directory)
     {
         var template = $"/posts/{segment}/";
 
         var (routePath, outputRelativePath) = StaticPageDefinition.Create(template).BindPath();
 
         Assert.Equal(template, routePath);
-        Assert.Equal(Path.Combine("posts", segment, "index.html"), outputRelativePath);
+        Assert.Equal(Path.Combine("posts", directory, "index.html"), outputRelativePath);
     }
 }

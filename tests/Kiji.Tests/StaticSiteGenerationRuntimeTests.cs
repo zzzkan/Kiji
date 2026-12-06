@@ -119,7 +119,8 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         Assert.DoesNotContain("Other Post", tagHtml, StringComparison.Ordinal);
 
         var notFoundHtml = await File.ReadAllTextAsync(Path.Combine(_outputDir, "404.html"));
-        Assert.NotEmpty(notFoundHtml);
+        Assert.Contains("<h1>404</h1>", notFoundHtml, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_outputDir, "not-found", "index.html")));
 
         var sitemapXml = await File.ReadAllTextAsync(Path.Combine(_outputDir, "sitemap.xml"));
         Assert.Contains("https://example.com/blog/hello-world/", sitemapXml, StringComparison.Ordinal);

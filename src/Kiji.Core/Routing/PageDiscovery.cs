@@ -70,11 +70,9 @@ internal static class PageDiscovery
                 $"Type '{pageType.FullName}' is not a routable Razor component. Only non-abstract classes implementing '{nameof(IComponent)}' can be pages.");
         }
 
-        var pages = TypeCache.GetOrAdd(pageType, static type => EnsureUniqueRoutes(
+        return TypeCache.GetOrAdd(pageType, static type => EnsureUniqueRoutes(
             [.. type.GetCustomAttributes<RouteAttribute>(inherit: false)
                 .Select(attribute => CreateDiscoveredPage(attribute.Template, type))]));
-        return pages.Count > 0 ? pages : throw new InvalidOperationException(
-            $"Page component '{pageType.FullName}' does not declare a '@page' route template.");
     }
 
     internal static IReadOnlyList<DiscoveredPage> EnsureUniqueRoutes(IReadOnlyList<DiscoveredPage> pages)

@@ -18,6 +18,6 @@
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.158.0" UsedBy="Kiji" />
     <PackageVersion Include="StyleCop.Analyzers" Version="1.3.180" UsedBy="build" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" UsedBy="Kiji.Markdown" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.1" UsedBy="Kiji.Markdown" />
   </ItemGroup>
 </Project>

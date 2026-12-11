@@ -33,7 +33,7 @@ internal sealed class IncrementalBuildPlanner(
     private readonly ArtifactCache _cache = new(cacheDirectory);
     private readonly string _rootPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath));
     private readonly string _manifestPath = Path.Combine(cacheDirectory, "manifest.json");
-    private readonly string _outputDirectoryHash = BuildFingerprint.HashText(Path.GetFullPath(options.OutputDirectory));
+    private readonly string _outputDirectoryHash = OutputDirectoryHash(options.OutputDirectory);
     private bool _stampsChanged;
     internal bool OutputStampsValid { get; private set; }
 
@@ -294,6 +294,89 @@ internal sealed class IncrementalBuildPlanner(
         }
 
         return entries;
+    }
+
+    private static string OutputDirectoryHash(string path)
+    {
+        var identity = Path.GetFullPath(path);
+        for (var directory = new DirectoryInfo(identity); directory is not null; directory = directory.Parent)
+        {
+            if (directory.LinkTarget is not null && directory.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+            {
+                identity += $"\0{directory.FullName}\0{target.FullName}";
+            }
+        }
+        return BuildFingerprint.HashText(identity);
+    }
+
+    internal static void RemoveBlockingOutputs(string outputDirectory, BuildManifest? previous, IReadOnlyDictionary<string, string> planned)
+    {
+        if (previous is null || !Directory.Exists(outputDirectory)) { return; }
+
+        var root = PathContainment.Normalize(outputDirectory);
+        var owned = !File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint)
+            && previous.OutputDirectoryHash == OutputDirectoryHash(outputDirectory)
+            ? CollectOutputRelativePaths(previous) : new Dictionary<string, BuildManifestPage?>(StringComparer.OrdinalIgnoreCase);
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        var directories = new List<DirectoryInfo>();
+        foreach (var path in planned.Keys)
+        {
+            var relative = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+            if (owned.ContainsKey(relative)) { continue; }
+
+            var current = root;
+            foreach (var segment in relative.Split('/'))
+            {
+                current = Path.Combine(current, segment);
+                if (!Path.Exists(current)) { break; }
+                var attributes = File.GetAttributes(current);
+                if (segment.Equals(".git", StringComparison.OrdinalIgnoreCase) || attributes.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    throw CannotReplace(current);
+                }
+                if (current == path)
+                {
+                    if (attributes.HasFlag(FileAttributes.Directory)) { CollectDirectory(new DirectoryInfo(current)); }
+                    break;
+                }
+                if (!attributes.HasFlag(FileAttributes.Directory))
+                {
+                    if (planned.ContainsKey(current)) { throw CannotReplace(current); }
+                    CollectFile(current);
+                    break;
+                }
+            }
+        }
+
+        foreach (var file in files) { File.Delete(file); }
+        foreach (var directory in directories) { directory.Delete(); }
+
+        void CollectFile(string path)
+        {
+            var relative = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+            if (!owned.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(relative, out var spelling, out _)
+                || !MatchesOutputSpelling(root, relative, spelling)) { throw CannotReplace(path); }
+            files.Add(path);
+        }
+
+        void CollectDirectory(DirectoryInfo directory)
+        {
+            var count = files.Count;
+            foreach (var entry in directory.EnumerateFileSystemInfos())
+            {
+                if (entry.Name.Equals(".git", StringComparison.OrdinalIgnoreCase) || entry.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                    || planned.ContainsKey(entry.FullName)) { throw CannotReplace(entry.FullName); }
+                if (entry is DirectoryInfo child) { CollectDirectory(child); }
+                else { CollectFile(entry.FullName); }
+            }
+            if (files.Count == count) { throw CannotReplace(directory.FullName); }
+            directories.Add(directory);
+        }
+
+        static InvalidOperationException CannotReplace(string path)
+        {
+            return new InvalidOperationException($"Cannot replace '{path}' with a site output. Move it outside the output directory and publish again.");
+        }
     }
 
     internal void ReconcileOutputs(BuildManifest manifest)

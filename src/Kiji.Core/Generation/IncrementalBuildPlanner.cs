@@ -29,6 +29,7 @@ internal sealed class IncrementalBuildPlanner(
     Func<object, ContentItemIdentity?>? resolveContentItem = null,
     ContentPath? contentPaths = null)
 {
+    private const string OutputMarker = ".kiji-output";
     private readonly ILogger _logger = logger ?? NullLogger.Instance;
     private readonly ArtifactCache _cache = new(cacheDirectory);
     private readonly string _rootPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath));
@@ -43,17 +44,70 @@ internal sealed class IncrementalBuildPlanner(
     private readonly ConcurrentDictionary<string, Lazy<string>> _imageSources = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<string>> _fileFingerprints = new(StringComparer.Ordinal);
 
+    internal void PrepareOutput(BuildManifest? previous, IEnumerable<string> plannedPaths)
+    {
+        var output = new DirectoryInfo(PathContainment.Normalize(options.OutputDirectory));
+        var marker = new DirectoryInfo(Path.Combine(output.FullName, OutputMarker));
+        if (plannedPaths.Any(path => PathContainment.Contains(marker.FullName, path)))
+        {
+            throw new InvalidOperationException($"Kiji reserves '{OutputMarker}' in the output directory. Choose another output path.");
+        }
+
+        OutputDirectoryCreated = !output.Exists;
+        if (output.Exists)
+        {
+            if (output.Attributes.HasFlag(FileAttributes.ReparsePoint)) { throw Unverified(); }
+            if (marker.Exists)
+            {
+                if (marker.Attributes.HasFlag(FileAttributes.ReparsePoint) || marker.EnumerateFileSystemInfos().Any()) { throw Unverified(); }
+                return;
+            }
+            if (output.EnumerateFileSystemInfos().Any() && !MatchesPreviousOutput(output, previous)) { throw Unverified(); }
+        }
+        marker.Create();
+
+        InvalidOperationException Unverified()
+        {
+            return new InvalidOperationException($"Output directory '{output.FullName}' is not empty and Kiji could not verify its contents. Choose an empty output directory.");
+        }
+    }
+
+    private bool MatchesPreviousOutput(DirectoryInfo output, BuildManifest? previous)
+    {
+        if (previous is null || previous.OutputDirectoryHash != _outputDirectoryHash || previous.Pages.Count == 0) { return false; }
+
+        var expected = CollectOutputRelativePaths(previous);
+        var derived = ReadDerivedOutputs(expected, updateList: false);
+        foreach (var entry in output.EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
+        {
+            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) { return false; }
+            if (entry is DirectoryInfo) { continue; }
+            var path = Path.GetRelativePath(output.FullName, entry.FullName).Replace(Path.DirectorySeparatorChar, '/');
+            if (derived.Paths.TryGetValue(path, out var derivedPath))
+            {
+                if (entry.LastWriteTimeUtc > derived.Listed || !MatchesOutputSpelling(output.FullName, path, derivedPath)) { return false; }
+                derived.Paths.Remove(path);
+                continue;
+            }
+            if (!expected.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(path, out var spelling, out var page)
+                || !MatchesOutputSpelling(output.FullName, path, spelling)
+                || (page is not null && BuildFingerprint.HashFile(entry.FullName) != page.OutputHash)) { return false; }
+            expected.Remove(path);
+        }
+        return expected.Count == 0 && derived.Paths.Count == 0
+            && previous.Pages.SelectMany(page => page.AdditionalOutputs).All(image =>
+                BuildFingerprint.HashFile(Path.Combine(output.FullName, image.RelativePath)) == image.Hash);
+    }
+
     internal async Task<IncrementalBuildPlan> CreatePlanAsync(
         IReadOnlyList<PageRenderRequest> pages,
         IEnumerable<Assembly> assemblies,
-        CancellationToken cancellationToken,
-        Task<BuildManifest?>? previousManifest = null)
+        BuildManifest? oldManifest,
+        CancellationToken cancellationToken)
     {
-        OutputDirectoryCreated = !Directory.Exists(options.OutputDirectory);
         var optionsHash = ComputeOptionsHash();
         var codeDependencies = CodeIdentity.Collect(assemblies);
 
-        var oldManifest = previousManifest is null ? LoadManifest(cacheDirectory, cancellationToken) : await previousManifest;
         OutputStampsValid = oldManifest?.OutputDirectoryHash == _outputDirectoryHash;
         if (OutputDirectoryCreated && oldManifest is not null)
         {
@@ -79,7 +133,7 @@ internal sealed class IncrementalBuildPlanner(
         LoadHtml(oldManifest);
 
         var decisions = new (PageRenderRequest? Render, BuildManifestPage? Carried)[pages.Count];
-        var outputDirectoryExists = Directory.Exists(options.OutputDirectory);
+        var outputDirectoryExists = !OutputDirectoryCreated;
         await Parallel.ForEachAsync(Enumerable.Range(0, pages.Count), cancellationToken, async (index, ct) =>
         {
             var request = pages[index];
@@ -383,7 +437,7 @@ internal sealed class IncrementalBuildPlanner(
 
         if (!strays.IsEmpty)
         {
-            PruneEmptyDirectories(new DirectoryInfo(options.OutputDirectory));
+            PruneEmptyDirectories(new DirectoryInfo(options.OutputDirectory), preserveMarker: true);
             _logger.OutputsRemoved(strays.Count);
         }
     }
@@ -407,7 +461,7 @@ internal sealed class IncrementalBuildPlanner(
         return true;
     }
 
-    private (HashSet<string> Paths, DateTime Listed) ReadDerivedOutputs(Dictionary<string, BuildManifestPage?> expected)
+    private (HashSet<string> Paths, DateTime Listed) ReadDerivedOutputs(Dictionary<string, BuildManifestPage?> expected, bool updateList = true)
     {
         var derived = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (options.DerivedOutputsPath is not { } list || !File.Exists(list)) { return (derived, default); }
@@ -423,7 +477,7 @@ internal sealed class IncrementalBuildPlanner(
             if (expected.ContainsKey(relativePath)) { produced = true; }
             else { derived.Add(relativePath); }
         }
-        if (produced)
+        if (produced && updateList)
         {
             File.WriteAllLines(list, derived.Select(relativePath => Path.Join(root, relativePath.Replace('/', Path.DirectorySeparatorChar))));
         }
@@ -607,11 +661,11 @@ internal sealed class IncrementalBuildPlanner(
         return paths;
     }
 
-    private static void PruneEmptyDirectories(DirectoryInfo root)
+    private static void PruneEmptyDirectories(DirectoryInfo root, bool preserveMarker = false)
     {
         foreach (var directory in root.EnumerateDirectories())
         {
-            if (IsLink(directory)) { continue; }
+            if (IsLink(directory) || (preserveMarker && directory.Name.Equals(OutputMarker, StringComparison.OrdinalIgnoreCase))) { continue; }
             PruneEmptyDirectories(directory);
             if (!directory.EnumerateFileSystemInfos().Any())
             {

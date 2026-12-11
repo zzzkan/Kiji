@@ -758,7 +758,8 @@ public sealed class IncrementalBuildTests : IDisposable
         var stray = Path.Combine(distDir, "stray.txt");
         var link = Path.Combine(distDir, "md");
         Directory.CreateDirectory(outside);
-        Directory.CreateDirectory(distDir);
+        await BuildAsync(root);
+        Directory.Delete(link, recursive: true);
         await File.WriteAllTextAsync(stray, "not produced");
         Directory.CreateSymbolicLink(link, outside);
 
@@ -1876,6 +1877,10 @@ public sealed class IncrementalBuildTests : IDisposable
 
     private static void CopyTree(string source, string destination)
     {
+        foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
+        }
         foreach (var path in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {
             var target = Path.Combine(destination, Path.GetRelativePath(source, path));

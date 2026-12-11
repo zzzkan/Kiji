@@ -617,6 +617,48 @@ public sealed class IncrementalBuildTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task FirstPublish_RefusesAnExistingDirectoryBeforeWritingOrRemovingFiles()
+    {
+        var root = CreateSiteRoot("existing-output");
+        var output = Directory.CreateDirectory(Path.Combine(root, "dist"));
+        var source = Path.Combine(output.FullName, "About.razor");
+        await File.WriteAllTextAsync(source, "@page \"/about\"");
+        var original = await File.ReadAllBytesAsync(source);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+
+        Assert.Contains("empty output directory", error.Message, StringComparison.Ordinal);
+        Assert.Equal(original, await File.ReadAllBytesAsync(source));
+        Assert.False(File.Exists(Path.Combine(output.FullName, "index.html")));
+    }
+
+    [Fact]
+    public async Task LegacyOutput_RequiresMatchingFilesBeforeTakingOwnership()
+    {
+        var root = CreateSiteRoot("legacy-output");
+        await BuildAsync(root);
+        var output = Path.Combine(root, "dist");
+        var marker = Path.Combine(output, ".kiji-output");
+        Directory.Delete(marker);
+        var page = Path.Combine(output, "md", "stable", "index.html");
+        var original = await File.ReadAllBytesAsync(page);
+        await File.WriteAllTextAsync(page, "edited");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+        Assert.Equal("edited", await File.ReadAllTextAsync(page));
+
+        await File.WriteAllBytesAsync(page, original);
+        var extra = Path.Combine(output, "About.razor");
+        await File.WriteAllTextAsync(extra, "source");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+        Assert.Equal("source", await File.ReadAllTextAsync(extra));
+
+        File.Delete(extra);
+        await BuildAsync(root);
+        Assert.True(Directory.Exists(marker));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

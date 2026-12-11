@@ -15,6 +15,13 @@ produce, and removes links without following them. Put files that the host needs
 directory that contains `.git` at any depth, such as a `gh-pages` worktree or a nested
 repository. Publish to another directory and copy the site from there.
 
+A file can become a directory on the next publish, or vice versa. For example, you can
+change an artifact from `archive` to `archive/2026.txt` and back. Kiji removes blocking
+files only when the previous publish manifest lists their paths for this destination.
+The check uses paths, so do not replace generated files with sources. If a link or an
+unlisted file blocks the change, publish to a new directory. This also applies to
+compressed copies generated separately by MSBuild.
+
 A publish that fails can leave `dist/` partly updated, so deploy only after a successful
 publish. The next successful publish brings `dist/` back in line with the site.
 

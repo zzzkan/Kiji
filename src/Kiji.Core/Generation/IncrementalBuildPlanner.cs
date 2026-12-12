@@ -56,10 +56,10 @@ internal sealed class IncrementalBuildPlanner(
         OutputDirectoryCreated = !output.Exists;
         if (output.Exists)
         {
-            if (output.Attributes.HasFlag(FileAttributes.ReparsePoint)) { throw Unverified(); }
+            if (IsLink(output)) { throw Unverified(); }
             if (marker.Exists)
             {
-                if (marker.Attributes.HasFlag(FileAttributes.ReparsePoint) || marker.EnumerateFileSystemInfos().Any()) { throw Unverified(); }
+                if (IsLink(marker) || marker.EnumerateFileSystemInfos().Any()) { throw Unverified(); }
                 return;
             }
             if (output.EnumerateFileSystemInfos().Any() && !MatchesPreviousOutput(output, previous)) { throw Unverified(); }
@@ -80,7 +80,7 @@ internal sealed class IncrementalBuildPlanner(
         var derived = ReadDerivedOutputs(expected, updateList: false);
         foreach (var entry in output.EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
         {
-            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) { return false; }
+            if (IsLink(entry)) { return false; }
             if (entry is DirectoryInfo) { continue; }
             var path = Path.GetRelativePath(output.FullName, entry.FullName).Replace(Path.DirectorySeparatorChar, '/');
             if (derived.Paths.TryGetValue(path, out var derivedPath))

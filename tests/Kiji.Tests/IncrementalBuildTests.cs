@@ -770,6 +770,28 @@ public sealed class IncrementalBuildTests : IDisposable
         Assert.Equal("not produced", await File.ReadAllTextAsync(stray));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MarkedOutputReachedThroughALink_IsRefusedBeforeAnythingIsRemoved(bool linkMarker)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
+        var root = CreateSiteRoot("marked-output-link");
+        var distDir = Path.Combine(root, "dist");
+        var outside = Path.Combine(_testDir, "outside-output");
+        await BuildAsync(root);
+        var link = linkMarker ? Path.Combine(distDir, ".kiji-output") : distDir;
+        Directory.Move(link, outside);
+        Directory.CreateSymbolicLink(link, outside);
+        var stray = Path.Combine(distDir, "stray.txt");
+        await File.WriteAllTextAsync(stray, "not produced");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+
+        Assert.Equal(outside, new DirectoryInfo(link).LinkTarget);
+        Assert.Equal("not produced", await File.ReadAllTextAsync(stray));
+    }
+
     [Fact]
     public async Task DerivedOutputs_AreKeptOnlyWhileListedForTheOutputDirectory()
     {

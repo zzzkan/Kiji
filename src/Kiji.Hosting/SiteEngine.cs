@@ -492,25 +492,31 @@ internal sealed class SiteEngine
 
     private string[] ReserveArtifactPaths(ResolvedSitePaths options, Dictionary<string, string> reservedPaths)
     {
+        if (options.ServiceWorkerAssetsManifest is { } manifest)
+        {
+            Reserve(manifest, "ServiceWorkerAssetsManifest", "the ServiceWorkerAssetsManifest output path");
+        }
+        if (options.ServiceWorkerPath is { } worker)
+        {
+            Reserve(worker, "ServiceWorker script", "the ServiceWorker script output path");
+        }
+
         var paths = new string[_artifacts.Length];
         for (var i = 0; i < _artifacts.Length; i++)
         {
-            var artifact = _artifacts[i];
-            var fullPath = PathContainment.ResolveUnderRoot(
-                options.OutputDirectory,
-                artifact.OutputRelativePath,
-                "Artifact output path");
-            if (reservedPaths.TryGetValue(fullPath, out var collisionTarget))
-            {
-                throw new InvalidOperationException(
-                    $"Artifact output path '{artifact.OutputRelativePath}' collides with {collisionTarget}.");
-            }
-
-            reservedPaths[fullPath] = "another artifact output path";
-            paths[i] = fullPath;
+            paths[i] = Reserve(_artifacts[i].OutputRelativePath, "Artifact output path", "another artifact output path");
         }
-
         return paths;
+
+        string Reserve(string relativePath, string description, string owner)
+        {
+            var fullPath = PathContainment.ResolveUnderRoot(options.OutputDirectory, relativePath, description);
+            if (!reservedPaths.TryAdd(fullPath, owner))
+            {
+                throw new InvalidOperationException($"{description} '{relativePath}' collides with {reservedPaths[fullPath]}.");
+            }
+            return fullPath;
+        }
     }
 
     private async Task WriteArtifactsAsync(string[] paths, SiteOutputContext? context, bool independentOfPages,

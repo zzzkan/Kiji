@@ -103,7 +103,7 @@ public static class StaticSite
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton(runtime);
         builder.Services.AddSingleton(paths);
-        builder.Services.AddSingleton(settings.Publishing ? paths.ResolveForPublish(settings.OutputPath!, runtimeMetadata.DerivedOutputsPath) : paths.ResolveForDevelopment());
+        builder.Services.AddSingleton(settings.Publishing ? paths.ResolveForPublish(runtimeMetadata) : paths.ResolveForDevelopment());
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton<SiteEngine>();
         if (jitProfile is not null) { builder.Services.AddSingleton(jitProfile); }

@@ -5,6 +5,8 @@ internal sealed record ResolvedSitePaths
     internal string? AssetManifestPath { get; init; }
     internal string? AssetEndpointsPath { get; init; }
     internal string? DerivedOutputsPath { get; init; }
+    internal string? ServiceWorkerAssetsManifest { get; init; }
+    internal string? ServiceWorkerPath { get; init; }
 
     public required string OutputDirectory { get; init; }
 

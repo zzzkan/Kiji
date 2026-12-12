@@ -64,6 +64,38 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     });
 
     [Fact]
+    public Task Publish_RejectsServiceWorkerCollisionsBeforeWritingSiteFiles() => fixture.ScenarioAsync(async () =>
+    {
+        fixture.Replace("Site/Program.cs", "await builder.Build()", """
+            builder.AddArtifact("extra.txt", (_, _, _) => Task.CompletedTask);
+            await builder.Build()
+            """);
+
+        fixture.Write("Site/wwwroot/public.txt", "published asset");
+        foreach (var (path, owner) in new[]
+        {
+            ("index.html", "generated page"),
+            ("public.txt", "static file"),
+            ("extra.txt", "artifact"),
+        })
+        {
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                fixture.PublishAsync($"-p:ServiceWorkerAssetsManifest={path}"));
+            Assert.Contains("ServiceWorkerAssetsManifest", failure.Message, StringComparison.Ordinal);
+            Assert.Contains(owner, failure.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(path, failure.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(Path.Combine(fixture.Site, "dist", "index.html")));
+        }
+
+        fixture.Replace("Site/PackageSite.csproj", "wwwroot/service-worker.js", "wwwroot/index.html");
+        fixture.Write("Site/wwwroot/index.html", "development worker");
+        var workerFailure = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PublishAsync());
+        Assert.Contains("ServiceWorker script", workerFailure.Message, StringComparison.Ordinal);
+        Assert.Contains("generated page", workerFailure.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(fixture.Site, "dist", "index.html")));
+    });
+
+    [Fact]
     public Task Publish_Edit_AndClean() => fixture.ScenarioAsync(async () =>
     {
         fixture.Write("Site/content/nested/source.cs", "This content is not valid C#.");

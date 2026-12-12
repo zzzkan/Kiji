@@ -131,3 +131,8 @@ Publishing writes `service-worker-assets.js`, which lists every published file w
 hash, and publishes `service-worker.published.js` as `service-worker.js`. Load the list in
 the published worker with `self.importScripts('./service-worker-assets.js')`.
 `dotnet watch` serves `wwwroot/service-worker.js` instead.
+
+Choose distinct output paths for the worker script and its manifest. If either path
+matches a page, static file, or artifact, Kiji reports the collision before writing
+the site. For example, setting `ServiceWorkerAssetsManifest` to `index.html` would
+overwrite the home page, so publishing fails.

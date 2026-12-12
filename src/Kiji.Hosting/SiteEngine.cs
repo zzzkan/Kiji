@@ -108,36 +108,35 @@ internal sealed class SiteEngine
         var artifactPaths = ReserveArtifactPaths(options, reservedPaths);
         phases.Mark(BuildPhaseTimer.Snapshot);
 
+        var planner = new IncrementalBuildPlanner(
+            options,
+            Paths.ProjectDirectory,
+            Paths.ResolveCachePath(),
+            SiteInfo,
+            _environment.EnvironmentName,
+            _configuration,
+            _runtime.Files, _runtime.Dependencies,
+            ServiceProvider.GetRequiredService<IImageProcessor>(), assetManifest.Resources, BuildLogger,
+            _runtime.ResolveItem, ServiceProvider.GetRequiredService<ContentPath>());
+        var oldManifest = await previousManifest;
+        planner.PrepareOutput(oldManifest, reservedPaths.Keys);
+        phases.Mark(BuildPhaseTimer.Clean);
+
         var artifactContext = _artifacts.Length == 0 ? null : CreateOutputContext(snapshot);
         using var artifactCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var pagesRendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var independentArtifacts = WriteArtifactsAsync(artifactPaths, artifactContext, independentOfPages: true,
             artifactCancellation.Token, pagesRendered.Task);
 
-        IncrementalBuildPlanner planner;
         IncrementalBuildPlan plan;
         IReadOnlyList<string> staticFiles;
         IReadOnlyList<RenderedPage> rendered;
         var recorders = new ConcurrentDictionary<string, BuildDependencyRecorder>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            planner = new IncrementalBuildPlanner(
-                options,
-                Paths.ProjectDirectory,
-                Paths.ResolveCachePath(),
-                SiteInfo,
-                _environment.EnvironmentName,
-                _configuration,
-                _runtime.Files, _runtime.Dependencies,
-                ServiceProvider.GetRequiredService<IImageProcessor>(), assetManifest.Resources, BuildLogger,
-                _runtime.ResolveItem, ServiceProvider.GetRequiredService<ContentPath>());
-
-            plan = await planner.CreatePlanAsync(snapshot.Pages, codeAssemblies, cancellationToken, previousManifest);
+            plan = await planner.CreatePlanAsync(snapshot.Pages, codeAssemblies, oldManifest, cancellationToken);
             await ((Task)codeIdentity).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             phases.Mark(BuildPhaseTimer.Plan);
-
-            Directory.CreateDirectory(options.OutputDirectory);
-            phases.Mark(BuildPhaseTimer.Clean);
 
             staticFiles = await planner.SyncStaticFilesAsync(assets);
             phases.Mark(BuildPhaseTimer.Static);

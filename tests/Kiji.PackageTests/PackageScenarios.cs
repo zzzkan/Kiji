@@ -15,6 +15,22 @@ namespace Kiji.PackageTests;
 public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<PackageFixture>
 {
     [Fact]
+    public Task Publish_ToRazorSourceDirectory_PreservesSources() => fixture.ScenarioAsync(async () =>
+    {
+        fixture.Write("Site/Pages/About.razor", "@page \"/about\"\n<h1>About</h1>");
+        var pages = Path.Combine(fixture.Site, "Pages");
+        var source = Path.Combine(pages, "About.razor");
+        var original = File.ReadAllBytes(source);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.DotnetAsync("publish", "Site/PackageSite.csproj", "-o", pages));
+
+        Assert.Contains("empty output directory", error.Message, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllBytes(source));
+        Assert.False(File.Exists(Path.Combine(pages, "index.html")));
+    });
+
+    [Fact]
     public Task Publish_UsesSdkDefaultDestination() => fixture.ScenarioAsync(async () =>
     {
         const string project = "Site/PackageSite.csproj";

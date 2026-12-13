@@ -65,6 +65,22 @@ public sealed class SiteArtifactTests : IDisposable
     }
 
     [Fact]
+    public async Task Republish_AfterAFailedShapeChange_RefusesItsLeftoverOutput()
+    {
+        await PublishArtifactAsync("archive");
+        var builder = await CreateBuilderAsync(new RecordingArtifact("archive/post.txt"));
+        builder.AddArtifact("failing.txt", static (_, _, _) => throw new InvalidOperationException("Artifact failed."));
+        await using (var failing = builder.BuildSite())
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => failing.PublishAsync(_outputDir));
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => PublishArtifactAsync("archive"));
+
+        Assert.True(File.Exists(Path.Combine(_outputDir, "archive", "post.txt")));
+    }
+
+    [Fact]
     public async Task Republish_DoesNotRemoveAnUnownedFileInABlockingDirectory()
     {
         await PublishArtifactAsync("archive/post.txt");

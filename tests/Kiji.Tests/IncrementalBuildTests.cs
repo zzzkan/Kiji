@@ -617,6 +617,48 @@ public sealed class IncrementalBuildTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task FirstPublish_RefusesAnExistingDirectoryBeforeWritingOrRemovingFiles()
+    {
+        var root = CreateSiteRoot("existing-output");
+        var output = Directory.CreateDirectory(Path.Combine(root, "dist"));
+        var source = Path.Combine(output.FullName, "About.razor");
+        await File.WriteAllTextAsync(source, "@page \"/about\"");
+        var original = await File.ReadAllBytesAsync(source);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+
+        Assert.Contains("empty output directory", error.Message, StringComparison.Ordinal);
+        Assert.Equal(original, await File.ReadAllBytesAsync(source));
+        Assert.False(File.Exists(Path.Combine(output.FullName, "index.html")));
+    }
+
+    [Fact]
+    public async Task LegacyOutput_RequiresMatchingFilesBeforeTakingOwnership()
+    {
+        var root = CreateSiteRoot("legacy-output");
+        await BuildAsync(root);
+        var output = Path.Combine(root, "dist");
+        var marker = Path.Combine(output, ".kiji-output");
+        Directory.Delete(marker);
+        var page = Path.Combine(output, "md", "stable", "index.html");
+        var original = await File.ReadAllBytesAsync(page);
+        await File.WriteAllTextAsync(page, "edited");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+        Assert.Equal("edited", await File.ReadAllTextAsync(page));
+
+        await File.WriteAllBytesAsync(page, original);
+        var extra = Path.Combine(output, "About.razor");
+        await File.WriteAllTextAsync(extra, "source");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+        Assert.Equal("source", await File.ReadAllTextAsync(extra));
+
+        File.Delete(extra);
+        await BuildAsync(root);
+        Assert.True(Directory.Exists(marker));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -716,13 +758,36 @@ public sealed class IncrementalBuildTests : IDisposable
         var stray = Path.Combine(distDir, "stray.txt");
         var link = Path.Combine(distDir, "md");
         Directory.CreateDirectory(outside);
-        Directory.CreateDirectory(distDir);
+        await BuildAsync(root);
+        Directory.Delete(link, recursive: true);
         await File.WriteAllTextAsync(stray, "not produced");
         Directory.CreateSymbolicLink(link, outside);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
 
         Assert.Contains("'md'", error.Message, StringComparison.Ordinal);
+        Assert.Equal(outside, new DirectoryInfo(link).LinkTarget);
+        Assert.Equal("not produced", await File.ReadAllTextAsync(stray));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MarkedOutputReachedThroughALink_IsRefusedBeforeAnythingIsRemoved(bool linkMarker)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
+        var root = CreateSiteRoot("marked-output-link");
+        var distDir = Path.Combine(root, "dist");
+        var outside = Path.Combine(_testDir, "outside-output");
+        await BuildAsync(root);
+        var link = linkMarker ? Path.Combine(distDir, ".kiji-output") : distDir;
+        Directory.Move(link, outside);
+        Directory.CreateSymbolicLink(link, outside);
+        var stray = Path.Combine(distDir, "stray.txt");
+        await File.WriteAllTextAsync(stray, "not produced");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+
         Assert.Equal(outside, new DirectoryInfo(link).LinkTarget);
         Assert.Equal("not produced", await File.ReadAllTextAsync(stray));
     }
@@ -1834,6 +1899,10 @@ public sealed class IncrementalBuildTests : IDisposable
 
     private static void CopyTree(string source, string destination)
     {
+        foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
+        }
         foreach (var path in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {
             var target = Path.Combine(destination, Path.GetRelativePath(source, path));

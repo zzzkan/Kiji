@@ -23,7 +23,9 @@ unlisted file blocks the change, publish to a new directory. This also applies t
 compressed copies generated separately by MSBuild.
 
 A publish that fails can leave `dist/` partly updated, so deploy only after a successful
-publish. The next successful publish brings `dist/` back in line with the site.
+publish. The next successful publish brings `dist/` back in line with the site. If the failed
+publish changed a file into a directory or back, the next publish can stop at an output it left
+behind. Publish to a new directory in that case.
 
 ## Publish under a subpath
 

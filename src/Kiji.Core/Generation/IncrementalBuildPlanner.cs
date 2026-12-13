@@ -322,7 +322,7 @@ internal sealed class IncrementalBuildPlanner(
         foreach (var path in planned.Keys)
         {
             var relative = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
-            if (owned.ContainsKey(relative)) { continue; }
+            if (owned.ContainsKey(relative) && File.Exists(path)) { continue; }
 
             var current = root;
             foreach (var segment in relative.Split('/'))

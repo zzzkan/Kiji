@@ -32,7 +32,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-YamlDotNet 18.1.0 - https://github.com/aaubry/YamlDotNet
+YamlDotNet 18.1.1 - https://github.com/aaubry/YamlDotNet
 ================================================================================
 
 Copyright (c) Antoine Aubry and contributors

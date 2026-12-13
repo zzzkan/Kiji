@@ -363,19 +363,18 @@ internal sealed class IncrementalBuildPlanner(
         return BuildFingerprint.HashText(identity);
     }
 
-    internal static void RemoveBlockingOutputs(string outputDirectory, BuildManifest? previous, IReadOnlyDictionary<string, string> planned)
+    internal void RemoveBlockingOutputs(BuildManifest? previous, IReadOnlyDictionary<string, string> planned)
     {
-        if (previous is null || !Directory.Exists(outputDirectory)) { return; }
+        if (previous is null || OutputDirectoryCreated) { return; }
 
-        var root = PathContainment.Normalize(outputDirectory);
-        var owned = !File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint)
-            && previous.OutputDirectoryHash == OutputDirectoryHash(outputDirectory)
+        var root = PathContainment.Normalize(options.OutputDirectory);
+        var owned = previous.OutputDirectoryHash == _outputDirectoryHash
             ? CollectOutputRelativePaths(previous) : new Dictionary<string, BuildManifestPage?>(StringComparer.OrdinalIgnoreCase);
         var files = new HashSet<string>(StringComparer.Ordinal);
         var directories = new List<DirectoryInfo>();
         foreach (var path in planned.Keys)
         {
-            var relative = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+            var relative = Relative(path);
             if (owned.ContainsKey(relative) && File.Exists(path)) { continue; }
 
             var current = root;
@@ -384,9 +383,13 @@ internal sealed class IncrementalBuildPlanner(
                 current = Path.Combine(current, segment);
                 if (!Path.Exists(current)) { break; }
                 var attributes = File.GetAttributes(current);
-                if (segment.Equals(".git", StringComparison.OrdinalIgnoreCase) || attributes.HasFlag(FileAttributes.ReparsePoint))
+                if (segment.Equals(".git", StringComparison.OrdinalIgnoreCase))
                 {
-                    throw CannotReplace(current);
+                    throw OutputPathValidator.CreateContainsGitException(root, Relative(current));
+                }
+                if (attributes.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    throw LinkWhereSiteWrites(root, Relative(current));
                 }
                 if (current == path)
                 {
@@ -405,9 +408,14 @@ internal sealed class IncrementalBuildPlanner(
         foreach (var file in files) { File.Delete(file); }
         foreach (var directory in directories) { directory.Delete(); }
 
+        string Relative(string path)
+        {
+            return Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+        }
+
         void CollectFile(string path)
         {
-            var relative = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+            var relative = Relative(path);
             if (!owned.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(relative, out var spelling, out _)
                 || !MatchesOutputSpelling(root, relative, spelling)) { throw CannotReplace(path); }
             files.Add(path);
@@ -513,7 +521,7 @@ internal sealed class IncrementalBuildPlanner(
             }
             if (IsLink(entry) && expected.Keys.Any(path => path.StartsWith(relativePath + "/", StringComparison.OrdinalIgnoreCase)))
             {
-                throw new InvalidOperationException($"Output directory '{root}' contains a link at '{relativePath}', where the site writes files. Replace the link with a directory.");
+                throw LinkWhereSiteWrites(root, relativePath);
             }
         }
         Parallel.ForEach(strays, stray => stray.Entry.Delete());
@@ -523,6 +531,11 @@ internal sealed class IncrementalBuildPlanner(
             PruneEmptyDirectories(new DirectoryInfo(options.OutputDirectory), preserveMarker: true);
             _logger.OutputsRemoved(strays.Count);
         }
+    }
+
+    private static InvalidOperationException LinkWhereSiteWrites(string root, string relativePath)
+    {
+        return new InvalidOperationException($"Output directory '{root}' contains a link at '{relativePath}', where the site writes files. Replace the link with a directory.");
     }
 
     private static bool MatchesOutputSpelling(string root, string actualPath, string expectedPath)

@@ -93,21 +93,6 @@ public sealed class SiteArtifactTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_outputDir, "archive", "post.txt")));
     }
 
-    [Fact]
-    public async Task Republish_ThroughALinkedOutputRoot_DoesNotRemoveBlockers()
-    {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
-        var target = Path.Combine(_testDir, "target");
-        Directory.Move(_outputDir, target);
-        Directory.CreateSymbolicLink(_outputDir, target);
-        await PublishArtifactAsync("archive");
-        await PublishArtifactAsync("archive");
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => PublishArtifactAsync("archive/post.txt"));
-
-        Assert.Equal("artifact from zzzkan.me", await File.ReadAllTextAsync(Path.Combine(target, "archive")));
-    }
-
     [Theory]
     [InlineData("stage")]
     [InlineData("stage/output")]

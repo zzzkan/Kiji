@@ -9,6 +9,16 @@ section: Guides
 static host. Before publishing, set `SiteInfo.BaseUrl` to the site's final public URL;
 Kiji uses it for page, feed, sitemap, and image URLs.
 
+Choose a new or empty directory for the first publish. Kiji creates an empty
+`.kiji-output/` directory there to mark the destination for reuse, even after
+`dotnet clean`. Keep that directory empty and in place. Any Kiji project can replace
+the contents of a marked destination.
+
+When upgrading, Kiji can reuse an unmarked destination if the last publish manifest
+matches the destination and its files. Kiji checks page and image hashes, but the
+manifest records only paths for static files and custom artifacts. If verification
+fails, publish to a new directory and check the old files before removing them.
+
 Publishing makes `dist/` match the site: it removes files in `dist/` that the publish did not
 produce, and removes links without following them. Put files that the host needs, such as
 `CNAME`, in `wwwroot/` so that every publish includes them. Publishing refuses an output

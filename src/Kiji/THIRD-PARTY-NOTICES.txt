@@ -55,10 +55,10 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-SkiaSharp 4.158.0 - https://github.com/mono/SkiaSharp
-SkiaSharp.NativeAssets.Linux.NoDependencies 4.158.0 - https://github.com/mono/SkiaSharp
-SkiaSharp.NativeAssets.macOS 4.158.0 - https://github.com/mono/SkiaSharp
-SkiaSharp.NativeAssets.Win32 4.158.0 - https://github.com/mono/SkiaSharp
+SkiaSharp 4.159.0 - https://github.com/mono/SkiaSharp
+SkiaSharp.NativeAssets.Linux.NoDependencies 4.159.0 - https://github.com/mono/SkiaSharp
+SkiaSharp.NativeAssets.macOS 4.159.0 - https://github.com/mono/SkiaSharp
+SkiaSharp.NativeAssets.Win32 4.159.0 - https://github.com/mono/SkiaSharp
 ================================================================================
 
 Copyright (c) 2015-2016 Xamarin, Inc.

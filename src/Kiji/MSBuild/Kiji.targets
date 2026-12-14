@@ -114,6 +114,25 @@
            Code="KIJI1004" Text="Set SiteInfo.BaseUrl to host a Kiji site under a path prefix. StaticWebAssetBasePath is supported on libraries, not on the site project." />
   </Target>
 
+  <Target Name="KijiResolveServiceWorker" BeforeTargets="KijiGenerateSite" Condition="'$(ServiceWorkerAssetsManifest)' != ''">
+    <PropertyGroup>
+      <_KijiParentPath>..$([System.IO.Path]::DirectorySeparatorChar)</_KijiParentPath>
+      <_KijiWorkerSource>@(ServiceWorker->'%(FullPath)')</_KijiWorkerSource>
+      <_KijiWorkerPublishedSource>@(ServiceWorker->'%(PublishedContent)')</_KijiWorkerPublishedSource>
+      <_KijiWorkerPath></_KijiWorkerPath>
+      <_KijiWorkerPath Condition="'$(_KijiWorkerSource)' != ''">$([MSBuild]::MakeRelative($([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', 'wwwroot')), '$(_KijiWorkerSource)'))</_KijiWorkerPath>
+      <_KijiWorkerPath Condition="$(_KijiWorkerPath.StartsWith('$(_KijiParentPath)'))">$([MSBuild]::MakeRelative($([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)')), '$(_KijiWorkerSource)'))</_KijiWorkerPath>
+    </PropertyGroup>
+    <Error Condition="'$(_KijiWorkerPath)' != '' and ($(_KijiWorkerPath.StartsWith('$(_KijiParentPath)')) or $([System.IO.Path]::IsPathRooted('$(_KijiWorkerPath)')))"
+           Code="KIJI1006" Text="ServiceWorker '$(_KijiWorkerSource)' is outside the project directory. Move it into the project, normally under wwwroot." />
+    <Error Condition="'$(_KijiWorkerPath)' != '' and '$(_KijiWorkerPublishedSource)' == ''" Code="KIJI1006"
+           Text="ServiceWorker '$(_KijiWorkerSource)' has no PublishedContent. Set it to the worker to publish, such as wwwroot/service-worker.published.js." />
+    <ItemGroup>
+      <_KijiHostConfigurationOption Include="Kiji.ServiceWorkerAssetsManifest" Value="$(ServiceWorkerAssetsManifest)" />
+      <_KijiHostConfigurationOption Include="Kiji.ServiceWorkerPath" Value="$(_KijiWorkerPath)" Condition="'$(_KijiWorkerPath)' != ''" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="KijiGenerateSite"
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(DesignTimeBuild)' != 'true'" Returns="@(KijiSiteFile)">
     <PropertyGroup>
@@ -170,18 +189,6 @@
   </Target>
 
   <Target Name="KijiGenerateServiceWorker" Condition="'$(ServiceWorkerAssetsManifest)' != ''">
-    <PropertyGroup>
-      <_KijiParentPath>..$([System.IO.Path]::DirectorySeparatorChar)</_KijiParentPath>
-      <_KijiWorkerSource>@(ServiceWorker->'%(FullPath)')</_KijiWorkerSource>
-      <_KijiWorkerPublishedSource>@(ServiceWorker->'%(PublishedContent)')</_KijiWorkerPublishedSource>
-      <_KijiWorkerPath></_KijiWorkerPath>
-      <_KijiWorkerPath Condition="'$(_KijiWorkerSource)' != ''">$([MSBuild]::MakeRelative($([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', 'wwwroot')), '$(_KijiWorkerSource)'))</_KijiWorkerPath>
-      <_KijiWorkerPath Condition="$(_KijiWorkerPath.StartsWith('$(_KijiParentPath)'))">$([MSBuild]::MakeRelative($([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)')), '$(_KijiWorkerSource)'))</_KijiWorkerPath>
-    </PropertyGroup>
-    <Error Condition="'$(_KijiWorkerPath)' != '' and ($(_KijiWorkerPath.StartsWith('$(_KijiParentPath)')) or $([System.IO.Path]::IsPathRooted('$(_KijiWorkerPath)')))"
-           Code="KIJI1006" Text="ServiceWorker '$(_KijiWorkerSource)' is outside the project directory. Move it into the project, normally under wwwroot." />
-    <Error Condition="'$(_KijiWorkerPath)' != '' and '$(_KijiWorkerPublishedSource)' == ''" Code="KIJI1006"
-           Text="ServiceWorker '$(_KijiWorkerSource)' has no PublishedContent. Set it to the worker to publish, such as wwwroot/service-worker.published.js." />
     <GetFileHash Files="@(KijiSiteFile)" Algorithm="SHA256" HashEncoding="base64" MetadataName="Integrity">
       <Output TaskParameter="Items" ItemName="_KijiWorkerAsset" />
     </GetFileHash>

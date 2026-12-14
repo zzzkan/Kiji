@@ -1,4 +1,5 @@
 using Kiji.Incremental;
+using Kiji.Tests.TestSite.Pages;
 using Xunit;
 
 namespace Kiji.Tests;
@@ -31,15 +32,15 @@ public sealed class BuildFingerprintTests
     public void SupportedScalars_HaveStableTypeSensitiveHashes()
     {
         object?[] values = [null, "", "42", true, 'x', (sbyte)-1, (byte)1, (short)-1, (ushort)1, -1, 1U, -1L, ulong.MaxValue, DayOfWeek.Friday, Guid.Empty];
-        var hashes = values.Select(value => BuildFingerprint.HashParameters(new Dictionary<string, object?> { ["value"] = value })).ToArray();
+        var hashes = values.Select(value => BuildFingerprint.HashParameters(typeof(HomePage), new Dictionary<string, object?> { ["value"] = value })).ToArray();
         Assert.All(hashes, hash => Assert.NotNull(hash));
         Assert.Equal(hashes.Length, hashes.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(
-            BuildFingerprint.HashParameters(new Dictionary<string, object?> { ["a"] = 1, ["b"] = "x" }),
-            BuildFingerprint.HashParameters(new Dictionary<string, object?> { ["b"] = "x", ["a"] = 1 }));
+            BuildFingerprint.HashParameters(typeof(HomePage), new Dictionary<string, object?> { ["a"] = 1, ["b"] = "x" }),
+            BuildFingerprint.HashParameters(typeof(HomePage), new Dictionary<string, object?> { ["b"] = "x", ["a"] = 1 }));
         Assert.NotEqual(
-            BuildFingerprint.HashParameters(new Dictionary<string, object?> { ["value"] = DayOfWeek.Friday }),
-            BuildFingerprint.HashParameters(new Dictionary<string, object?> { ["value"] = DayOfWeek.Saturday }));
+            BuildFingerprint.HashParameters(typeof(HomePage), new Dictionary<string, object?> { ["value"] = DayOfWeek.Friday }),
+            BuildFingerprint.HashParameters(typeof(HomePage), new Dictionary<string, object?> { ["value"] = DayOfWeek.Saturday }));
     }
 
     [Fact]
@@ -48,7 +49,7 @@ public sealed class BuildFingerprintTests
         object[] values = [new object(), new[] { 1 }, new List<string>(), DateTime.UtcNow, DateTimeOffset.UtcNow, DateOnly.MinValue, TimeOnly.MinValue, 1m, 1d, 1f, (Action)(() => { })];
         foreach (var value in values)
         {
-            Assert.Null(BuildFingerprint.HashParameters(new Dictionary<string, object?> { ["value"] = value }));
+            Assert.Null(BuildFingerprint.HashParameters(typeof(HomePage), new Dictionary<string, object?> { ["value"] = value }));
         }
     }
 
@@ -57,7 +58,7 @@ public sealed class BuildFingerprintTests
     {
         var first = new Dictionary<string, object?> { ["a"] = "x\nb=y", ["b"] = "z" };
         var second = new Dictionary<string, object?> { ["a"] = "x", ["b"] = "y\nb=z" };
-        Assert.NotEqual(BuildFingerprint.HashParameters(first), BuildFingerprint.HashParameters(second));
+        Assert.NotEqual(BuildFingerprint.HashParameters(typeof(HomePage), first), BuildFingerprint.HashParameters(typeof(HomePage), second));
     }
 
     [Theory]

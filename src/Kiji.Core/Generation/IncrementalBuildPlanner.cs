@@ -162,7 +162,7 @@ internal sealed class IncrementalBuildPlanner(
 
     private async Task<bool> CanSkipAsync(PageRenderRequest request, BuildManifestPage oldPage, bool outputDirectoryExists, CancellationToken cancellationToken)
     {
-        var parametersHash = BuildFingerprint.HashParameters(request.Parameters, resolveContentItem);
+        var parametersHash = BuildFingerprint.HashParameters(request.ComponentType, request.Parameters, resolveContentItem);
         if (parametersHash is null || oldPage.ParametersHash is null
             || !string.Equals(oldPage.RoutePath, request.RoutePath, StringComparison.Ordinal)
             || !string.Equals(oldPage.ParametersHash, parametersHash, StringComparison.Ordinal))
@@ -281,7 +281,8 @@ internal sealed class IncrementalBuildPlanner(
             _imageOutputs.GetOrAdd(path, path => new Lazy<BuildManifestOutput>(() => new BuildManifestOutput(
                 Path.GetRelativePath(options.OutputDirectory, path).Replace(Path.DirectorySeparatorChar, '/'),
                 _cache.Store(path)))).Value).ToArray();
-        var parametersHash = recorder.Cacheable ? BuildFingerprint.HashParameters(request.Parameters, resolveContentItem) : null;
+        var parametersHash = recorder.Cacheable
+            ? BuildFingerprint.HashParameters(request.ComponentType, request.Parameters, resolveContentItem) : null;
         return new BuildManifestPage(
             request.OutputRelativePath,
             request.RoutePath,

@@ -4,6 +4,8 @@ using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Sitemaps;
 using Kiji.Tests.TestSite;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -52,6 +54,46 @@ public sealed class IncrementalEquivalenceTests : IDisposable
             Directory.Delete(scratch, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task IncrementalBuild_SameRouteAndParametersWithDifferentComponent_MatchesFromScratchBuild()
+    {
+        var initial = await PublishAsync("incremental", archive: false);
+        var incremental = await PublishAsync("incremental", archive: true);
+        var clean = await PublishAsync("clean", archive: true);
+
+        Assert.Contains(nameof(Primary), initial, StringComparison.Ordinal);
+        Assert.Contains(nameof(Archive), clean, StringComparison.Ordinal);
+        Assert.Equal(clean, incremental);
+
+        async Task<string> PublishAsync(string directory, bool archive)
+        {
+            var root = Path.Combine(_testDir, directory);
+            var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root));
+            builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
+            builder.AddPageParameters<Primary>(_ => archive ? [] : [new { Slug = "news" }]);
+            builder.AddPageParameters<Archive>(_ => archive ? [new { Slug = "news" }] : []);
+            await using var site = builder.BuildSite();
+            await site.PublishAsync("dist");
+            return await File.ReadAllTextAsync(Path.Combine(root, "dist", "news", "news", "index.html"));
+        }
+    }
+
+    private abstract class NewsPage : ComponentBase
+    {
+        [Parameter] public string Slug { get; set; } = string.Empty;
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.AddContent(0, GetType().Name);
+        }
+    }
+
+    [Route("/{Slug}/news")]
+    private sealed class Primary : NewsPage;
+
+    [Route("/news/{Slug}")]
+    private sealed class Archive : NewsPage;
 
     [Fact]
     public async Task IncrementalBuild_AfterCaseOnlyRouteRename_KeepsOnlyTheCurrentPage()

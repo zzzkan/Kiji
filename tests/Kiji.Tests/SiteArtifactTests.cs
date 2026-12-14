@@ -17,7 +17,7 @@ public sealed class SiteArtifactTests : IDisposable
     {
         _testDir = Path.Combine(Path.GetTempPath(), $"SiteArtifactTests_{Guid.NewGuid():N}");
         _contentsDir = Path.Combine(_testDir, "content");
-        _outputDir = Path.Combine(_testDir, "output");
+        _outputDir = Path.Combine(_testDir, "stage", "output");
 
         Directory.CreateDirectory(_contentsDir);
         Directory.CreateDirectory(_outputDir);
@@ -44,6 +44,74 @@ public sealed class SiteArtifactTests : IDisposable
             ObservedContext = context;
             await output.WriteAsync(Encoding.UTF8.GetBytes($"artifact from {context.Site.Name}"), cancellationToken);
         }
+    }
+
+    private async Task PublishArtifactAsync(string path)
+    {
+        var builder = await CreateBuilderAsync(new RecordingArtifact(path));
+        await using var app = builder.BuildSite();
+        await app.PublishAsync(_outputDir);
+    }
+
+    [Theory]
+    [InlineData("archive", "archive/2026/post.txt")]
+    [InlineData("archive/2026/post.txt", "archive")]
+    public async Task Republish_ReplacesAnArtifactWithADirectoryOrTheReverse(string before, string after)
+    {
+        await PublishArtifactAsync(before);
+        await PublishArtifactAsync(after);
+
+        Assert.Equal("artifact from zzzkan.me", await File.ReadAllTextAsync(Path.Combine(_outputDir, after)));
+    }
+
+    [Fact]
+    public async Task Republish_AfterAFailedShapeChange_RefusesItsLeftoverOutput()
+    {
+        await PublishArtifactAsync("archive");
+        var builder = await CreateBuilderAsync(new RecordingArtifact("archive/post.txt"));
+        builder.AddArtifact("failing.txt", static (_, _, _) => throw new InvalidOperationException("Artifact failed."));
+        await using (var failing = builder.BuildSite())
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => failing.PublishAsync(_outputDir));
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => PublishArtifactAsync("archive"));
+
+        Assert.True(File.Exists(Path.Combine(_outputDir, "archive", "post.txt")));
+    }
+
+    [Fact]
+    public async Task Republish_DoesNotRemoveAnUnownedFileInABlockingDirectory()
+    {
+        await PublishArtifactAsync("archive/post.txt");
+        var source = Path.Combine(_outputDir, "archive", "About.razor");
+        await File.WriteAllTextAsync(source, "source");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => PublishArtifactAsync("archive"));
+
+        Assert.Equal("source", await File.ReadAllTextAsync(source));
+        Assert.True(File.Exists(Path.Combine(_outputDir, "archive", "post.txt")));
+    }
+
+    [Theory]
+    [InlineData("stage")]
+    [InlineData("stage/output")]
+    [InlineData("stage/output/site")]
+    public async Task Republish_DoesNotFollowALinkToAnOldArtifact(string linkPath)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
+        await PublishArtifactAsync("site/archive");
+        var link = Path.Combine(_testDir, linkPath);
+        Directory.Move(link, Path.Combine(_testDir, "original"));
+        var outside = Path.Combine(_testDir, "outside");
+        var source = Path.Combine(outside, Path.GetRelativePath(link, Path.Combine(_outputDir, "site", "archive")));
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        await File.WriteAllTextAsync(source, "source");
+        Directory.CreateSymbolicLink(link, outside);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => PublishArtifactAsync("site/archive/post.txt"));
+
+        Assert.Equal("source", await File.ReadAllTextAsync(source));
     }
 
     [Fact]

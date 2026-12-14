@@ -120,6 +120,7 @@ internal sealed class SiteEngine
             _runtime.ResolveItem, ServiceProvider.GetRequiredService<ContentPath>());
         var oldManifest = await previousManifest;
         planner.PrepareOutput(oldManifest, reservedPaths.Keys);
+        planner.RemoveBlockingOutputs(oldManifest, reservedPaths);
         phases.Mark(BuildPhaseTimer.Clean);
 
         var artifactContext = _artifacts.Length == 0 ? null : CreateOutputContext(snapshot);

@@ -151,7 +151,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
         public string ApplyRandomEdit()
         {
             _revision++;
-            return _random.Next(15) switch
+            return _random.Next(16) switch
             {
                 0 => AddPost(),
                 1 => EditBody(),
@@ -167,6 +167,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
                 11 => DeleteOutputFile(),
                 12 => DamageOutputFile(),
                 13 => AddStrayOutputFile(),
+                14 => ReshapeStaticFile(),
                 _ => DeleteManifest(),
             };
         }
@@ -283,6 +284,21 @@ public sealed class IncrementalEquivalenceTests : IDisposable
             _extraStaticFiles.Add(name);
             File.WriteAllText(path, $"revision {_revision}");
             return $"add static/{name}";
+        }
+
+        private string ReshapeStaticFile()
+        {
+            var file = Path.Combine(Root, "static", "archive");
+            if (File.Exists(file))
+            {
+                File.Delete(file);
+                File.WriteAllText(Path.Combine(Directory.CreateDirectory(file).FullName, "2026.txt"), $"revision {_revision}");
+                return "replace static/archive with static/archive/2026.txt";
+            }
+
+            if (Directory.Exists(file)) { Directory.Delete(file, recursive: true); }
+            File.WriteAllText(file, $"revision {_revision}");
+            return "replace static/archive/2026.txt with static/archive";
         }
 
         private string SwitchBaseUrl()

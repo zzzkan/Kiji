@@ -25,6 +25,10 @@ produce, and removes links without following them. Put files that the host needs
 directory that contains `.git` at any depth, such as a `gh-pages` worktree or a nested
 repository. Publish to another directory and copy the site from there.
 
+An output can change between a file and a directory, such as `archive` and
+`archive/2026.txt`. If a link, or a file the last successful publish did not write, is in
+the way, publishing stops. Publish to a new directory in that case.
+
 A publish that fails can leave `dist/` partly updated, so deploy only after a successful
 publish. The next successful publish brings `dist/` back in line with the site.
 

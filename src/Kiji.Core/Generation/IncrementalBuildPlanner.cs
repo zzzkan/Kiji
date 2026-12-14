@@ -34,7 +34,7 @@ internal sealed class IncrementalBuildPlanner(
     private readonly ArtifactCache _cache = new(cacheDirectory);
     private readonly string _rootPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath));
     private readonly string _manifestPath = Path.Combine(cacheDirectory, "manifest.json");
-    private readonly string _outputDirectoryHash = BuildFingerprint.HashText(Path.GetFullPath(options.OutputDirectory));
+    private readonly string _outputDirectoryHash = OutputDirectoryHash(options.OutputDirectory);
     private bool _stampsChanged;
     internal bool OutputStampsValid { get; private set; }
 
@@ -350,6 +350,97 @@ internal sealed class IncrementalBuildPlanner(
         return entries;
     }
 
+    private static string OutputDirectoryHash(string path)
+    {
+        var identity = Path.GetFullPath(path);
+        for (var directory = new DirectoryInfo(identity); directory is not null; directory = directory.Parent)
+        {
+            if (directory.LinkTarget is not null && directory.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+            {
+                identity += $"\0{directory.FullName}\0{target.FullName}";
+            }
+        }
+        return BuildFingerprint.HashText(identity);
+    }
+
+    internal void RemoveBlockingOutputs(BuildManifest? previous, IReadOnlyDictionary<string, string> planned)
+    {
+        if (previous is null || OutputDirectoryCreated) { return; }
+
+        var root = PathContainment.Normalize(options.OutputDirectory);
+        var owned = previous.OutputDirectoryHash == _outputDirectoryHash
+            ? CollectOutputRelativePaths(previous) : new Dictionary<string, BuildManifestPage?>(StringComparer.OrdinalIgnoreCase);
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        var directories = new List<DirectoryInfo>();
+        foreach (var path in planned.Keys)
+        {
+            var relative = Relative(path);
+            if (owned.ContainsKey(relative) && File.Exists(path)) { continue; }
+
+            var current = root;
+            foreach (var segment in relative.Split('/'))
+            {
+                current = Path.Combine(current, segment);
+                if (!Path.Exists(current)) { break; }
+                var attributes = File.GetAttributes(current);
+                if (segment.Equals(".git", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw OutputPathValidator.CreateContainsGitException(root, Relative(current));
+                }
+                if (attributes.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    throw LinkWhereSiteWrites(root, Relative(current));
+                }
+                if (current == path)
+                {
+                    if (attributes.HasFlag(FileAttributes.Directory)) { CollectDirectory(new DirectoryInfo(current)); }
+                    break;
+                }
+                if (!attributes.HasFlag(FileAttributes.Directory))
+                {
+                    if (planned.ContainsKey(current)) { throw CannotReplace(current); }
+                    CollectFile(current);
+                    break;
+                }
+            }
+        }
+
+        foreach (var file in files) { File.Delete(file); }
+        foreach (var directory in directories) { directory.Delete(); }
+
+        string Relative(string path)
+        {
+            return Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+        }
+
+        void CollectFile(string path)
+        {
+            var relative = Relative(path);
+            if (!owned.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(relative, out var spelling, out _)
+                || !MatchesOutputSpelling(root, relative, spelling)) { throw CannotReplace(path); }
+            files.Add(path);
+        }
+
+        void CollectDirectory(DirectoryInfo directory)
+        {
+            var count = files.Count;
+            foreach (var entry in directory.EnumerateFileSystemInfos())
+            {
+                if (entry.Name.Equals(".git", StringComparison.OrdinalIgnoreCase) || entry.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                    || planned.ContainsKey(entry.FullName)) { throw CannotReplace(entry.FullName); }
+                if (entry is DirectoryInfo child) { CollectDirectory(child); }
+                else { CollectFile(entry.FullName); }
+            }
+            if (files.Count == count) { throw CannotReplace(directory.FullName); }
+            directories.Add(directory);
+        }
+
+        static InvalidOperationException CannotReplace(string path)
+        {
+            return new InvalidOperationException($"Cannot replace '{path}' with a site output. Move it outside the output directory and publish again.");
+        }
+    }
+
     internal void ReconcileOutputs(BuildManifest manifest)
     {
         if (!Directory.Exists(options.OutputDirectory))
@@ -430,7 +521,7 @@ internal sealed class IncrementalBuildPlanner(
             }
             if (IsLink(entry) && expected.Keys.Any(path => path.StartsWith(relativePath + "/", StringComparison.OrdinalIgnoreCase)))
             {
-                throw new InvalidOperationException($"Output directory '{root}' contains a link at '{relativePath}', where the site writes files. Replace the link with a directory.");
+                throw LinkWhereSiteWrites(root, relativePath);
             }
         }
         Parallel.ForEach(strays, stray => stray.Entry.Delete());
@@ -440,6 +531,11 @@ internal sealed class IncrementalBuildPlanner(
             PruneEmptyDirectories(new DirectoryInfo(options.OutputDirectory), preserveMarker: true);
             _logger.OutputsRemoved(strays.Count);
         }
+    }
+
+    private static InvalidOperationException LinkWhereSiteWrites(string root, string relativePath)
+    {
+        return new InvalidOperationException($"Output directory '{root}' contains a link at '{relativePath}', where the site writes files. Replace the link with a directory.");
     }
 
     private static bool MatchesOutputSpelling(string root, string actualPath, string expectedPath)

@@ -18,8 +18,22 @@ internal sealed record SiteArtifactRegistration(
         {
             if (pagesRendered is not null) { await pagesRendered; }
             Directory.CreateDirectory(directory);
-            await using var output = OpenOutput(path);
-            await WriteAsync(output, context, cancellationToken);
+            var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
+            var output = OpenOutput(temporary, FileMode.CreateNew);
+            try
+            {
+                await using (output)
+                {
+                    await WriteAsync(output, context, cancellationToken);
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temporary, path, overwrite: true);
+            }
+            catch
+            {
+                File.Delete(temporary);
+                throw;
+            }
             return;
         }
 
@@ -34,10 +48,10 @@ internal sealed record SiteArtifactRegistration(
         if (BuildFingerprint.HashFile(path) == Convert.ToHexStringLower(hash.Hash!)) { return; }
 
         Directory.CreateDirectory(directory);
-        await using var changedOutput = OpenOutput(path);
+        await using var changedOutput = OpenOutput(path, FileMode.Create);
         await buffer.DrainBufferAsync(changedOutput, cancellationToken);
     }
 
-    private static FileStream OpenOutput(string path) =>
-        new(path, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 64 * 1024, useAsync: true);
+    private static FileStream OpenOutput(string path, FileMode mode) =>
+        new(path, mode, FileAccess.Write, FileShare.None, bufferSize: 64 * 1024, useAsync: true);
 }

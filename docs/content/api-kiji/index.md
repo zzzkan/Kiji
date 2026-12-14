@@ -236,6 +236,11 @@ page reuse, see [what changes cause work](../incremental-builds/#what-changes-ca
 
 Passed to the writer registered with `AddArtifact`.
 
+Kiji writes each custom artifact to a temporary file in the destination directory.
+It replaces the previous file only after the writer succeeds and the stream closes.
+If the writer throws or Kiji observes cancellation before replacement, the previous
+file stays intact. Other files in the same publish may already have changed.
+
 | Property                            | Behavior                                      |
 | ----------------------------------- | --------------------------------------------- |
 | `SiteInfo Site`                     | The site metadata.                            |

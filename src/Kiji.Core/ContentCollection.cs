@@ -117,13 +117,14 @@ public sealed class ContentCollection<T> : IReadOnlyCollection<T>
                     $"The internal content loader for '{typeof(T).Name}' produced an empty ID.");
             }
 
-            if (!index.TryAdd(id, (item, digest, frontMatterDigest)))
+            var itemDigest = digest is null ? null : $"{id.Length}:{id}:{digest}";
+            if (!index.TryAdd(id, (item, itemDigest, frontMatterDigest)))
             {
                 throw new InvalidOperationException(
                     $"The internal content loader for '{typeof(T).Name}' produced duplicate ID '{id}'.");
             }
 
-            _runtime.RegisterItem(item, _sourceId, id, digest);
+            _runtime.RegisterItem(item, _sourceId, id, itemDigest);
             entries[i] = item;
             projections[i] = (id, projectionDigest);
         }

@@ -74,7 +74,7 @@ internal static class BuildFingerprint
             {
                 AppendPart(builder, "content-item");
                 AppendPart(builder, identity.SourceId);
-                AppendPart(builder, identity.Id.ToUpperInvariant());
+                AppendPart(builder, identity.Id);
                 continue;
             }
             if (value is not (null or string or bool or char or sbyte or byte or short or ushort or int or uint or long or ulong or Enum or Guid))

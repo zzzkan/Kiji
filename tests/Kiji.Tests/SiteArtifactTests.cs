@@ -155,6 +155,45 @@ public sealed class SiteArtifactTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublishAsync_IncompleteArtifactWrite_PreservesPreviousFileAndAllowsRetry(bool cancel)
+    {
+        var builder = await CreateBuilderAsync([], staticPath: null);
+        using var cancellation = new CancellationTokenSource();
+        var text = "original";
+        builder.AddArtifact("meta/state.txt", async (output, _, token) =>
+        {
+            await output.WriteAsync(Encoding.UTF8.GetBytes(text), token);
+            if (text != "partial") { return; }
+            if (!cancel) { throw new IOException("Artifact failed."); }
+            cancellation.Cancel();
+        });
+        await using var app = builder.BuildSite();
+        await app.PublishAsync(_outputDir);
+
+        text = "partial";
+        if (cancel)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => app.PublishAsync(_outputDir, cancellation.Token));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<IOException>(() => app.PublishAsync(_outputDir));
+        }
+
+        var directory = Path.Combine(_outputDir, "meta");
+        var path = Path.Combine(directory, "state.txt");
+        Assert.Equal("original", await File.ReadAllTextAsync(path));
+        Assert.Single(Directory.GetFiles(directory));
+
+        text = "replacement";
+        await app.PublishAsync(_outputDir);
+        Assert.Equal("replacement", await File.ReadAllTextAsync(path));
+        Assert.Single(Directory.GetFiles(directory));
+    }
+
+    [Theory]
     [InlineData(32)]
     [InlineData(2 * 1024 * 1024)]
     public async Task PublishAsync_RegeneratesBufferedArtifacts_PreservingOnlyUnchangedOutput(int length)

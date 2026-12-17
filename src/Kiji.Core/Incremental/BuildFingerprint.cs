@@ -59,15 +59,13 @@ internal static class BuildFingerprint
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    internal static string? HashParameters(IReadOnlyDictionary<string, object?> parameters,
+    internal static string? HashParameters(Type componentType, IReadOnlyDictionary<string, object?> parameters,
         Func<object, ContentItemIdentity?>? resolveContentItem = null)
     {
-        if (parameters.Count == 0)
-        {
-            return HashText(string.Empty);
-        }
+        if (componentType.AssemblyQualifiedName is not { } componentName) { return null; }
 
         var builder = new StringBuilder();
+        AppendPart(builder, componentName);
         foreach (var pair in parameters.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
         {
             var value = pair.Value;

@@ -9,6 +9,8 @@ public sealed class DevServerStatusReporterTests
     [InlineData(null, null, null, false, true, true)]
     [InlineData("1", null, null, false, false, true)]
     [InlineData("true", null, null, false, false, true)]
+    [InlineData("TrUe", null, null, false, false, true)]
+    [InlineData(" true ", null, null, false, true, true)]
     [InlineData("false", "0", "xterm", false, true, true)]
     [InlineData(null, "1", null, false, true, false)]
     [InlineData(null, null, "DUMB", false, true, false)]
@@ -37,7 +39,7 @@ public sealed class DevServerStatusReporterTests
     public void PlainOutput_ReportsAddressAndWatcherFailureWithoutAnsi()
     {
         using var output = new StringWriter();
-        var reporter = new DevServerStatusReporter(output, prefix: "kiji", useEmoji: false, useAnsiColor: false);
+        var reporter = new DevServerStatusReporter(output, useEmoji: false, useAnsiColor: false);
         reporter.DevServerStarted(
             new Uri("http://127.0.0.1:8080/"),
             [@"C:\site\content"],
@@ -55,7 +57,7 @@ public sealed class DevServerStatusReporterTests
     public void ChangesDetected_ReportsSemanticSourceRenameAndSkippedReload()
     {
         using var output = new StringWriter();
-        var reporter = new DevServerStatusReporter(output, prefix: "kiji", useEmoji: false, useAnsiColor: false);
+        var reporter = new DevServerStatusReporter(output, useEmoji: false, useAnsiColor: false);
         WatchedChange[] changes =
         [
             new(
@@ -77,7 +79,7 @@ public sealed class DevServerStatusReporterTests
     public void CodeUpdated_ReportsCacheRefreshWhenNoBrowserIsConnected()
     {
         using var output = new StringWriter();
-        var reporter = new DevServerStatusReporter(output, prefix: "kiji", useEmoji: false, useAnsiColor: false);
+        var reporter = new DevServerStatusReporter(output, useEmoji: false, useAnsiColor: false);
 
         reporter.CodeUpdated(reloadedClientCount: 0);
 
@@ -91,7 +93,7 @@ public sealed class DevServerStatusReporterTests
     public void DevServerStarted_EmphasizesAddressWhenAnsiIsEnabled()
     {
         using var output = new StringWriter();
-        var reporter = new DevServerStatusReporter(output, prefix: "kiji", useEmoji: true, useAnsiColor: true);
+        var reporter = new DevServerStatusReporter(output, useEmoji: true, useAnsiColor: true);
 
         reporter.DevServerStarted(
             new Uri("http://127.0.0.1:8080/kiji/"),

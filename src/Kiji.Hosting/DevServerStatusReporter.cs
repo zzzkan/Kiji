@@ -4,26 +4,21 @@ namespace Kiji.Hosting;
 
 internal sealed class DevServerStatusReporter
 {
-    private const string KijiPrefix = "kiji";
     private const int DotNetWatchPrefixWidth = 12;
     private const string Yellow = "\u001b[33m";
     private const string EmphasizedUrl = "\u001b[1;4:4;36m";
     private const string Reset = "\u001b[0m";
     private const string DarkGray = "\u001b[90m";
+    private static readonly string AlignedPrefix = "kiji".PadRight(DotNetWatchPrefixWidth);
 
     private readonly TextWriter _output;
-    private readonly string _alignedPrefix;
     private readonly bool _useEmoji;
     private readonly bool _useAnsiColor;
     private readonly Lock _writeLock = new();
 
-    internal DevServerStatusReporter(TextWriter output, string prefix, bool useEmoji, bool useAnsiColor = false)
+    internal DevServerStatusReporter(TextWriter output, bool useEmoji, bool useAnsiColor = false)
     {
-        ArgumentNullException.ThrowIfNull(output);
-        ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
-
         _output = output;
-        _alignedPrefix = prefix.PadRight(DotNetWatchPrefixWidth);
         _useEmoji = useEmoji;
         _useAnsiColor = useAnsiColor;
     }
@@ -31,13 +26,12 @@ internal sealed class DevServerStatusReporter
     internal static DevServerStatusReporter Create(
         IConfiguration configuration, TextWriter output, bool isOutputRedirected)
     {
-        ArgumentNullException.ThrowIfNull(configuration);
-        var useEmoji = !FlagValue.IsTruthy(configuration["DOTNET_WATCH_SUPPRESS_EMOJIS"]);
+        var useEmoji = !IsTruthy(configuration["DOTNET_WATCH_SUPPRESS_EMOJIS"]);
         var useAnsiColor = !isOutputRedirected &&
-            !FlagValue.IsTruthy(configuration["NO_COLOR"]) &&
+            !IsTruthy(configuration["NO_COLOR"]) &&
             !string.Equals(configuration["TERM"], "dumb", StringComparison.OrdinalIgnoreCase);
 
-        return new DevServerStatusReporter(output, KijiPrefix, useEmoji, useAnsiColor);
+        return new DevServerStatusReporter(output, useEmoji, useAnsiColor);
     }
 
     internal void DevServerStarted(
@@ -45,9 +39,6 @@ internal sealed class DevServerStatusReporter
         IReadOnlyList<string> contentPaths,
         bool watchesStaticAssets)
     {
-        ArgumentNullException.ThrowIfNull(address);
-        ArgumentNullException.ThrowIfNull(contentPaths);
-
         var displayAddress = _useAnsiColor ? $"{EmphasizedUrl}{address}{Reset}" : address.ToString();
         WriteLine(StatusKind.Started, $"Dev server started at {displayAddress}");
         foreach (var contentPath in contentPaths)
@@ -63,13 +54,6 @@ internal sealed class DevServerStatusReporter
 
     internal void ChangesDetected(IReadOnlyList<WatchedChange> changes, int reloadedClientCount)
     {
-        ArgumentNullException.ThrowIfNull(changes);
-
-        if (changes.Count == 0)
-        {
-            return;
-        }
-
         foreach (var change in changes)
         {
             WriteLine(StatusKind.Change, change.ToStatusMessage());
@@ -93,9 +77,6 @@ internal sealed class DevServerStatusReporter
 
     internal void WatcherError(WatchedPathSource source, string path, Exception exception)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        ArgumentNullException.ThrowIfNull(exception);
-
         var sourceName = source switch
         {
             WatchedPathSource.Content => "content",
@@ -107,6 +88,12 @@ internal sealed class DevServerStatusReporter
             $"File watcher for {sourceName} path '{path}' failed: {exception.Message}");
     }
 
+    private static bool IsTruthy(string? value)
+    {
+        return string.Equals(value, "1", StringComparison.Ordinal)
+            || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
     private void WriteLine(StatusKind kind, string message)
     {
         lock (_writeLock)
@@ -114,11 +101,11 @@ internal sealed class DevServerStatusReporter
             if (_useAnsiColor)
             {
                 var body = kind is StatusKind.Warning ? $"{Yellow}{message}{Reset}" : message;
-                _output.WriteLine($"{DarkGray}{_alignedPrefix} {GetMarker(kind)}{Reset} {body}");
+                _output.WriteLine($"{DarkGray}{AlignedPrefix} {GetMarker(kind)}{Reset} {body}");
             }
             else
             {
-                _output.WriteLine($"{_alignedPrefix} {GetMarker(kind)} {message}");
+                _output.WriteLine($"{AlignedPrefix} {GetMarker(kind)} {message}");
             }
 
             _output.Flush();

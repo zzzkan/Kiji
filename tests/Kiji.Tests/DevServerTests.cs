@@ -617,7 +617,7 @@ public sealed class DevServerTests : IAsyncDisposable
         builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Information);
         _app = builder.BuildSite();
         var (server, web) = await _app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None,
-            new Kiji.Hosting.DevServerStatusReporter(TextWriter.Null, "kiji", useEmoji: false));
+            new Kiji.Hosting.DevServerStatusReporter(TextWriter.Null, useEmoji: false));
         await using (server)
         {
             Assert.Equal("Staging", web.Environment.EnvironmentName);
@@ -659,7 +659,7 @@ public sealed class DevServerTests : IAsyncDisposable
         _app = builder.BuildSite();
         using var logs = new StringWriter();
         var (server, web) = await _app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None,
-            new Kiji.Hosting.DevServerStatusReporter(logs, "kiji", useEmoji: false));
+            new Kiji.Hosting.DevServerStatusReporter(logs, useEmoji: false));
         await using (server)
         {
             var address = new Uri(web.Urls.First());
@@ -740,7 +740,7 @@ public sealed class DevServerTests : IAsyncDisposable
         }
         _app = builder.BuildSite();
 
-        var reporter = new Kiji.Hosting.DevServerStatusReporter(logs, prefix: "kiji", useEmoji: true);
+        var reporter = new Kiji.Hosting.DevServerStatusReporter(logs, useEmoji: true);
         var (devServer, web) = await _app.StartDevServerAsync(serverArgs ?? TestUrls.EphemeralPort, CancellationToken.None, reporter);
         return (new Uri(web.Urls.First()), devServer);
     }

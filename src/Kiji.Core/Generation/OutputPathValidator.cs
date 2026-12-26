@@ -5,8 +5,8 @@ namespace Kiji.Generation;
 
 internal static class OutputPathValidator
 {
-    internal static void Validate(ResolvedSitePaths options, StaticAssetManifest assets, string? siteRoot = null, string? cachePath = null,
-        IEnumerable<string>? inputPaths = null)
+    internal static void Validate(ResolvedSitePaths options, StaticAssetManifest assets, string siteRoot, string cachePath,
+        IEnumerable<string> inputPaths)
     {
         var output = PathContainment.Normalize(options.OutputDirectory);
         if (Path.Exists(Path.Combine(output, ".git")))
@@ -14,7 +14,7 @@ internal static class OutputPathValidator
             throw CreateContainsGitException(output, ".git");
         }
 
-        if (siteRoot is not null && PathContainment.Contains(output, PathContainment.Normalize(siteRoot)))
+        if (PathContainment.Contains(output, PathContainment.Normalize(siteRoot)))
         {
             throw new InvalidOperationException("The output directory must not be the site root or one of its ancestors.");
         }
@@ -27,11 +27,8 @@ internal static class OutputPathValidator
             }
         }
 
-        var inputs = new[] { options.ImageCacheDirectory, cachePath,
-            siteRoot is null ? null : Path.Combine(siteRoot, ".git") }
-            .Concat(assets.DiscoveryRoots).Concat(inputPaths ?? [])
-            .OfType<string>();
-        ValidateInputs(output, inputs);
+        ValidateInputs(output, new[] { options.ImageCacheDirectory, cachePath, Path.Combine(siteRoot, ".git") }
+            .OfType<string>().Concat(assets.DiscoveryRoots).Concat(inputPaths));
     }
 
     internal static InvalidOperationException CreateContainsGitException(string output, string relativePath) =>

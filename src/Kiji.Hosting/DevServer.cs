@@ -100,34 +100,8 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
 
         web.UseSiteBasePath(pathBase);
         web.UseRouting();
-
         web.UseWebSockets();
-
-        web.Map("/_kiji/reload", async context =>
-        {
-            if (!context.WebSockets.IsWebSocketRequest)
-            {
-                context.Response.StatusCode = StatusCodes.Status400BadRequest;
-                return;
-            }
-
-            string? origin = context.Request.Headers.Origin;
-            if (!string.IsNullOrEmpty(origin)
-                && !string.Equals(origin, $"{context.Request.Scheme}://{context.Request.Host}", StringComparison.OrdinalIgnoreCase))
-            {
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                return;
-            }
-
-            await _hub.HandleClientAsync(context.WebSockets.AcceptWebSocketAsync, context.RequestAborted);
-        });
-
-        web.MapGet("/_kiji/livereload.js", static async context =>
-        {
-            context.Response.ContentType = "text/javascript; charset=utf-8";
-            context.Response.Headers.CacheControl = "no-store";
-            await context.Response.WriteAsync(LiveReloadScript.Value, context.RequestAborted);
-        });
+        LiveReloadScript.Map(web, _hub);
 
         var assets = options.AssetManifestPath is null ? null
             : StaticAssetManifest.Load(options.AssetManifestPath, options.AssetEndpointsPath, app.SiteInfo.BaseUrl, includeIntegrity: false);
@@ -261,14 +235,6 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         _serverStopping?.Dispose();
     }
 
-    private static readonly Lazy<string> LiveReloadScript = new(static () =>
-    {
-        using var stream = typeof(DevServer).Assembly.GetManifestResourceStream("Kiji.Hosting.livereload.js")
-            ?? throw new InvalidOperationException("Embedded live reload script not found.");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
-    });
-
     internal async Task HandlePageAsync(HttpContext context)
     {
         try
@@ -335,7 +301,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
                 context.Response.StatusCode = status;
                 context.Response.ContentType = "text/html; charset=utf-8";
                 context.Response.Headers.CacheControl = "no-store";
-                await context.Response.WriteAsync(InjectLiveReloadScript(html, context.Request.PathBase), context.RequestAborted);
+                await context.Response.WriteAsync(LiveReloadScript.Inject(html, context.Request.PathBase), context.RequestAborted);
                 return;
             }
         }
@@ -343,16 +309,6 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         {
             if (!context.Response.HasStarted) { context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable; }
         }
-    }
-
-    internal static string InjectLiveReloadScript(string html, PathString pathBase)
-    {
-        var scriptPath = System.Text.Encodings.Web.HtmlEncoder.Default.Encode(pathBase.ToUriComponent() + "/_kiji/livereload.js");
-        var tag = $"""<script src="{scriptPath}" defer></script>""";
-        var bodyCloseIndex = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
-        return bodyCloseIndex >= 0
-            ? html.Insert(bodyCloseIndex, tag)
-            : html + tag;
     }
 
     private SiteSnapshot GetSnapshot()

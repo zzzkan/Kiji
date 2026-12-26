@@ -24,7 +24,7 @@ internal static class ImageArtifactProcessor
             {
                 return await builtIn.ProcessBytesAsync(sourceBytes, sourceName, sourceHash, output, cancellationToken);
             }
-            return await GenerateAsync(processor, sourceBytes, sourceHash, output, null, null, sourceName, workDirectory, cancellationToken);
+            return (await GenerateAsync(processor, sourceBytes, sourceHash, output, null, sourceName, workDirectory, cancellationToken)).Info;
         }
         var root = Path.GetDirectoryName(cacheDirectory)!;
         var cache = new ArtifactCache(root);
@@ -32,28 +32,33 @@ internal static class ImageArtifactProcessor
         dependencies?.AddImage(key);
         var recordPath = Path.Combine(root, "image-records", key + ".json");
         using var generation = await ImageGenerationLock.AcquireAsync(recordPath, cancellationToken);
+        if (await RestoreAsync(cache, recordPath, output, cancellationToken) is { } restored) { return restored; }
+
+        var result = await GenerateAsync(processor, sourceBytes, sourceHash, output, cache, sourceName, workDirectory, cancellationToken);
+        var payload = JsonSerializer.Serialize(result, ImageCacheJsonContext.Default.CachedImageResult);
+        ArtifactCache.WriteAtomic(recordPath, JsonSerializer.SerializeToUtf8Bytes(
+            new ImageCacheEnvelope(BuildFingerprint.HashText(payload), payload), ImageCacheJsonContext.Default.ImageCacheEnvelope));
+        return result.Info;
+    }
+
+    private static async Task<ProcessedImageInfo?> RestoreAsync(ArtifactCache cache, string recordPath, string output, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(recordPath)) { return null; }
         try
         {
-            if (File.Exists(recordPath))
+            var envelope = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(recordPath, cancellationToken), ImageCacheJsonContext.Default.ImageCacheEnvelope);
+            if (envelope?.Payload is not { } payload || BuildFingerprint.HashText(payload) != envelope.Digest) { return null; }
+            var record = JsonSerializer.Deserialize(payload, ImageCacheJsonContext.Default.CachedImageResult);
+            if (record is { Info: { OriginalWidth: > 0, OriginalHeight: > 0, Variants: { } variants }, Hashes: { } hashes }
+                && variants.Count == hashes.Count
+                && variants.All(static variant => variant is { Width: > 0 } && BuildManifest.IsRelativeOutput(variant.FileName))
+                && variants.Zip(hashes).All(entry => cache.Restore(entry.Second, Path.Combine(output, entry.First.FileName))))
             {
-                var envelope = JsonSerializer.Deserialize(await File.ReadAllBytesAsync(recordPath, cancellationToken), ImageCacheJsonContext.Default.ImageCacheEnvelope);
-                var record = envelope?.Payload is { } payload && BuildFingerprint.HashText(payload) == envelope.Digest
-                    ? JsonSerializer.Deserialize(payload, ImageCacheJsonContext.Default.CachedImageResult)
-                    : null;
-                if (record is not null && record.Info is { OriginalWidth: > 0, OriginalHeight: > 0, Variants: not null } && record.Outputs is not null
-                    && record.Info.Variants.All(v => v is not null && v.Width > 0 && BuildManifest.IsRelativeOutput(v.FileName))
-                    && record.Outputs.All(o => o is not null)
-                    && record.Info.Variants.Count == record.Outputs.Count
-                    && record.Info.Variants.Select(v => v.FileName).SequenceEqual(record.Outputs.Select(o => o.RelativePath))
-                    && record.Outputs.All(o => BuildManifest.IsRelativeOutput(o.RelativePath)
-                        && ArtifactCache.IsHash(o.Hash))
-                    && record.Outputs.All(o => cache.Restore(o.Hash, Path.Combine(output, o.RelativePath))))
-                { return record.Info; }
+                return record.Info;
             }
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
-
-        return await GenerateAsync(processor, sourceBytes, sourceHash, output, cache, recordPath, sourceName, workDirectory, cancellationToken);
+        return null;
     }
 
     internal static void ClearWork(string workDirectory)
@@ -62,8 +67,8 @@ internal static class ImageArtifactProcessor
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
-    private static async Task<ProcessedImageInfo> GenerateAsync(IImageProcessor processor,
-        byte[] sourceBytes, string sourceHash, string output, ArtifactCache? cache, string? recordPath, string sourceName, string workDirectory, CancellationToken cancellationToken)
+    private static async Task<CachedImageResult> GenerateAsync(IImageProcessor processor,
+        byte[] sourceBytes, string sourceHash, string output, ArtifactCache? cache, string sourceName, string workDirectory, CancellationToken cancellationToken)
     {
         var work = Path.Combine(workDirectory, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
@@ -97,42 +102,36 @@ internal static class ImageArtifactProcessor
                 };
             }
             cancellationToken.ThrowIfCancellationRequested();
-            var outputs = info.Variants.Select(variant =>
+            var hashes = info.Variants.Select(variant =>
             {
                 if (!BuildManifest.IsRelativeOutput(variant.FileName)) { throw new InvalidDataException("Invalid image variant path."); }
                 var path = Path.Combine(generated, variant.FileName);
-                return new BuildManifestOutput(variant.FileName, cache?.Store(path) ?? BuildFingerprint.HashFile(path));
+                return cache?.Store(path) ?? BuildFingerprint.HashFile(path);
             }).ToArray();
-            foreach (var artifact in outputs)
+            foreach (var (variant, hash) in info.Variants.Zip(hashes))
             {
-                var destination = Path.Combine(output, artifact.RelativePath);
+                var destination = Path.Combine(output, variant.FileName);
                 if (cache is null)
                 {
                     var existing = BuildFingerprint.HashFile(destination);
-                    if (existing == artifact.Hash) { continue; }
+                    if (existing == hash) { continue; }
                     try
                     {
                         ArtifactCache.WriteAtomic(destination, await File.ReadAllBytesAsync(
-                            Path.Combine(generated, artifact.RelativePath), cancellationToken), overwrite: existing != BuildFingerprint.Missing);
+                            Path.Combine(generated, variant.FileName), cancellationToken), overwrite: existing != BuildFingerprint.Missing);
                     }
-                    catch (IOException) when (BuildFingerprint.HashFile(destination) == artifact.Hash)
+                    catch (IOException) when (BuildFingerprint.HashFile(destination) == hash)
                     {
                     }
                 }
-                else if (!cache.Restore(artifact.Hash, destination))
+                else if (!cache.Restore(hash, destination))
                 {
                     throw new IOException("Cannot materialize a generated image.");
                 }
                 if (processor is not IContentAddressedImageProcessor) { PageRenderContext.Current?.SharedRenders?.AddOutput(destination); }
             }
             cancellationToken.ThrowIfCancellationRequested();
-            if (recordPath is not null)
-            {
-                var payload = JsonSerializer.Serialize(new CachedImageResult(info, outputs), ImageCacheJsonContext.Default.CachedImageResult);
-                ArtifactCache.WriteAtomic(recordPath, JsonSerializer.SerializeToUtf8Bytes(
-                    new ImageCacheEnvelope(BuildFingerprint.HashText(payload), payload), ImageCacheJsonContext.Default.ImageCacheEnvelope));
-            }
-            return info;
+            return new CachedImageResult(info, hashes);
         }
         finally
         {

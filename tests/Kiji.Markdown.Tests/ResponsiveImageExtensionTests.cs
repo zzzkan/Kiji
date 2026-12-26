@@ -7,117 +7,19 @@ namespace Kiji.Markdown.Tests;
 
 public sealed class ResponsiveImageExtensionTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Process_LocalImage_PreservesAttributesAndCompleteAltText(bool processed)
-    {
-        var images = new Dictionary<string, ProcessedImageInfo>();
-        if (processed) { images["photo.png"] = CreateImageInfo("photo.png"); }
-        var html = Render("![Before **bold** and `code` & after](photo.png){#photo .rounded data-caption=example}", images);
-        Assert.Contains("alt=\"Before bold and code &amp; after\"", html);
-        Assert.Contains("id=\"photo\"", html);
-        Assert.Contains("class=\"rounded\"", html);
-        Assert.Contains("data-caption=\"example\"", html);
-    }
-
-    [Fact]
-    public void Process_ExplicitAttributesOverrideGeneratedAttributesWithoutDuplicates()
-    {
-        var images = new Dictionary<string, ProcessedImageInfo> { ["photo.png"] = CreateImageInfo("photo.png") };
-
-        var values = ReadImageAttributes(Render("![Photo](photo.png){width=300 height=200 loading=lazy}", images));
-
-        Assert.Equal("300", values["width"]);
-        Assert.Equal("200", values["height"]);
-        Assert.Equal("lazy", values["loading"]);
-        Assert.Equal("auto, (max-width: 300px) 100vw, 300px", values["sizes"]);
-    }
-
-    [Theory]
-    [InlineData("WIDTH=300", "300")]
-    [InlineData("width=0", "1920")]
-    [InlineData("height=auto", "1920")]
-    [InlineData("width=auto height=200", "1920")]
-    public void Process_EagerImageSizesUsesPositiveNumericWidth(string attributes, string expectedWidth)
-    {
-        var images = new Dictionary<string, ProcessedImageInfo> { ["photo.png"] = CreateImageInfo("photo.png") };
-        var values = ReadImageAttributes(Render($"![Photo](photo.png){{{attributes}}}", images));
-        Assert.Equal("eager", values["loading"]);
-        Assert.Equal($"(max-width: {expectedWidth}px) 100vw, {expectedWidth}px", values["sizes"]);
-    }
-
-    [Theory]
-    [InlineData("lazy", "auto, ")]
-    [InlineData("eager", "")]
-    public void Process_ExplicitLoadingControlsAutomaticSizes(string loading, string sizesPrefix)
-    {
-        var images = new Dictionary<string, ProcessedImageInfo> { ["photo.png"] = CreateImageInfo("photo.png") };
-        var markdown = $"![Photo](photo.png){{loading={loading}}}";
-
-        var html = Render(markdown + "\n\n" + markdown, images);
-
-        Assert.Equal(2, Regex.Count(html, $"sizes=\"{Regex.Escape(sizesPrefix)}\\(max-width: 1920px\\) 100vw, 1920px\""));
-    }
-
-    [Theory]
-    [InlineData("width=300", "300", "169")]
-    [InlineData("height=300", "533", "300")]
-    [InlineData("height=1", "2", "1")]
-    [InlineData("width=1", "1", "1")]
-    public void Process_OneExplicitDimensionPreservesAspectRatio(string attributes, string width, string height)
-    {
-        var images = new Dictionary<string, ProcessedImageInfo> { ["photo.png"] = CreateImageInfo("photo.png") };
-
-        var values = ReadImageAttributes(Render($"![Photo](photo.png){{{attributes}}}", images));
-
-        Assert.Equal(width, values["width"]);
-        Assert.Equal(height, values["height"]);
-        Assert.Equal($"(max-width: {width}px) 100vw, {width}px", values["sizes"]);
-    }
-
-    [Theory]
-    [InlineData("width", "height", "50%")]
-    [InlineData("height", "width", "auto")]
-    public void Process_NonIntegerDimensionOmitsTheOtherDimension(string name, string otherName, string value)
-    {
-        var images = new Dictionary<string, ProcessedImageInfo> { ["photo.png"] = CreateImageInfo("photo.png") };
-
-        var values = ReadImageAttributes(Render($"![Photo](photo.png){{{name}={value}}}", images));
-
-        Assert.Equal(value, values[name]);
-        Assert.False(values.ContainsKey(otherName));
-    }
-
-    [Fact]
-    public void Process_UnprocessedImageDoesNotInventMissingDimensions()
-    {
-        var values = ReadImageAttributes(Render("![Photo](photo.png){width=300}", new Dictionary<string, ProcessedImageInfo>()));
-
-        Assert.Equal("300", values["width"]);
-        Assert.False(values.ContainsKey("height"));
-    }
-
-    private static Dictionary<string, string> ReadImageAttributes(string html)
-    {
-        var tag = Regex.Match(html, "<img[^>]*>").Value;
-        Assert.NotEmpty(tag);
-        return Regex.Matches(tag, "([a-zA-Z]+)=\"([^\"]*)\"")
-            .ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value, StringComparer.OrdinalIgnoreCase);
-    }
-
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .UseAdvancedExtensions()
         .Build();
 
-    private static string Render(
-        string markdown,
-        IReadOnlyDictionary<string, ProcessedImageInfo> imageInfoLookup,
-        string basePath = "/kiji/_images/")
+    private static readonly Dictionary<string, ProcessedImageInfo> Photo = new() { ["photo.png"] = CreateImageInfo("photo.png") };
+
+    private static readonly Dictionary<string, ProcessedImageInfo> NoImages = [];
+
+    private static string Render(string markdown, IReadOnlyDictionary<string, ProcessedImageInfo> images)
     {
         var document = global::Markdig.Markdown.Parse(markdown, Pipeline);
         return new PooledMarkdigRenderer(Pipeline).Render(
-            document, new ResponsiveImageContext(imageInfoLookup, basePath));
+            document, new ResponsiveImageContext(images, "/kiji/_images/"));
     }
 
     private static ProcessedImageInfo CreateImageInfo(
@@ -134,6 +36,95 @@ public sealed class ResponsiveImageExtensionTests
             OriginalHeight = height,
             Variants = [.. widths.Select(w => new ImageVariant($"{fileName}.{hash}.{w}w.webp", w))],
         };
+    }
+
+    private static Dictionary<string, string> ReadImageAttributes(string html)
+    {
+        var tag = Regex.Match(html, "<img[^>]*>").Value;
+        Assert.NotEmpty(tag);
+        return Regex.Matches(tag, "([a-zA-Z]+)=\"([^\"]*)\"")
+            .ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Process_LocalImage_PreservesAttributesAndCompleteAltText(bool processed)
+    {
+        var html = Render("![Before **bold** and `code` & after](photo.png){#photo .rounded data-caption=example}", processed ? Photo : NoImages);
+        Assert.Contains("alt=\"Before bold and code &amp; after\"", html);
+        Assert.Contains("id=\"photo\"", html);
+        Assert.Contains("class=\"rounded\"", html);
+        Assert.Contains("data-caption=\"example\"", html);
+    }
+
+    [Fact]
+    public void Process_ExplicitAttributesOverrideGeneratedAttributesWithoutDuplicates()
+    {
+        var values = ReadImageAttributes(Render("![Photo](photo.png){width=300 height=200 loading=lazy}", Photo));
+
+        Assert.Equal("300", values["width"]);
+        Assert.Equal("200", values["height"]);
+        Assert.Equal("lazy", values["loading"]);
+        Assert.Equal("auto, (max-width: 300px) 100vw, 300px", values["sizes"]);
+    }
+
+    [Theory]
+    [InlineData("WIDTH=300", "300")]
+    [InlineData("width=0", "1920")]
+    [InlineData("height=auto", "1920")]
+    [InlineData("width=auto height=200", "1920")]
+    public void Process_EagerImageSizesUsesPositiveNumericWidth(string attributes, string expectedWidth)
+    {
+        var values = ReadImageAttributes(Render($"![Photo](photo.png){{{attributes}}}", Photo));
+        Assert.Equal("eager", values["loading"]);
+        Assert.Equal($"(max-width: {expectedWidth}px) 100vw, {expectedWidth}px", values["sizes"]);
+    }
+
+    [Theory]
+    [InlineData("lazy", "auto, ")]
+    [InlineData("eager", "")]
+    public void Process_ExplicitLoadingControlsAutomaticSizes(string loading, string sizesPrefix)
+    {
+        var markdown = $"![Photo](photo.png){{loading={loading}}}";
+
+        var html = Render(markdown + "\n\n" + markdown, Photo);
+
+        Assert.Equal(2, Regex.Count(html, $"sizes=\"{Regex.Escape(sizesPrefix)}\\(max-width: 1920px\\) 100vw, 1920px\""));
+    }
+
+    [Theory]
+    [InlineData("width=300", "300", "169")]
+    [InlineData("height=300", "533", "300")]
+    [InlineData("height=1", "2", "1")]
+    [InlineData("width=1", "1", "1")]
+    public void Process_OneExplicitDimensionPreservesAspectRatio(string attributes, string width, string height)
+    {
+        var values = ReadImageAttributes(Render($"![Photo](photo.png){{{attributes}}}", Photo));
+
+        Assert.Equal(width, values["width"]);
+        Assert.Equal(height, values["height"]);
+        Assert.Equal($"(max-width: {width}px) 100vw, {width}px", values["sizes"]);
+    }
+
+    [Theory]
+    [InlineData("width", "height", "50%")]
+    [InlineData("height", "width", "auto")]
+    public void Process_NonIntegerDimensionOmitsTheOtherDimension(string name, string otherName, string value)
+    {
+        var values = ReadImageAttributes(Render($"![Photo](photo.png){{{name}={value}}}", Photo));
+
+        Assert.Equal(value, values[name]);
+        Assert.False(values.ContainsKey(otherName));
+    }
+
+    [Fact]
+    public void Process_UnprocessedImageDoesNotInventMissingDimensions()
+    {
+        var values = ReadImageAttributes(Render("![Photo](photo.png){width=300}", NoImages));
+
+        Assert.Equal("300", values["width"]);
+        Assert.False(values.ContainsKey("height"));
     }
 
     [Fact]
@@ -186,10 +177,7 @@ public sealed class ResponsiveImageExtensionTests
     [Fact]
     public void Process_UnknownLocalImage_FallsBackToSimpleImage()
     {
-        var imageInfoLookup = new Dictionary<string, ProcessedImageInfo>();
-        var markdown = "![Unknown](unknown-image.png)";
-
-        var html = Render(markdown, imageInfoLookup);
+        var html = Render("![Unknown](unknown-image.png)", NoImages);
 
         Assert.Contains("src=\"unknown-image.png\"", html);
         Assert.DoesNotContain("srcset", html);

@@ -1499,33 +1499,27 @@ public sealed class IncrementalBuildTests : IDisposable
             var work = Path.Combine(root, ".kiji", "dev-work", "abandoned");
             Directory.CreateDirectory(work);
             await File.WriteAllTextAsync(Path.Combine(work, "unfinished"), "interrupted generation");
-            var (server, web) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-            await using (server)
-            {
-                Assert.False(Directory.Exists(work));
-                using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
-                var first = await client.GetStringAsync(basePath + "md/stable/");
-                var expectedCount = count;
-                Assert.Equal(3, expectedCount);
-                var stamps = DirectorySnapshot.Read(Path.Combine(root, ".kiji", "dev-site", "_images"));
-                await server.ReloadAfterCodeUpdateAsync();
-                Assert.Equal(first, await client.GetStringAsync(basePath + "md/stable/"));
-                Assert.Equal(expectedCount, count);
-                using var socket = new System.Net.WebSockets.ClientWebSocket();
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                await socket.ConnectAsync(new UriBuilder(client.BaseAddress) { Scheme = "ws", Path = basePath + "_kiji/reload" }.Uri, timeout.Token);
-                var reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
-                await WritePostAsync(root, "stable", "Image", $"Saved {start}.\n\n![Image](source.png)");
-                await reload;
-                var saved = await client.GetStringAsync(basePath + "md/stable/");
-                Assert.Contains($"Saved {start}.", saved, StringComparison.Ordinal);
-                Assert.Equal(ImageSource(first), ImageSource(saved));
-                Assert.Equal(expectedCount, count);
-                await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, null, timeout.Token);
-                foreach (var (path, entry) in stamps.Files)
-                { Assert.Equal(entry.LastWriteTimeUtc, File.GetLastWriteTimeUtc(Path.Combine(root, ".kiji", "dev-site", "_images", path))); }
-                await web.StopAsync();
-            }
+            await using var served = await app.ServeAsync();
+            Assert.False(Directory.Exists(work));
+            var first = await served.Client.GetStringAsync(basePath + "md/stable/");
+            var expectedCount = count;
+            Assert.Equal(3, expectedCount);
+            var stamps = DirectorySnapshot.Read(Path.Combine(root, ".kiji", "dev-site", "_images"));
+            await served.Server.ReloadAfterCodeUpdateAsync();
+            Assert.Equal(first, await served.Client.GetStringAsync(basePath + "md/stable/"));
+            Assert.Equal(expectedCount, count);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var socket = await served.ConnectReloadAsync(timeout.Token);
+            var reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
+            await WritePostAsync(root, "stable", "Image", $"Saved {start}.\n\n![Image](source.png)");
+            await reload;
+            var saved = await served.Client.GetStringAsync(basePath + "md/stable/");
+            Assert.Contains($"Saved {start}.", saved, StringComparison.Ordinal);
+            Assert.Equal(ImageSource(first), ImageSource(saved));
+            Assert.Equal(expectedCount, count);
+            await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, null, timeout.Token);
+            foreach (var (path, entry) in stamps.Files)
+            { Assert.Equal(entry.LastWriteTimeUtc, File.GetLastWriteTimeUtc(Path.Combine(root, ".kiji", "dev-site", "_images", path))); }
         }
     }
 
@@ -1541,22 +1535,17 @@ public sealed class IncrementalBuildTests : IDisposable
         builder.UseSiteInfo(new SiteInfo { Name = "Images", BaseUrl = new Uri("https://example.com" + basePath) });
         builder.Services.AddSingleton<IImageProcessor, TestSite.PageServices.VaryingImageProcessor>();
         await using var app = builder.BuildSite();
-        var (server, web) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-        await using (server)
+        await using var served = await app.ServeAsync();
+        var images = Path.Combine(root, ".kiji", "dev-site", "_images");
+        var previous = ImageSource(await served.Client.GetStringAsync(basePath + "md/stable/"));
+        for (var index = 0; index < 3; index++)
         {
-            using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
-            var images = Path.Combine(root, ".kiji", "dev-site", "_images");
-            var previous = ImageSource(await client.GetStringAsync(basePath + "md/stable/"));
-            for (var index = 0; index < 3; index++)
-            {
-                await server.ReloadAfterCodeUpdateAsync();
-                var current = ImageSource(await client.GetStringAsync(basePath + "md/stable/"));
-                Assert.NotEqual(previous, current);
-                Assert.NotEmpty(await client.GetByteArrayAsync(current));
-                Assert.Single(Directory.GetFiles(images, "*", SearchOption.AllDirectories));
-                previous = current;
-            }
-            await web.StopAsync();
+            await served.Server.ReloadAfterCodeUpdateAsync();
+            var current = ImageSource(await served.Client.GetStringAsync(basePath + "md/stable/"));
+            Assert.NotEqual(previous, current);
+            Assert.NotEmpty(await served.Client.GetByteArrayAsync(current));
+            Assert.Single(Directory.GetFiles(images, "*", SearchOption.AllDirectories));
+            previous = current;
         }
     }
 
@@ -1569,26 +1558,21 @@ public sealed class IncrementalBuildTests : IDisposable
         var builder = CreateBuilder(root, serve: true);
         builder.Services.AddSingleton<IImageProcessor, TestSite.PageServices.VaryingImageProcessor>();
         await using var app = builder.BuildSite();
-        var (server, web) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-        await using (server)
-        {
-            using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
-            var first = ImageSource(await client.GetStringAsync("/md/stable/"));
-            var path = Path.Combine(root, ".kiji", "dev-site", first.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
-            File.Delete(path);
-            Directory.CreateDirectory(path);
-            await server.ReloadAfterCodeUpdateAsync();
-            var second = ImageSource(await client.GetStringAsync("/md/stable/"));
-            Assert.NotEqual(first, second);
-            Assert.NotEmpty(await client.GetByteArrayAsync(second));
-            Assert.True(Directory.Exists(path));
-            Directory.Delete(path);
-            await File.WriteAllTextAsync(path, "retired file is now deletable");
-            await server.ReloadAfterCodeUpdateAsync();
-            Assert.NotEmpty(await client.GetStringAsync("/md/stable/"));
-            Assert.False(File.Exists(path));
-            await web.StopAsync();
-        }
+        await using var served = await app.ServeAsync();
+        var first = ImageSource(await served.Client.GetStringAsync("/md/stable/"));
+        var path = Path.Combine(root, ".kiji", "dev-site", first.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+        File.Delete(path);
+        Directory.CreateDirectory(path);
+        await served.Server.ReloadAfterCodeUpdateAsync();
+        var second = ImageSource(await served.Client.GetStringAsync("/md/stable/"));
+        Assert.NotEqual(first, second);
+        Assert.NotEmpty(await served.Client.GetByteArrayAsync(second));
+        Assert.True(Directory.Exists(path));
+        Directory.Delete(path);
+        await File.WriteAllTextAsync(path, "retired file is now deletable");
+        await served.Server.ReloadAfterCodeUpdateAsync();
+        Assert.NotEmpty(await served.Client.GetStringAsync("/md/stable/"));
+        Assert.False(File.Exists(path));
     }
 
     [Theory]
@@ -1622,24 +1606,21 @@ public sealed class IncrementalBuildTests : IDisposable
         var builder = CreateBuilder(root, directory: directory, serve: true);
         builder.UseSiteInfo(info);
         await using var app = builder.BuildSite();
-        var (server, web) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-        await using (server)
+        await using (var served = await app.ServeAsync())
         {
-            using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
-            var first = ImageSource(await client.GetStringAsync(basePath + "md/stable/"));
+            var first = ImageSource(await served.Client.GetStringAsync(basePath + "md/stable/"));
             Assert.StartsWith(basePath + "_images/", first, StringComparison.Ordinal);
-            Assert.Equal(first, ImageSource(await client.GetStringAsync(basePath + "md/changing/")));
-            var original = await client.GetByteArrayAsync(first);
-            using var socket = new System.Net.WebSockets.ClientWebSocket();
+            Assert.Equal(first, ImageSource(await served.Client.GetStringAsync(basePath + "md/changing/")));
+            var original = await served.Client.GetByteArrayAsync(first);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await socket.ConnectAsync(new UriBuilder(client.BaseAddress) { Scheme = "ws", Path = basePath + "_kiji/reload" }.Uri, timeout.Token);
+            using var socket = await served.ConnectReloadAsync(timeout.Token);
             var reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
             async Task<string> ReloadedPageAsync(Func<System.Net.HttpStatusCode, string, bool> matches)
             {
                 while (true)
                 {
                     await reload;
-                    using var response = await client.GetAsync(basePath + "md/stable/", timeout.Token);
+                    using var response = await served.Client.GetAsync(basePath + "md/stable/", timeout.Token);
                     var body = await response.Content.ReadAsStringAsync(timeout.Token);
                     if (matches(response.StatusCode, body)) { return body; }
                     reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
@@ -1649,8 +1630,8 @@ public sealed class IncrementalBuildTests : IDisposable
             var updated = ImageSource(await ReloadedPageAsync((status, body) =>
                 status == System.Net.HttpStatusCode.OK && ImageSource(body) != first));
             Assert.NotEqual(first, updated);
-            Assert.Equal(updated, ImageSource(await client.GetStringAsync(basePath + "md/changing/")));
-            var updatedBytes = await client.GetByteArrayAsync(updated);
+            Assert.Equal(updated, ImageSource(await served.Client.GetStringAsync(basePath + "md/changing/")));
+            var updatedBytes = await served.Client.GetByteArrayAsync(updated);
             Assert.NotEqual(original, updatedBytes);
 
             reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
@@ -1660,8 +1641,8 @@ public sealed class IncrementalBuildTests : IDisposable
             var renamed = ImageSource(await ReloadedPageAsync((status, body) =>
                 status == System.Net.HttpStatusCode.OK && ImageSource(body) != updated));
             Assert.NotEqual(updated, renamed);
-            Assert.Equal(renamed, ImageSource(await client.GetStringAsync(basePath + "md/changing/")));
-            Assert.Equal(updatedBytes, await client.GetByteArrayAsync(renamed));
+            Assert.Equal(renamed, ImageSource(await served.Client.GetStringAsync(basePath + "md/changing/")));
+            Assert.Equal(updatedBytes, await served.Client.GetByteArrayAsync(renamed));
             if (rootKind == "linked")
             {
                 var replacement = CreateSiteRoot("retargeted-content");
@@ -1689,7 +1670,6 @@ public sealed class IncrementalBuildTests : IDisposable
                 await ReloadedPageAsync((status, body) => status == System.Net.HttpStatusCode.OK && body.Contains("Replaced target edit body.", StringComparison.Ordinal));
             }
             await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, null, timeout.Token);
-            await web.StopAsync();
         }
         before.AssertMatches(Path.Combine(root, ".kiji", "cache"));
         foreach (var (path, entry) in before.Files)

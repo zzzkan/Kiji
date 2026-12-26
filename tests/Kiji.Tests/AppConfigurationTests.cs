@@ -73,13 +73,8 @@ public sealed class AppConfigurationTests : IDisposable
         var output = Path.Combine(_root, "output");
         if (serve)
         {
-            var (server, web) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-            await using (server)
-            {
-                using var client = new HttpClient();
-                await client.GetStringAsync(web.Urls.First());
-                await web.StopAsync();
-            }
+            await using var served = await app.ServeAsync();
+            await served.Client.GetStringAsync("/");
         }
         else
         {

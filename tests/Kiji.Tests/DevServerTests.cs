@@ -73,35 +73,30 @@ public sealed class DevServerTests : IAsyncDisposable
     [Fact]
     public async Task ContentRefresh_DoesNotCancelOrWaitForResponseTransmission()
     {
-        using var logs = new StringWriter();
-        var (baseAddress, server) = await StartServerAsync(logs);
-        await using (server)
+        await using var served = await ServeAsync();
+        await using var body = new BlockingResponseStream();
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.Request.Path = "/";
+        context.Response.Body = body;
+        var response = served.Server.HandlePageAsync(context);
+        try
         {
-            await using var body = new BlockingResponseStream();
-            var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
-            context.Request.Path = "/";
-            context.Response.Body = body;
-            var response = server.HandlePageAsync(context);
-            try
-            {
-                await body.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                await server.ReloadAfterCodeUpdateAsync().WaitAsync(TimeSpan.FromSeconds(10));
-                Assert.False(response.IsCompleted);
-                using var client = CreateClient();
-                Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(baseAddress)).StatusCode);
-                body.Release.SetResult();
-                await response.WaitAsync(TimeSpan.FromSeconds(10));
-                Assert.Contains("</html>", Encoding.UTF8.GetString(body.ToArray()), StringComparison.Ordinal);
-                await server.DisposeAsync();
-                var stopped = new Microsoft.AspNetCore.Http.DefaultHttpContext();
-                await server.HandlePageAsync(stopped);
-                Assert.Equal(503, stopped.Response.StatusCode);
-            }
-            finally
-            {
-                body.Release.TrySetResult();
-                await response.WaitAsync(TimeSpan.FromSeconds(10));
-            }
+            await body.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await served.Server.ReloadAfterCodeUpdateAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(response.IsCompleted);
+            Assert.Equal(HttpStatusCode.OK, (await served.Client.GetAsync("/")).StatusCode);
+            body.Release.SetResult();
+            await response.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Contains("</html>", Encoding.UTF8.GetString(body.ToArray()), StringComparison.Ordinal);
+            await served.Server.DisposeAsync();
+            var stopped = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            await served.Server.HandlePageAsync(stopped);
+            Assert.Equal(503, stopped.Response.StatusCode);
+        }
+        finally
+        {
+            body.Release.TrySetResult();
+            await response.WaitAsync(TimeSpan.FromSeconds(10));
         }
     }
 
@@ -109,64 +104,56 @@ public sealed class DevServerTests : IAsyncDisposable
     public async Task Serve_RendersPageOnDemandWithLiveReloadScript()
     {
         using var logs = new StringWriter();
-        var (baseAddress, devServer) = await StartServerAsync(logs);
-        await using (devServer)
+        await using var served = await ServeAsync(logs);
+
+        var response = await served.Client.GetAsync("/");
+        var html = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("<title>Home - zzzkan.me</title>", html, StringComparison.Ordinal);
+        Assert.Contains("/_kiji/livereload.js", html, StringComparison.Ordinal);
+
+        var blogResponse = await served.Client.GetAsync("/blog/hello-world/");
+        var blogHtml = await blogResponse.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, blogResponse.StatusCode);
+        Assert.Contains("<h1>Hello World</h1>", blogHtml, StringComparison.Ordinal);
+        Assert.Contains("href=\"https://example.com/blog/hello-world/\"", blogHtml, StringComparison.Ordinal);
+
+        foreach (var path in new[] { "/Blog/", "/no-such-page/", "/missing.html", "/not-found/" })
         {
-            using var client = CreateClient();
-
-            var response = await client.GetAsync(new Uri(baseAddress, "/"));
-            var html = await response.Content.ReadAsStringAsync();
-
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Contains("<title>Home - zzzkan.me</title>", html, StringComparison.Ordinal);
-            Assert.Contains("/_kiji/livereload.js", html, StringComparison.Ordinal);
-
-            var blogResponse = await client.GetAsync(new Uri(baseAddress, "/blog/hello-world/"));
-            var blogHtml = await blogResponse.Content.ReadAsStringAsync();
-
-            Assert.Equal(HttpStatusCode.OK, blogResponse.StatusCode);
-            Assert.Contains("<h1>Hello World</h1>", blogHtml, StringComparison.Ordinal);
-            Assert.Contains("href=\"https://example.com/blog/hello-world/\"", blogHtml, StringComparison.Ordinal);
-
-            foreach (var path in new[] { "/Blog/", "/no-such-page/", "/missing.html", "/not-found/" })
-            {
-                using var missing = await client.GetAsync(new Uri(baseAddress, path));
-                Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-                Assert.Equal("text/html", missing.Content.Headers.ContentType?.MediaType);
-                Assert.Contains("<h1>404</h1>", await missing.Content.ReadAsStringAsync(), StringComparison.Ordinal);
-            }
-            using var notFound = await client.GetAsync(new Uri(baseAddress, "/404.html"));
-            var notFoundHtml = await notFound.Content.ReadAsStringAsync();
-            Assert.Equal(HttpStatusCode.OK, notFound.StatusCode);
-            Assert.Contains("<h1>404</h1>", notFoundHtml, StringComparison.Ordinal);
-            Assert.Contains("/_kiji/livereload.js", notFoundHtml, StringComparison.Ordinal);
-
-            var output = logs.ToString();
-            Assert.Contains("Dev server started at", output, StringComparison.Ordinal);
-            Assert.Contains("Watching static assets.", output, StringComparison.Ordinal);
-            Assert.Contains("Watching content:", output, StringComparison.Ordinal);
+            using var missing = await served.Client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+            Assert.Equal("text/html", missing.Content.Headers.ContentType?.MediaType);
+            Assert.Contains("<h1>404</h1>", await missing.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         }
+        using var notFound = await served.Client.GetAsync("/404.html");
+        var notFoundHtml = await notFound.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, notFound.StatusCode);
+        Assert.Contains("<h1>404</h1>", notFoundHtml, StringComparison.Ordinal);
+        Assert.Contains("/_kiji/livereload.js", notFoundHtml, StringComparison.Ordinal);
+
+        var output = logs.ToString();
+        Assert.Contains("Dev server started at", output, StringComparison.Ordinal);
+        Assert.Contains("Watching static assets.", output, StringComparison.Ordinal);
+        Assert.Contains("Watching content:", output, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Serve_RedirectsMissingTrailingSlashPreservingQuery()
     {
-        var (baseAddress, devServer) = await StartServerAsync();
-        await using (devServer)
-        {
-            using var client = CreateClient();
+        await using var served = await ServeAsync();
 
-            var response = await client.GetAsync(new Uri(baseAddress, "/blog?tag=a%20b"));
+        var response = await served.Client.GetAsync("/blog?tag=a%20b");
 
-            Assert.Equal(HttpStatusCode.Found, response.StatusCode);
-            Assert.Equal("/blog/?tag=a%20b", response.Headers.Location!.OriginalString);
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal("/blog/?tag=a%20b", response.Headers.Location!.OriginalString);
 
-            var untrustedQuery = await client.GetAsync(new Uri(baseAddress, "/blog?//evil.example"));
+        var untrustedQuery = await served.Client.GetAsync("/blog?//evil.example");
 
-            Assert.Equal(HttpStatusCode.Found, untrustedQuery.StatusCode);
-            Assert.Equal("/blog/?//evil.example", untrustedQuery.Headers.Location!.OriginalString);
-            Assert.False(untrustedQuery.Headers.Location.IsAbsoluteUri);
-        }
+        Assert.Equal(HttpStatusCode.Found, untrustedQuery.StatusCode);
+        Assert.Equal("/blog/?//evil.example", untrustedQuery.Headers.Location!.OriginalString);
+        Assert.False(untrustedQuery.Headers.Location.IsAbsoluteUri);
     }
 
     [Fact]
@@ -181,53 +168,43 @@ public sealed class DevServerTests : IAsyncDisposable
             Language = source.Language,
             Author = source.Author,
         };
-        var (baseAddress, devServer) = await StartServerAsync(new StringWriter(), site, "日本語");
-        await using (devServer)
-        {
-            using var client = CreateClient();
-            var page = new Uri(baseAddress, "/日本/blog/日本語/");
-            var html = await client.GetStringAsync(page);
-            Assert.Contains("<h1>Hello World</h1>", html, StringComparison.Ordinal);
-            Assert.Contains("href=\"https://example.com/%E6%97%A5%E6%9C%AC/blog/%E6%97%A5%E6%9C%AC%E8%AA%9E/\"", html, StringComparison.Ordinal);
-            var redirect = await client.GetAsync(new Uri(baseAddress, "/日本/blog/日本語?q=1"));
-            Assert.Equal(HttpStatusCode.Found, redirect.StatusCode);
-            Assert.Equal("/%E6%97%A5%E6%9C%AC/blog/%E6%97%A5%E6%9C%AC%E8%AA%9E/?q=1", redirect.Headers.Location!.OriginalString);
-        }
+        await using var served = await ServeAsync(site: site, additionalSlug: "日本語");
+        var page = "/日本/blog/日本語/";
+        var html = await served.Client.GetStringAsync(page);
+        Assert.Contains("<h1>Hello World</h1>", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"https://example.com/%E6%97%A5%E6%9C%AC/blog/%E6%97%A5%E6%9C%AC%E8%AA%9E/\"", html, StringComparison.Ordinal);
+        var redirect = await served.Client.GetAsync("/日本/blog/日本語?q=1");
+        Assert.Equal(HttpStatusCode.Found, redirect.StatusCode);
+        Assert.Equal("/%E6%97%A5%E6%9C%AC/blog/%E6%97%A5%E6%9C%AC%E8%AA%9E/?q=1", redirect.Headers.Location!.OriginalString);
     }
 
     [Fact]
     public async Task Serve_ContentChangeBroadcastsReloadAndServesUpdatedContent()
     {
         using var logs = new StatusLog();
-        var (baseAddress, devServer) = await StartServerAsync(logs);
-        await using (devServer)
-        {
-            using var client = CreateClient();
+        await using var served = await ServeAsync(logs);
 
-            var initialHtml = await client.GetStringAsync(new Uri(baseAddress, "/blog/hello-world/"));
-            Assert.Contains("<h1>Hello World</h1>", initialHtml, StringComparison.Ordinal);
+        var initialHtml = await served.Client.GetStringAsync("/blog/hello-world/");
+        Assert.Contains("<h1>Hello World</h1>", initialHtml, StringComparison.Ordinal);
 
-            using var socket = new ClientWebSocket();
-            var wsUri = new UriBuilder(baseAddress) { Scheme = "ws", Path = "/_kiji/reload" }.Uri;
-            await socket.ConnectAsync(wsUri, CancellationToken.None);
+        using var socket = await served.ConnectReloadAsync(CancellationToken.None);
 
-            await File.WriteAllTextAsync(Path.Combine(_contentsDir, "hello-world.md"), "---\ntitle: Hello Updated\n---\n");
+        await File.WriteAllTextAsync(Path.Combine(_contentsDir, "hello-world.md"), "---\ntitle: Hello Updated\n---\n");
 
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            var buffer = new byte[64];
-            var result = await socket.ReceiveAsync(buffer, timeout.Token);
-            Assert.Equal("reload", Encoding.UTF8.GetString(buffer, 0, result.Count));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var buffer = new byte[64];
+        var result = await socket.ReceiveAsync(buffer, timeout.Token);
+        Assert.Equal("reload", Encoding.UTF8.GetString(buffer, 0, result.Count));
 
-            var updatedHtml = await client.GetStringAsync(new Uri(baseAddress, "/blog/hello-world/"));
-            Assert.Contains("<h1>Hello Updated</h1>", updatedHtml, StringComparison.Ordinal);
+        var updatedHtml = await served.Client.GetStringAsync("/blog/hello-world/");
+        Assert.Contains("<h1>Hello Updated</h1>", updatedHtml, StringComparison.Ordinal);
 
-            var output = await logs.WaitForAsync("Reloaded 1 browser client(s).", timeout.Token);
-            Assert.Contains(output.Split('\n'), line => line.Contains("Content ", StringComparison.Ordinal)
-                && line.Contains("hello-world.md", StringComparison.Ordinal));
-            Assert.Contains("Reloaded 1 browser client(s).", output, StringComparison.Ordinal);
-            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", timeout.Token);
-            Assert.Equal(WebSocketState.Closed, socket.State);
-        }
+        var output = await logs.WaitForAsync("Reloaded 1 browser client(s).", timeout.Token);
+        Assert.Contains(output.Split('\n'), line => line.Contains("Content ", StringComparison.Ordinal)
+            && line.Contains("hello-world.md", StringComparison.Ordinal));
+        Assert.Contains("Reloaded 1 browser client(s).", output, StringComparison.Ordinal);
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", timeout.Token);
+        Assert.Equal(WebSocketState.Closed, socket.State);
     }
 
     [Theory]
@@ -238,22 +215,18 @@ public sealed class DevServerTests : IAsyncDisposable
     [InlineData(null, true)]
     public async Task Serve_LiveReloadRejectsUntrustedOriginsAndReboundHosts(string? origin, bool reboundHost)
     {
-        var (baseAddress, devServer) = await StartServerAsync(new StringWriter(), TestArticleContents.CreateSiteInfoWithBasePath());
-        await using (devServer)
-        {
-            using var client = CreateClient();
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseAddress, "/kiji/_kiji/reload"));
-            request.Headers.Connection.Add("Upgrade");
-            request.Headers.Upgrade.ParseAdd("websocket");
-            request.Headers.Add("Sec-WebSocket-Version", "13");
-            request.Headers.Add("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==");
-            if (origin is not null) { request.Headers.Add("Origin", origin); }
-            if (reboundHost) { request.Headers.Host = "attacker.example"; }
+        await using var served = await ServeAsync(site: TestArticleContents.CreateSiteInfoWithBasePath());
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/kiji/_kiji/reload");
+        request.Headers.Connection.Add("Upgrade");
+        request.Headers.Upgrade.ParseAdd("websocket");
+        request.Headers.Add("Sec-WebSocket-Version", "13");
+        request.Headers.Add("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==");
+        if (origin is not null) { request.Headers.Add("Origin", origin); }
+        if (reboundHost) { request.Headers.Host = "attacker.example"; }
 
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        using var response = await served.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
 
-            Assert.Equal(reboundHost ? HttpStatusCode.BadRequest : HttpStatusCode.Forbidden, response.StatusCode);
-        }
+        Assert.Equal(reboundHost ? HttpStatusCode.BadRequest : HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Theory]
@@ -261,19 +234,16 @@ public sealed class DevServerTests : IAsyncDisposable
     [InlineData(true)]
     public async Task Serve_LiveReloadAcceptsSameOriginBrowsers(bool localhost)
     {
-        var (baseAddress, devServer) = await StartServerAsync(new StringWriter(), TestArticleContents.CreateSiteInfoWithBasePath());
-        await using (devServer)
-        {
-            var page = new UriBuilder(baseAddress) { Host = localhost ? "localhost" : baseAddress.Host };
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            using var socket = new ClientWebSocket();
-            socket.Options.SetRequestHeader("Origin", page.Uri.GetLeftPart(UriPartial.Authority));
-            socket.Options.SetRequestHeader("Host", page.Uri.Authority);
-            await socket.ConnectAsync(new UriBuilder(baseAddress) { Scheme = "ws", Path = "/kiji/_kiji/reload" }.Uri, timeout.Token);
+        await using var served = await ServeAsync(site: TestArticleContents.CreateSiteInfoWithBasePath());
+        var page = new UriBuilder(served.Address) { Host = localhost ? "localhost" : served.Address.Host };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader("Origin", page.Uri.GetLeftPart(UriPartial.Authority));
+        socket.Options.SetRequestHeader("Host", page.Uri.Authority);
+        await socket.ConnectAsync(served.ReloadAddress, timeout.Token);
 
-            Assert.Equal(WebSocketState.Open, socket.State);
-            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", timeout.Token);
-        }
+        Assert.Equal(WebSocketState.Open, socket.State);
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", timeout.Token);
     }
 
     [Theory]
@@ -286,31 +256,24 @@ public sealed class DevServerTests : IAsyncDisposable
             """);
         var host = commandLine ? "cli.example" : "dev.example";
         string[] args = commandLine ? [.. TestUrls.EphemeralPort, "--AllowedHosts", host] : TestUrls.EphemeralPort;
-        var (baseAddress, devServer) = await StartServerAsync(new StringWriter(), serverArgs: args);
-        await using (devServer)
-        {
-            var page = new UriBuilder(baseAddress) { Host = host }.Uri;
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            using var socket = new ClientWebSocket();
-            socket.Options.SetRequestHeader("Host", page.Authority);
-            socket.Options.SetRequestHeader("Origin", page.GetLeftPart(UriPartial.Authority));
-            await socket.ConnectAsync(new UriBuilder(baseAddress) { Scheme = "ws", Path = "/_kiji/reload" }.Uri, timeout.Token);
+        await using var served = await ServeAsync(serverArgs: args);
+        var page = new UriBuilder(served.Address) { Host = host }.Uri;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader("Host", page.Authority);
+        socket.Options.SetRequestHeader("Origin", page.GetLeftPart(UriPartial.Authority));
+        await socket.ConnectAsync(served.ReloadAddress, timeout.Token);
 
-            Assert.Equal(WebSocketState.Open, socket.State);
-            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", timeout.Token);
-        }
+        Assert.Equal(WebSocketState.Open, socket.State);
+        await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", timeout.Token);
     }
 
     [Fact]
     public async Task Serve_AssetDiscoveryServesNewFiles()
     {
-        var (baseAddress, devServer) = await StartServerAsync();
-        await using (devServer)
-        {
-            await File.WriteAllTextAsync(Path.Combine(_staticDir, "new.css"), "body{}");
-            using var client = CreateClient();
-            Assert.Equal("body{}", await client.GetStringAsync(new Uri(baseAddress, "/new.css")));
-        }
+        await using var served = await ServeAsync();
+        await File.WriteAllTextAsync(Path.Combine(_staticDir, "new.css"), "body{}");
+        Assert.Equal("body{}", await served.Client.GetStringAsync("/new.css"));
     }
 
     [Theory]
@@ -319,9 +282,9 @@ public sealed class DevServerTests : IAsyncDisposable
     public async Task Serve_RequiresManifest_AndAcceptsEmptyAssets(bool missing)
     {
         using var logs = new StringWriter();
-        Task<(Uri BaseAddress, Kiji.Hosting.DevServer DevServer)> Start()
+        Task<ServedSite> Start()
         {
-            return StartServerAsync(logs, configureAssets: builder =>
+            return ServeAsync(logs, configureAssets: builder =>
             {
                 var prefix = builder.GetSitePaths().AssetManifestBasePath!;
                 var path = prefix + ".staticwebassets.runtime.json";
@@ -337,34 +300,25 @@ public sealed class DevServerTests : IAsyncDisposable
             return;
         }
 
-        var (baseAddress, devServer) = await Start();
-        await using (devServer)
-        {
-            using var client = CreateClient();
-            var html = await client.GetStringAsync(baseAddress);
-            Assert.Contains("<title>Home - zzzkan.me</title>", html, StringComparison.Ordinal);
-            Assert.DoesNotContain("Watching static assets.", logs.ToString(), StringComparison.Ordinal);
-        }
+        await using var served = await Start();
+        var html = await served.Client.GetStringAsync("/");
+        Assert.Contains("<title>Home - zzzkan.me</title>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Watching static assets.", logs.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Serve_ReplacedContentDirectoryStillReceivesChanges()
     {
-        var (baseAddress, devServer) = await StartServerAsync();
-        await using (devServer)
-        {
-            using var client = CreateClient();
-            var page = new Uri(baseAddress, "/blog/hello-world/");
-            await client.GetStringAsync(page);
-            using var socket = new ClientWebSocket();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            await socket.ConnectAsync(new UriBuilder(baseAddress) { Scheme = "ws", Path = "/_kiji/reload" }.Uri, timeout.Token);
-            Directory.Move(_contentsDir, Path.Combine(_testDir, "old-content"));
-            Directory.CreateDirectory(_contentsDir);
-            await File.WriteAllTextAsync(Path.Combine(_contentsDir, "hello-world.md"), "---\ntitle: Replacement content\n---\n", timeout.Token);
-            await socket.ReceiveAsync(new byte[64], timeout.Token);
-            Assert.Contains("<h1>Replacement content</h1>", await client.GetStringAsync(page), StringComparison.Ordinal);
-        }
+        await using var served = await ServeAsync();
+        var page = "/blog/hello-world/";
+        await served.Client.GetStringAsync(page);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var socket = await served.ConnectReloadAsync(timeout.Token);
+        Directory.Move(_contentsDir, Path.Combine(_testDir, "old-content"));
+        Directory.CreateDirectory(_contentsDir);
+        await File.WriteAllTextAsync(Path.Combine(_contentsDir, "hello-world.md"), "---\ntitle: Replacement content\n---\n", timeout.Token);
+        await socket.ReceiveAsync(new byte[64], timeout.Token);
+        Assert.Contains("<h1>Replacement content</h1>", await served.Client.GetStringAsync(page), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -373,33 +327,27 @@ public sealed class DevServerTests : IAsyncDisposable
         await File.WriteAllTextAsync(Path.Combine(_staticDir, "site.css"), "body { color: black; }");
 
         using var logs = new StatusLog();
-        var (baseAddress, devServer) = await StartServerAsync(logs);
-        await using (devServer)
-        {
-            using var client = CreateClient();
-            var page = new Uri(baseAddress, "/blog/hello-world/");
-            await client.GetStringAsync(page);
-            var loads = _contentLoads;
-            using var socket = new ClientWebSocket();
-            var wsUri = new UriBuilder(baseAddress) { Scheme = "ws", Path = "/_kiji/reload" }.Uri;
-            await socket.ConnectAsync(wsUri, CancellationToken.None);
+        await using var served = await ServeAsync(logs);
+        var page = "/blog/hello-world/";
+        await served.Client.GetStringAsync(page);
+        var loads = _contentLoads;
+        using var socket = await served.ConnectReloadAsync(CancellationToken.None);
 
-            await File.WriteAllTextAsync(Path.Combine(_staticDir, "site.css"), "body { color: red; }");
+        await File.WriteAllTextAsync(Path.Combine(_staticDir, "site.css"), "body { color: red; }");
 
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            var buffer = new byte[64];
-            var result = await socket.ReceiveAsync(buffer, timeout.Token);
-            Assert.Equal("reload", Encoding.UTF8.GetString(buffer, 0, result.Count));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var buffer = new byte[64];
+        var result = await socket.ReceiveAsync(buffer, timeout.Token);
+        Assert.Equal("reload", Encoding.UTF8.GetString(buffer, 0, result.Count));
 
-            await client.GetStringAsync(page);
-            Assert.Equal(loads, _contentLoads);
-            Assert.Contains("color: red", await client.GetStringAsync(new Uri(baseAddress, "/site.css")), StringComparison.Ordinal);
+        await served.Client.GetStringAsync(page);
+        Assert.Equal(loads, _contentLoads);
+        Assert.Contains("color: red", await served.Client.GetStringAsync("/site.css"), StringComparison.Ordinal);
 
-            var output = await logs.WaitForAsync("Reloaded 1 browser client(s).", timeout.Token);
-            Assert.Contains(output.Split('\n'), line => line.Contains("Static asset ", StringComparison.Ordinal)
-                && line.Contains("site.css", StringComparison.Ordinal));
-            Assert.Contains("Reloaded 1 browser client(s).", output, StringComparison.Ordinal);
-        }
+        var output = await logs.WaitForAsync("Reloaded 1 browser client(s).", timeout.Token);
+        Assert.Contains(output.Split('\n'), line => line.Contains("Static asset ", StringComparison.Ordinal)
+            && line.Contains("site.css", StringComparison.Ordinal));
+        Assert.Contains("Reloaded 1 browser client(s).", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -410,159 +358,133 @@ public sealed class DevServerTests : IAsyncDisposable
         var script = Path.Combine(components, "Card.razor.js");
         await File.WriteAllTextAsync(script, "original");
         using var logs = new StringWriter();
-        var (baseAddress, devServer) = await StartServerAsync(logs, configureAssets: builder =>
+        await using var served = await ServeAsync(logs, configureAssets: builder =>
             TestSiteAssets.WriteManifest(builder.GetSitePaths().AssetManifestBasePath + ".staticwebassets.runtime.json",
                 [new(script, "Components/Card.razor.js")], [components]));
-        await using (devServer)
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            using var socket = new ClientWebSocket();
-            await socket.ConnectAsync(new UriBuilder(baseAddress) { Scheme = "ws", Path = "/_kiji/reload" }.Uri, timeout.Token);
-            var buffer = new byte[64];
-            var reload = socket.ReceiveAsync(new ArraySegment<byte>(buffer), timeout.Token);
-            await File.WriteAllTextAsync(Path.Combine(components, "Card.razor"), "<p>changed</p>", timeout.Token);
-            await File.WriteAllTextAsync(Path.Combine(components, "Card.razor.css"), "p { color: red; }", timeout.Token);
-            await File.WriteAllTextAsync(Path.Combine(components, "unregistered.js"), "not served", timeout.Token);
-            await Task.Delay(750, timeout.Token);
-            Assert.False(reload.IsCompleted, logs.ToString());
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var socket = await served.ConnectReloadAsync(timeout.Token);
+        var buffer = new byte[64];
+        var reload = socket.ReceiveAsync(new ArraySegment<byte>(buffer), timeout.Token);
+        await File.WriteAllTextAsync(Path.Combine(components, "Card.razor"), "<p>changed</p>", timeout.Token);
+        await File.WriteAllTextAsync(Path.Combine(components, "Card.razor.css"), "p { color: red; }", timeout.Token);
+        await File.WriteAllTextAsync(Path.Combine(components, "unregistered.js"), "not served", timeout.Token);
+        await Task.Delay(750, timeout.Token);
+        Assert.False(reload.IsCompleted, logs.ToString());
 
-            var temporary = Path.Combine(components, "save.tmp");
-            await File.WriteAllTextAsync(temporary, "updated", timeout.Token);
-            File.Move(temporary, script, overwrite: true);
-            var received = await reload;
-            Assert.Equal("reload", Encoding.UTF8.GetString(buffer, 0, received.Count));
-            using var client = CreateClient();
-            Assert.Equal("updated", await client.GetStringAsync(new Uri(baseAddress, "/Components/Card.razor.js")));
-            Assert.DoesNotContain("Card.razor.css", logs.ToString(), StringComparison.Ordinal);
-            Assert.DoesNotContain("unregistered.js", logs.ToString(), StringComparison.Ordinal);
-        }
+        var temporary = Path.Combine(components, "save.tmp");
+        await File.WriteAllTextAsync(temporary, "updated", timeout.Token);
+        File.Move(temporary, script, overwrite: true);
+        var received = await reload;
+        Assert.Equal("reload", Encoding.UTF8.GetString(buffer, 0, received.Count));
+        Assert.Equal("updated", await served.Client.GetStringAsync("/Components/Card.razor.js"));
+        Assert.DoesNotContain("Card.razor.css", logs.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("unregistered.js", logs.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Serve_WithBasePath_ServesUnderThePrefixAndRejectsOutsideIt()
     {
         using var logs = new StringWriter();
-        var (baseAddress, devServer) = await StartServerAsync(logs, TestArticleContents.CreateSiteInfoWithBasePath());
-        await using (devServer)
-        {
-            using var client = CreateClient();
+        await using var served = await ServeAsync(logs, TestArticleContents.CreateSiteInfoWithBasePath());
 
-            var home = await client.GetAsync(new Uri(baseAddress, "/kiji/"));
-            Assert.Equal(HttpStatusCode.OK, home.StatusCode);
-            Assert.Contains(
-                "<title>Home - zzzkan.me</title>",
-                await home.Content.ReadAsStringAsync(),
-                StringComparison.Ordinal);
+        var home = await served.Client.GetAsync("/kiji/");
+        Assert.Equal(HttpStatusCode.OK, home.StatusCode);
+        Assert.Contains(
+            "<title>Home - zzzkan.me</title>",
+            await home.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
 
-            var script = await client.GetStringAsync(new Uri(baseAddress, "/kiji/_kiji/livereload.js"));
-            Assert.Contains("WebSocket", script, StringComparison.Ordinal);
-            Assert.Contains("/kiji/_kiji/livereload.js", await home.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        var script = await served.Client.GetStringAsync("/kiji/_kiji/livereload.js");
+        Assert.Contains("WebSocket", script, StringComparison.Ordinal);
+        Assert.Contains("/kiji/_kiji/livereload.js", await home.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
-            var prefix = await client.GetAsync(new Uri(baseAddress, "/kiji"));
-            Assert.Equal(HttpStatusCode.Found, prefix.StatusCode);
-            Assert.Equal("/kiji/", prefix.Headers.Location!.OriginalString);
+        var prefix = await served.Client.GetAsync("/kiji");
+        Assert.Equal(HttpStatusCode.Found, prefix.StatusCode);
+        Assert.Equal("/kiji/", prefix.Headers.Location!.OriginalString);
 
-            var queried = await client.GetStringAsync(new Uri(baseAddress, "/kiji/blog/hello-world/?preview=1"));
-            Assert.Contains("href=\"https://example.com/kiji/blog/hello-world/\"", queried, StringComparison.Ordinal);
-            using var missing = await client.GetAsync(new Uri(baseAddress, "/kiji/missing/?preview=1"));
-            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-            Assert.Contains("href=\"https://example.com/kiji/404.html\"", await missing.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        var queried = await served.Client.GetStringAsync("/kiji/blog/hello-world/?preview=1");
+        Assert.Contains("href=\"https://example.com/kiji/blog/hello-world/\"", queried, StringComparison.Ordinal);
+        using var missing = await served.Client.GetAsync("/kiji/missing/?preview=1");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Contains("href=\"https://example.com/kiji/404.html\"", await missing.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
-            var post = await client.GetAsync(new Uri(baseAddress, "/kiji/blog/hello-world/"));
-            Assert.Equal(HttpStatusCode.OK, post.StatusCode);
-            Assert.Contains(
-                "<h1>Hello World</h1>",
-                await post.Content.ReadAsStringAsync(),
-                StringComparison.Ordinal);
+        var post = await served.Client.GetAsync("/kiji/blog/hello-world/");
+        Assert.Equal(HttpStatusCode.OK, post.StatusCode);
+        Assert.Contains(
+            "<h1>Hello World</h1>",
+            await post.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
 
-            Assert.Equal(
-                HttpStatusCode.Found,
-                (await client.GetAsync(new Uri(baseAddress, "/kiji/blog/hello-world"))).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Found,
+            (await served.Client.GetAsync("/kiji/blog/hello-world")).StatusCode);
 
-            var root = await client.GetAsync(new Uri(baseAddress, "/"));
-            Assert.Equal(HttpStatusCode.NotFound, root.StatusCode);
-            Assert.Null(root.Headers.Location);
+        var root = await served.Client.GetAsync("/");
+        Assert.Equal(HttpStatusCode.NotFound, root.StatusCode);
+        Assert.Null(root.Headers.Location);
 
-            var rootWithUntrustedQuery = await client.GetAsync(new Uri(baseAddress, "/?//evil.example"));
-            Assert.Equal(HttpStatusCode.NotFound, rootWithUntrustedQuery.StatusCode);
-            Assert.Null(rootWithUntrustedQuery.Headers.Location);
+        var rootWithUntrustedQuery = await served.Client.GetAsync("/?//evil.example");
+        Assert.Equal(HttpStatusCode.NotFound, rootWithUntrustedQuery.StatusCode);
+        Assert.Null(rootWithUntrustedQuery.Headers.Location);
 
-            await File.WriteAllTextAsync(Path.Combine(_staticDir, "site.css"), "body{}");
-            Assert.Equal(
-                HttpStatusCode.OK,
-                (await client.GetAsync(new Uri(baseAddress, "/kiji/site.css"))).StatusCode);
+        await File.WriteAllTextAsync(Path.Combine(_staticDir, "site.css"), "body{}");
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await served.Client.GetAsync("/kiji/site.css")).StatusCode);
 
-            Assert.Equal(
-                HttpStatusCode.NotFound,
-                (await client.GetAsync(new Uri(baseAddress, "/blog/hello-world/"))).StatusCode);
-            Assert.Equal(
-                HttpStatusCode.NotFound,
-                (await client.GetAsync(new Uri(baseAddress, "/site.css"))).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await served.Client.GetAsync("/blog/hello-world/")).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await served.Client.GetAsync("/site.css")).StatusCode);
 
-            Assert.Contains(
-                $"Dev server started at {new Uri(baseAddress, "/kiji/")}",
-                logs.ToString(),
-                StringComparison.Ordinal);
-        }
+        Assert.Contains(
+            $"Dev server started at {new Uri(served.Address, "/kiji/")}",
+            logs.ToString(),
+            StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Serve_ExceptionPageForNonHtmlRequestStaysPlainText()
     {
         await File.WriteAllTextAsync(Path.Combine(_contentsDir, "broken.md"), "---\ntitle: [unclosed\n---\n");
-        var (baseAddress, devServer) = await StartServerAsync();
-        await using (devServer)
-        {
-            using var client = CreateClient();
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseAddress, "/"));
-            request.Headers.Accept.ParseAdd("application/json");
-            using var response = await client.SendAsync(request);
+        await using var served = await ServeAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+        request.Headers.Accept.ParseAdd("application/json");
+        using var response = await served.Client.SendAsync(request);
 
-            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-            Assert.Equal("text/plain", response.Content.Headers.ContentType?.MediaType);
-            var text = await response.Content.ReadAsStringAsync();
-            Assert.Contains("broken.md", text, StringComparison.Ordinal);
-            Assert.DoesNotContain("<script", text, StringComparison.Ordinal);
-        }
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("text/plain", response.Content.Headers.ContentType?.MediaType);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.Contains("broken.md", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("<script", text, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Serve_PageRoutesAreCaseSensitiveLikeStaticHosts()
     {
-        var (baseAddress, devServer) = await StartServerAsync();
-        await using (devServer)
-        {
-            using var client = CreateClient();
-            using var page = await client.GetAsync(new Uri(baseAddress, "/blog/hello-world/"));
-            using var otherCase = await client.GetAsync(new Uri(baseAddress, "/Blog/Hello-World/"));
+        await using var served = await ServeAsync();
+        using var page = await served.Client.GetAsync("/blog/hello-world/");
+        using var otherCase = await served.Client.GetAsync("/Blog/Hello-World/");
 
-            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, otherCase.StatusCode);
-        }
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, otherCase.StatusCode);
     }
 
     [Fact]
     public async Task Serve_ExceptionPageKeepsLiveReloadUnderTheBasePath()
     {
         await File.WriteAllTextAsync(Path.Combine(_contentsDir, "broken.md"), "---\ntitle: [unclosed\n---\n");
-        var (baseAddress, devServer) = await StartServerAsync(new StringWriter(), TestArticleContents.CreateSiteInfoWithBasePath());
-        await using (devServer)
-        {
-            using var client = CreateClient();
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseAddress, "/kiji/"));
-            request.Headers.Accept.ParseAdd("text/html");
-            using var response = await client.SendAsync(request);
+        await using var served = await ServeAsync(site: TestArticleContents.CreateSiteInfoWithBasePath());
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/kiji/");
+        request.Headers.Accept.ParseAdd("text/html");
+        using var response = await served.Client.SendAsync(request);
 
-            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-            var html = await response.Content.ReadAsStringAsync();
-            Assert.Contains("broken.md", html, StringComparison.Ordinal);
-            Assert.Contains("<script src=\"/kiji/_kiji/livereload.js\" defer></script>", html, StringComparison.Ordinal);
-        }
-    }
-
-    private static HttpClient CreateClient()
-    {
-        return new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("broken.md", html, StringComparison.Ordinal);
+        Assert.Contains("<script src=\"/kiji/_kiji/livereload.js\" defer></script>", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -575,19 +497,14 @@ public sealed class DevServerTests : IAsyncDisposable
         builder.Logging.AddProvider(logs);
         builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Information);
         _app = builder.BuildSite();
-        var (server, web) = await _app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None,
-            new Kiji.Hosting.DevServerStatusReporter(TextWriter.Null, useEmoji: false));
-        await using (server)
-        {
-            Assert.Equal("Staging", web.Environment.EnvironmentName);
-            Assert.Equal(builder.Environment.ContentRootPath, web.Environment.ContentRootPath);
+        await using var served = await _app.ServeAsync(reporter: new DevServerStatusReporter(TextWriter.Null, useEmoji: false));
+        Assert.Equal("Staging", served.Web.Environment.EnvironmentName);
+        Assert.Equal(builder.Environment.ContentRootPath, served.Web.Environment.ContentRootPath);
 
-            using var client = CreateClient();
-            using var response = await client.GetAsync(new Uri(new Uri(web.Urls.First()), "/missing/"));
+        using var response = await served.Client.GetAsync("/missing/");
 
-            Assert.Contains(logs.Entries, static entry => entry.Category == "Microsoft.AspNetCore.Hosting.Diagnostics"
-                && entry.Message.StartsWith("Request starting", StringComparison.Ordinal));
-        }
+        Assert.Contains(logs.Entries, static entry => entry.Category == "Microsoft.AspNetCore.Hosting.Diagnostics"
+            && entry.Message.StartsWith("Request starting", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -616,56 +533,44 @@ public sealed class DevServerTests : IAsyncDisposable
         builder.AddPageParameters<ScopedNotesIndexPage>(_ => [new { Kind = "all" }]);
         _app = builder.BuildSite();
         using var logs = new StringWriter();
-        var (server, web) = await _app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None,
-            new Kiji.Hosting.DevServerStatusReporter(logs, useEmoji: false));
-        await using (server)
-        {
-            var address = new Uri(web.Urls.First());
-            using var client = CreateClient();
-            var postPage = new Uri(address, "/kiji/md/post/");
-            var notePage = new Uri(address, "/kiji/notes/all/");
-            Assert.Contains("Original body", await client.GetStringAsync(postPage), StringComparison.Ordinal);
-            Assert.Contains("Original note", await client.GetStringAsync(notePage), StringComparison.Ordinal);
-            using var socket = new ClientWebSocket();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            await socket.ConnectAsync(new UriBuilder(address) { Scheme = "ws", Path = "/kiji/_kiji/reload" }.Uri, timeout.Token);
-            var reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
-            await File.WriteAllTextAsync(Path.Combine(inputs, "ignored.md"), "unregistered sibling", timeout.Token);
-            await File.WriteAllTextAsync(Path.Combine(_contentsDir, "ignored.md"), "unused convention", timeout.Token);
-            await Task.Delay(750, timeout.Token);
-            Assert.False(reload.IsCompleted, logs.ToString());
+        await using var served = await _app.ServeAsync(reporter: new DevServerStatusReporter(logs, useEmoji: false));
+        var postPage = "/kiji/md/post/";
+        var notePage = "/kiji/notes/all/";
+        Assert.Contains("Original body", await served.Client.GetStringAsync(postPage), StringComparison.Ordinal);
+        Assert.Contains("Original note", await served.Client.GetStringAsync(notePage), StringComparison.Ordinal);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var socket = await served.ConnectReloadAsync(timeout.Token);
+        var reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
+        await File.WriteAllTextAsync(Path.Combine(inputs, "ignored.md"), "unregistered sibling", timeout.Token);
+        await File.WriteAllTextAsync(Path.Combine(_contentsDir, "ignored.md"), "unused convention", timeout.Token);
+        await Task.Delay(750, timeout.Token);
+        Assert.False(reload.IsCompleted, logs.ToString());
 
-            await File.WriteAllTextAsync(Path.Combine(posts, "post.md"), "---\ntitle: Post\n---\n\nEdited body", timeout.Token);
-            await reload;
-            Assert.Contains("Edited body", await client.GetStringAsync(postPage), StringComparison.Ordinal);
+        await File.WriteAllTextAsync(Path.Combine(posts, "post.md"), "---\ntitle: Post\n---\n\nEdited body", timeout.Token);
+        await reload;
+        Assert.Contains("Edited body", await served.Client.GetStringAsync(postPage), StringComparison.Ordinal);
 
-            await File.WriteAllTextAsync(Path.Combine(notes, "note.md"), "---\ntitle: Edited note\n---\n", timeout.Token);
-            await socket.ReceiveAsync(new byte[64], timeout.Token);
-            Assert.Contains("Edited note", await client.GetStringAsync(notePage), StringComparison.Ordinal);
+        await File.WriteAllTextAsync(Path.Combine(notes, "note.md"), "---\ntitle: Edited note\n---\n", timeout.Token);
+        await socket.ReceiveAsync(new byte[64], timeout.Token);
+        Assert.Contains("Edited note", await served.Client.GetStringAsync(notePage), StringComparison.Ordinal);
 
-            Directory.Move(posts, Path.Combine(inputs, "old-posts"));
-            Directory.Move(notes, Path.Combine(inputs, "old-notes"));
-            Directory.CreateDirectory(posts);
-            Directory.CreateDirectory(notes);
-            await File.WriteAllTextAsync(Path.Combine(posts, "post.md"), "---\ntitle: Post\n---\n\nReplacement body", timeout.Token);
-            await File.WriteAllTextAsync(Path.Combine(notes, "note.md"), "---\ntitle: Replacement note\n---\n", timeout.Token);
-            await socket.ReceiveAsync(new byte[64], timeout.Token);
-            Assert.Contains("Replacement body", await client.GetStringAsync(postPage), StringComparison.Ordinal);
-            Assert.Contains("Replacement note", await client.GetStringAsync(notePage), StringComparison.Ordinal);
+        Directory.Move(posts, Path.Combine(inputs, "old-posts"));
+        Directory.Move(notes, Path.Combine(inputs, "old-notes"));
+        Directory.CreateDirectory(posts);
+        Directory.CreateDirectory(notes);
+        await File.WriteAllTextAsync(Path.Combine(posts, "post.md"), "---\ntitle: Post\n---\n\nReplacement body", timeout.Token);
+        await File.WriteAllTextAsync(Path.Combine(notes, "note.md"), "---\ntitle: Replacement note\n---\n", timeout.Token);
+        await socket.ReceiveAsync(new byte[64], timeout.Token);
+        Assert.Contains("Replacement body", await served.Client.GetStringAsync(postPage), StringComparison.Ordinal);
+        Assert.Contains("Replacement note", await served.Client.GetStringAsync(notePage), StringComparison.Ordinal);
 
-            await File.WriteAllTextAsync(Path.Combine(posts, "post.md"), "---\ntitle: Post\n---\n\nSubsequent edit", timeout.Token);
-            await socket.ReceiveAsync(new byte[64], timeout.Token);
-            Assert.Contains("Subsequent edit", await client.GetStringAsync(postPage), StringComparison.Ordinal);
-        }
+        await File.WriteAllTextAsync(Path.Combine(posts, "post.md"), "---\ntitle: Post\n---\n\nSubsequent edit", timeout.Token);
+        await socket.ReceiveAsync(new byte[64], timeout.Token);
+        Assert.Contains("Subsequent edit", await served.Client.GetStringAsync(postPage), StringComparison.Ordinal);
     }
 
-    private Task<(Uri BaseAddress, Kiji.Hosting.DevServer DevServer)> StartServerAsync()
-    {
-        return StartServerAsync(new StringWriter());
-    }
-
-    private async Task<(Uri BaseAddress, Kiji.Hosting.DevServer DevServer)> StartServerAsync(
-        StringWriter logs,
+    private async Task<ServedSite> ServeAsync(
+        TextWriter? logs = null,
         SiteInfo? site = null,
         string? additionalSlug = null,
         Action<HostApplicationBuilder>? configureAssets = null,
@@ -692,8 +597,6 @@ public sealed class DevServerTests : IAsyncDisposable
         }
         _app = builder.BuildSite();
 
-        var reporter = new Kiji.Hosting.DevServerStatusReporter(logs, useEmoji: true);
-        var (devServer, web) = await _app.StartDevServerAsync(serverArgs ?? TestUrls.EphemeralPort, CancellationToken.None, reporter);
-        return (new Uri(web.Urls.First()), devServer);
+        return await _app.ServeAsync(serverArgs, new DevServerStatusReporter(logs ?? TextWriter.Null, useEmoji: true));
     }
 }

@@ -38,5 +38,11 @@ internal sealed class TestSiteHost(IHost host) : IAsyncDisposable
             reporter, statusOutput, isOutputRedirected);
     }
 
+    internal async Task<ServedSite> ServeAsync(string[]? args = null, DevServerStatusReporter? reporter = null)
+    {
+        var (server, web) = await StartDevServerAsync(args ?? TestUrls.EphemeralPort, CancellationToken.None, reporter);
+        return new ServedSite(server, web, SiteInfo);
+    }
+
     public ValueTask DisposeAsync() => ((IAsyncDisposable)Host).DisposeAsync();
 }

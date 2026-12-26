@@ -1,4 +1,3 @@
-using System.Net.WebSockets;
 using System.Text;
 using Kiji.Paths;
 using Xunit;
@@ -17,20 +16,15 @@ public sealed class CodeUpdateNotificationTests : IDisposable
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root.FullName), outputPath: null);
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
         await using var app = builder.BuildSite();
-        var (server, web) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-        await using (server)
-        {
-            using var socket = new ClientWebSocket();
-            var wsUri = new UriBuilder(web.Urls.First()) { Scheme = "ws", Path = "/_kiji/reload" }.Uri;
-            await socket.ConnectAsync(wsUri, CancellationToken.None);
+        await using var served = await app.ServeAsync();
+        using var socket = await served.ConnectReloadAsync(CancellationToken.None);
 
-            await DevServer.NotifyCodeUpdated();
+        await DevServer.NotifyCodeUpdated();
 
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            var buffer = new byte[64];
-            var result = await socket.ReceiveAsync(buffer, timeout.Token);
-            Assert.Equal("reload", Encoding.UTF8.GetString(buffer, 0, result.Count));
-        }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var buffer = new byte[64];
+        var result = await socket.ReceiveAsync(buffer, timeout.Token);
+        Assert.Equal("reload", Encoding.UTF8.GetString(buffer, 0, result.Count));
     }
 
     public void Dispose() => _root.Delete(recursive: true);

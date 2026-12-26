@@ -77,18 +77,13 @@ public sealed class SiteCancellationTests : IDisposable
             },
         };
         await using var app = CreateApp(processor, serve: true);
-        var (server, web) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-        await using (server)
-        {
-            using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            var request = client.GetStringAsync("/md/post/", timeout.Token);
-            await started.Task.WaitAsync(timeout.Token);
-            await server.ReloadAfterCodeUpdateAsync().WaitAsync(timeout.Token);
-            Assert.Contains("<img ", await request, StringComparison.Ordinal);
-            Assert.Equal(2, calls);
-            await web.StopAsync();
-        }
+        await using var served = await app.ServeAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var request = served.Client.GetStringAsync("/md/post/", timeout.Token);
+        await started.Task.WaitAsync(timeout.Token);
+        await served.Server.ReloadAfterCodeUpdateAsync().WaitAsync(timeout.Token);
+        Assert.Contains("<img ", await request, StringComparison.Ordinal);
+        Assert.Equal(2, calls);
     }
 
     [Theory]

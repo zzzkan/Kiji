@@ -163,8 +163,8 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
 
             ![Nested](./images/nested.png)
             """);
-        await CreateTestImageAsync(Path.Combine(postDir, "photo.png"), 800, 600);
-        await CreateTestImageAsync(Path.Combine(postDir, "images", "nested.png"), 400, 300);
+        TestImages.WritePng(Path.Combine(postDir, "photo.png"), 800, 600, SKColors.Red);
+        TestImages.WritePng(Path.Combine(postDir, "images", "nested.png"), 400, 300, SKColors.Red);
 
         var builder = TestSiteFactory.CreateSite(_testDir, TestSitePaths.StaticDirectory, _outputDir);
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfoWithBasePath());
@@ -205,7 +205,7 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
     public async Task PublishAsync_ChangedImageSettings_ReplaceReusedVariants()
     {
         await File.WriteAllTextAsync(Path.Combine(_contentsDir, "photos.md"), "---\ntitle: Photos\n---\n\n![Photo](photo.png)\n");
-        await CreateTestImageAsync(Path.Combine(_contentsDir, "photo.png"), 1400, 700);
+        TestImages.WritePng(Path.Combine(_contentsDir, "photo.png"), 1400, 700, SKColors.Red);
         var pageDir = Path.Combine(_outputDir, "md", "photos");
 
         async Task<string> PublishAsync(Action<ImageProcessorOptions>? configure = null)
@@ -237,20 +237,5 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         return System.Text.Json.JsonSerializer.Deserialize(
             await File.ReadAllTextAsync(Path.Combine(_testDir, ".kiji", "cache", "manifest.json")),
             BuildManifestJsonContext.Default.BuildManifest)!;
-    }
-
-    private static async Task CreateTestImageAsync(string path, int width, int height)
-    {
-        using var image = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
-        for (var y = 0; y < height; y++)
-        {
-            for (var x = 0; x < width; x++)
-            {
-                image.SetPixel(x, y, new SKColor((byte)(x % 255), (byte)(y % 255), 128));
-            }
-        }
-
-        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
-        await File.WriteAllBytesAsync(path, encoded.ToArray());
     }
 }

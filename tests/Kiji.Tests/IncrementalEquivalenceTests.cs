@@ -368,10 +368,8 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
         private void WriteImage(string name)
         {
-            using var bitmap = new SkiaSharp.SKBitmap(64, 48);
-            bitmap.Erase(new SkiaSharp.SKColor((byte)_random.Next(256), (byte)_random.Next(256), (byte)_random.Next(256)));
-            using var encoded = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
-            File.WriteAllBytes(Path.Combine(Root, "content", "images", $"{name}.png"), encoded.ToArray());
+            TestImages.WritePng(Path.Combine(Root, "content", "images", $"{name}.png"), 64, 48,
+                new SkiaSharp.SKColor((byte)_random.Next(256), (byte)_random.Next(256), (byte)_random.Next(256)));
         }
 
         private string Body() =>

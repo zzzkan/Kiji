@@ -8,6 +8,7 @@ using Kiji.StaticAssets;
 using Kiji.Tests.TestSite;
 using Kiji.Tests.TestSite.ErrorHandling;
 using Microsoft.Extensions.DependencyInjection;
+using SkiaSharp;
 using Xunit;
 
 namespace Kiji.Tests;
@@ -1256,7 +1257,7 @@ public sealed class IncrementalBuildTests : IDisposable
         Directory.CreateDirectory(Path.Combine(root, "content", "b"));
         await WritePostAsync(root, "a/first", "First", "![Photo](../shared/photo.png)");
         await WritePostAsync(root, "b/second", "Second", "![Photo](../shared/./photo.png)");
-        WriteImage(SkiaSharp.SKColors.Red);
+        TestImages.WritePng(imagePath, 1200, 800, SKColors.Red);
         var renders = 0;
         await using var site = CreateBuilder(root, () => Interlocked.Increment(ref renders)).BuildSite();
         await site.PublishAsync("dist");
@@ -1284,7 +1285,7 @@ public sealed class IncrementalBuildTests : IDisposable
         Assert.Equal(initialRenders, renders);
         initialOutput.AssertMatches(Path.Combine(root, "dist"));
 
-        WriteImage(SkiaSharp.SKColors.Blue);
+        TestImages.WritePng(imagePath, 1200, 800, SKColors.Blue);
         await site.PublishAsync("dist");
         Assert.Equal(initialRenders + 2, renders);
         Assert.All(oldPaths, path => Assert.False(File.Exists(path)));
@@ -1300,14 +1301,6 @@ public sealed class IncrementalBuildTests : IDisposable
         File.Delete(Path.Combine(root, "content", "b", "second.md"));
         await site.PublishAsync("dist");
         Assert.Empty(Directory.GetFiles(Path.Combine(root, "dist"), "*.webp", SearchOption.AllDirectories));
-
-        void WriteImage(SkiaSharp.SKColor color)
-        {
-            using var bitmap = new SkiaSharp.SKBitmap(1200, 800);
-            bitmap.Erase(color);
-            using var encoded = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
-            File.WriteAllBytes(imagePath, encoded.ToArray());
-        }
     }
 
     [Theory]
@@ -1318,9 +1311,9 @@ public sealed class IncrementalBuildTests : IDisposable
         var root = CreateSiteRoot("case-distinct-images");
         var upper = Path.Combine(root, "content", firstName);
         var lower = Path.Combine(root, "content", secondName);
-        WriteImage(upper, SkiaSharp.SKColors.Red);
+        TestImages.WritePng(upper, 32, 32, SKColors.Red);
         Assert.SkipWhen(File.Exists(lower), "This filesystem aliases the two image names.");
-        WriteImage(lower, SkiaSharp.SKColors.Red);
+        TestImages.WritePng(lower, 32, 32, SKColors.Red);
         await WritePostAsync(root, "stable", "Images", $"![First]({firstName})\n\n![Second]({secondName})");
         var renders = 0;
         await using var site = CreateBuilder(root, () => Interlocked.Increment(ref renders)).BuildSite();
@@ -1331,7 +1324,7 @@ public sealed class IncrementalBuildTests : IDisposable
         Assert.Contains(page.Dependencies, dependency => dependency.Key == "content/" + firstName);
         Assert.Contains(page.Dependencies, dependency => dependency.Key == "content/" + secondName);
         Assert.Single(page.AdditionalOutputs);
-        WriteImage(lower, SkiaSharp.SKColors.Blue);
+        TestImages.WritePng(lower, 32, 32, SKColors.Blue);
         await site.PublishAsync("dist");
         Assert.Equal(firstRenders + 1, renders);
         page = (await ReadCacheManifest(root)).Pages.Single(page => page.RoutePath == "/md/stable/");
@@ -1341,14 +1334,6 @@ public sealed class IncrementalBuildTests : IDisposable
         Directory.Delete(Path.Combine(root, "dist"), recursive: true);
         await site.PublishAsync("dist");
         expected.AssertMatches(Path.Combine(root, "dist"));
-
-        static void WriteImage(string path, SkiaSharp.SKColor color)
-        {
-            using var bitmap = new SkiaSharp.SKBitmap(32, 32);
-            bitmap.Erase(color);
-            using var encoded = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
-            File.WriteAllBytes(path, encoded.ToArray());
-        }
     }
 
     [Fact]
@@ -1485,9 +1470,7 @@ public sealed class IncrementalBuildTests : IDisposable
     {
         var root = CreateSiteRoot("dev-reuse-images");
         await WritePostAsync(root, "stable", "Image", "![Image](source.png)");
-        var source = Path.Combine(root, "content", "source.png");
-        using (var bitmap = new SkiaSharp.SKBitmap(700, 400))
-        using (var encoded = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100)) { File.WriteAllBytes(source, encoded.ToArray()); }
+        TestImages.WritePng(Path.Combine(root, "content", "source.png"), 700, 400, SKColors.Red);
         var count = 0;
         var processor = new ImageProcessor { BeforeEncodeAsync = (_, _) => { Interlocked.Increment(ref count); return Task.CompletedTask; } };
         for (var start = 0; start < 2; start++)
@@ -1597,7 +1580,7 @@ public sealed class IncrementalBuildTests : IDisposable
         await WritePostAsync(contentSite, "stable", "Image", "![image](source.png)");
         await WritePostAsync(contentSite, "changing", "Other image", "![image](source.png)");
         var source = Path.Combine(contentSite, "content", "source.png");
-        WriteImage(SkiaSharp.SKColors.Red);
+        TestImages.WritePng(source, 32, 32, SKColors.Red);
         var info = new SiteInfo { Name = "Images", BaseUrl = new Uri("https://example.com" + basePath) };
         var publishingBuilder = CreateBuilder(root, directory: directory);
         publishingBuilder.UseSiteInfo(info);
@@ -1626,7 +1609,7 @@ public sealed class IncrementalBuildTests : IDisposable
                     reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
                 }
             }
-            WriteImage(SkiaSharp.SKColors.Blue);
+            TestImages.WritePng(source, 32, 32, SKColors.Blue);
             var updated = ImageSource(await ReloadedPageAsync((status, body) =>
                 status == System.Net.HttpStatusCode.OK && ImageSource(body) != first));
             Assert.NotEqual(first, updated);
@@ -1675,14 +1658,6 @@ public sealed class IncrementalBuildTests : IDisposable
         foreach (var (path, entry) in before.Files)
         {
             Assert.Equal(entry.LastWriteTimeUtc, File.GetLastWriteTimeUtc(Path.Combine(root, ".kiji", "cache", path)));
-        }
-
-        void WriteImage(SkiaSharp.SKColor color)
-        {
-            using var bitmap = new SkiaSharp.SKBitmap(32, 32);
-            bitmap.Erase(color);
-            using var encoded = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
-            File.WriteAllBytes(source, encoded.ToArray());
         }
     }
 

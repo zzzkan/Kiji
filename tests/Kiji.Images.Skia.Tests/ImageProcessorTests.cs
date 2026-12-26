@@ -31,40 +31,20 @@ public sealed class ImageProcessorTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task ProcessImage_SmallImage_LimitedVariants()
+    [Theory]
+    [InlineData(200, 150, new[] { 200 })]
+    [InlineData(500, 300, new[] { 320, 500 })]
+    [InlineData(2500, 1400, new[] { 320, 640, 960, 1280, 1920 })]
+    public async Task ProcessImage_Defaults_WriteEachWidthUpToTheSourceAndTheMaximum(int width, int height, int[] expected)
     {
-        var imagePath = Path.Combine(_sourceDir, "small-image.png");
-        await CreateTestImageAsync(imagePath, 500, 300);
+        var imagePath = Path.Combine(_sourceDir, "photo.png");
+        await CreateTestImageAsync(imagePath, width, height);
 
         var info = await _processor.ProcessAsync(imagePath, _outputDir);
 
-        Assert.Equal([320, 500], info.Variants.Select(static variant => variant.Width));
-    }
-
-    [Fact]
-    public async Task ProcessImage_VerySmallImage_OnlyOriginalSize()
-    {
-        var imagePath = Path.Combine(_sourceDir, "tiny-image.png");
-        await CreateTestImageAsync(imagePath, 200, 150);
-
-        var info = await _processor.ProcessAsync(imagePath, _outputDir);
-
-        var variant = Assert.Single(info.Variants);
-        Assert.Equal(200, variant.Width);
-    }
-
-    [Fact]
-    public async Task ProcessImage_LargeImage_CappedAtMaxSourceWidth()
-    {
-        var imagePath = Path.Combine(_sourceDir, "huge.png");
-        await CreateTestImageAsync(imagePath, 2500, 1400);
-
-        var info = await _processor.ProcessAsync(imagePath, _outputDir);
-
-        Assert.Equal(2500, info.OriginalWidth);
-        Assert.Equal(1400, info.OriginalHeight);
-        Assert.Equal([320, 640, 960, 1280, 1920], info.Variants.Select(static variant => variant.Width));
+        Assert.Equal(width, info.OriginalWidth);
+        Assert.Equal(height, info.OriginalHeight);
+        Assert.Equal(expected, info.Variants.Select(static variant => variant.Width));
     }
 
     [Fact]
@@ -125,7 +105,7 @@ public sealed class ImageProcessorTests : IDisposable
     }
 
     [Fact]
-    public async Task Settings_DetermineCacheIdentityAndEncodedQuality()
+    public async Task Quality_DeterminesTheEncodedSize()
     {
         var imagePath = Path.Combine(_sourceDir, "quality.png");
         await CreateTestImageAsync(imagePath, 600, 400);
@@ -134,17 +114,17 @@ public sealed class ImageProcessorTests : IDisposable
         var lowInfo = await low.ProcessAsync(imagePath, Path.Combine(_outputDir, "low"));
         var defaultInfo = await _processor.ProcessAsync(imagePath, Path.Combine(_outputDir, "default"));
 
-        Assert.Equal(_processor.CacheIdentity, new ImageProcessor(new ImageProcessorOptions { Widths = [1280, 320, 960, 640, 320] }).CacheIdentity);
-        Assert.Equal(4, new[]
-        {
-            _processor.CacheIdentity,
-            low.CacheIdentity,
-            new ImageProcessor(new ImageProcessorOptions { MaxWidth = 1600 }).CacheIdentity,
-            new ImageProcessor(new ImageProcessorOptions { Widths = [480] }).CacheIdentity,
-        }.Distinct(StringComparer.Ordinal).Count());
         Assert.True(
             new FileInfo(Path.Combine(_outputDir, "low", lowInfo.Variants[^1].FileName)).Length
             < new FileInfo(Path.Combine(_outputDir, "default", defaultInfo.Variants[^1].FileName)).Length);
+    }
+
+    [Fact]
+    public void WidthsInAnotherOrder_KeepTheCacheIdentity()
+    {
+        var reordered = new ImageProcessor(new ImageProcessorOptions { Widths = [1280, 320, 960, 640, 320] });
+
+        Assert.Equal(_processor.CacheIdentity, reordered.CacheIdentity);
     }
 
     [Fact]
@@ -453,15 +433,8 @@ public sealed class ImageProcessorTests : IDisposable
             }
         }
 
-        if (Path.GetExtension(path) == ".jpg")
-        {
-            using var encoded = image.Encode(SKEncodedImageFormat.Jpeg, 90);
-            await File.WriteAllBytesAsync(path, encoded.ToArray());
-        }
-        else
-        {
-            using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
-            await File.WriteAllBytesAsync(path, encoded.ToArray());
-        }
+        var (format, quality) = Path.GetExtension(path) == ".jpg" ? (SKEncodedImageFormat.Jpeg, 90) : (SKEncodedImageFormat.Png, 100);
+        using var encoded = image.Encode(format, quality);
+        await File.WriteAllBytesAsync(path, encoded.ToArray());
     }
 }

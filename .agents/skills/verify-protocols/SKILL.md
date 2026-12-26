@@ -12,7 +12,7 @@ cannot reach; everything else gets a test.
 
 ## Coverage
 
-Last confirmed to describe the code at commit `cbaeaff`. Move this forward only after you
+Last confirmed to describe the code at commit `a64c856`. Move this forward only after you
 have read every covered file changed since then against the model's Implementation table
 and run the checker.
 
@@ -30,7 +30,7 @@ The path filter in `.github/workflows/specs.yml` lists the same files; change bo
 To see whether a change touches covered code:
 
 ```sh
-git diff --name-only cbaeaff -- src/Kiji.Core/Generation/IncrementalBuildPlanner.cs src/Kiji.Core/Incremental src/Kiji.Hosting/SiteEngine.cs src/Kiji.Hosting/DevServer.cs src/Kiji.Core/Rendering/SharedRenderLifetime.cs src/Kiji.Markdown/MarkdownContent.cs
+git diff --name-only a64c856 -- src/Kiji.Core/Generation/IncrementalBuildPlanner.cs src/Kiji.Core/Incremental src/Kiji.Hosting/SiteEngine.cs src/Kiji.Hosting/DevServer.cs src/Kiji.Core/Rendering/SharedRenderLifetime.cs src/Kiji.Markdown/MarkdownContent.cs
 ```
 
 ## Run

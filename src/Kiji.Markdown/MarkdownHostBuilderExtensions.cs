@@ -63,7 +63,6 @@ public static class MarkdownHostBuilderExtensions
         where TFrontMatter : class
         where TModel : class
     {
-        ArgumentNullException.ThrowIfNull(builder);
         var context = SiteBuilderContext.Get(builder);
         ArgumentNullException.ThrowIfNull(select);
         MarkdownWarmup.Start();

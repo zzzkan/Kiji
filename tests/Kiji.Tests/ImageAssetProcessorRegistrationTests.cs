@@ -74,7 +74,7 @@ public sealed class ImageAssetProcessorRegistrationTests : IDisposable
     [Fact]
     public async Task InvalidSettings_FailWhenTheSiteStartsBeforeAnyOutput()
     {
-        var builder = CreateBuilder(output: "dist");
+        var builder = CreateBuilder();
         builder.Services.Configure<ImageProcessorOptions>(static options => options.Quality = 101);
         var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => builder.Build().RunAsync(CancellationToken.None));
 
@@ -82,10 +82,9 @@ public sealed class ImageAssetProcessorRegistrationTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_root, "dist")));
     }
 
-    private HostApplicationBuilder CreateBuilder(string? output = "dist")
+    private HostApplicationBuilder CreateBuilder()
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root),
-            runtimeMetadata: new SiteRuntimeMetadata(OutputPath: output));
+        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root));
         builder.UseSiteInfo(new SiteInfo { Name = "Images", BaseUrl = new Uri("https://example.test/") });
         return builder;
     }

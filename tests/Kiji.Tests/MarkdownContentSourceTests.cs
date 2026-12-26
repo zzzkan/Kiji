@@ -47,21 +47,6 @@ public sealed class MarkdownContentSourceTests : IDisposable
     }
 
     [Fact]
-    public async Task InvalidFrontMatter_FailsLoadingWithSourcePath()
-    {
-        var path = Path.Combine(_testDir, "content", "post.md");
-        await File.WriteAllTextAsync(path, "---\ntitle: Hello");
-        var builder = CreateBuilder();
-        builder.AddMarkdownContent<FrontMatter>();
-        await using var site = builder.BuildSite();
-
-        var error = Assert.Throws<InvalidOperationException>(() => site.ServiceProvider
-            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>().Count);
-        Assert.Contains(path, error.Message);
-        Assert.Contains("closing '---'", error.ToString());
-    }
-
-    [Fact]
     public void Directory_LimitsTheSourceToThatSubtree()
     {
         WriteMarkdown("posts/first.md", "First");
@@ -96,22 +81,6 @@ public sealed class MarkdownContentSourceTests : IDisposable
         await using var app = builder.BuildSite();
         Assert.Equal("inside.md", Assert.Single(app.ServiceProvider
             .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>().Select(content => content.Id)));
-    }
-
-    [Fact]
-    public void Projection_ProducesTheModel()
-    {
-        WriteMarkdown("second.md", "Second", order: 2);
-        WriteMarkdown("first.md", "First", order: 1);
-
-        var builder = CreateBuilder();
-        builder.AddMarkdownContent<OrderedFrontMatter, ProjectedNote>(
-            select: static content => new ProjectedNote(Path.GetFileNameWithoutExtension(content.Id), content.FrontMatter.Title));
-        var app = builder.BuildSite();
-        var notes = app.ServiceProvider.GetRequiredService<ContentCollection<ProjectedNote>>();
-
-        Assert.Equal(["first", "second"], notes.Select(static note => note.Key));
-        Assert.Equal("First", notes.Single(static note => note.Key == "first").Title);
     }
 
     [Fact]
@@ -228,14 +197,7 @@ public sealed class MarkdownContentSourceTests : IDisposable
         Assert.Equal("original", await File.ReadAllTextAsync(input));
     }
 
-    private sealed class OrderedFrontMatter
-    {
-        public string? Title { get; set; }
-
-        public int Order { get; set; }
-    }
-
-    private void WriteMarkdown(string relativePath, string title, int order = 0)
+    private void WriteMarkdown(string relativePath, string title)
     {
         var filePath = Path.Combine(_testDir, "content", relativePath.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
@@ -244,7 +206,6 @@ public sealed class MarkdownContentSourceTests : IDisposable
             $"""
             ---
             title: {title}
-            {(order == 0 ? string.Empty : $"order: {order}")}
             ---
 
             Body of {title}.

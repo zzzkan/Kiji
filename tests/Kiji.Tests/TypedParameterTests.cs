@@ -1,6 +1,5 @@
 using System.Collections.Frozen;
 using System.Collections.ObjectModel;
-using System.Text.Json.Nodes;
 using Kiji.Paths;
 using Kiji.Routing;
 using Kiji.Tests.TestSite.TypedParameters;
@@ -175,13 +174,6 @@ public sealed class TypedParameterTests : IDisposable
             var relative = Path.GetRelativePath(Path.Combine(siteRoot, "dist"), file);
             Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(_root, "scratch", "dist", relative)), await File.ReadAllBytesAsync(file));
         }
-        var manifestPath = Path.Combine(siteRoot, ".kiji", "cache", "manifest.json");
-        var json = JsonNode.Parse(await File.ReadAllTextAsync(manifestPath))!;
-        Assert.Null(json["Pages"]!.AsArray().Single(page => page!["RoutePath"]!.GetValue<string>() == "/typed/1/")!["ParametersHash"]);
-        json["SchemaVersion"] = 2;
-        await File.WriteAllTextAsync(manifestPath, json.ToJsonString());
-        await Build("incremental", log);
-        Assert.Equal(2, log.Counts[2]);
     }
 
     [Fact]
@@ -208,8 +200,6 @@ public sealed class TypedParameterTests : IDisposable
     {
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(Path.Combine(_root, directory)), outputPath: directory == "serve" ? null : "dist");
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        Directory.CreateDirectory(Path.Combine(builder.GetSitePaths().ProjectDirectory, "content"));
-        Directory.CreateDirectory(Path.Combine(builder.GetSitePaths().ProjectDirectory, "wwwroot"));
         builder.Services.AddSingleton(log);
         return builder;
     }

@@ -187,11 +187,7 @@ public sealed class MarkdownContentSourceTests : IDisposable
         var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
             if (output is not null) { await app.PublishAsync(output); }
-            else
-            {
-                var (server, _) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-                await server.DisposeAsync();
-            }
+            else { await using var served = await app.ServeAsync(); }
         });
         Assert.Contains("overlaps source", error.Message, StringComparison.Ordinal);
         Assert.Equal("original", await File.ReadAllTextAsync(input));

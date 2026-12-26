@@ -1,5 +1,4 @@
 using Kiji.Markdown;
-using Kiji.Paths;
 using Kiji.Tests.TestSite.PageServices;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -31,21 +30,15 @@ public sealed class PageServiceContentTests : IDisposable
 
         Change(change);
         await app.PublishAsync(output);
-        var incremental = ReadHtml(output);
         Assert.True(log.Counts.Values.Sum() > 2);
         Assert.Contains(change == "add" ? "related:second,third" : "related:</p>",
-            incremental[Path.Combine("service-related", "first", "index.html")], StringComparison.Ordinal);
+            File.ReadAllText(Path.Combine(output, "service-related", "first", "index.html")), StringComparison.Ordinal);
 
         File.Delete(Path.Combine(_root, ".kiji", "cache", "manifest.json"));
         var full = Path.Combine(_root, "full");
         await using var fullApp = CreateApp(new ContentRenderLog(), output: "full");
         await fullApp.PublishAsync(full);
-        var expected = ReadHtml(full);
-        Assert.Equal(expected.Keys.Order(), incremental.Keys.Order());
-        foreach (var (key, html) in expected)
-        {
-            Assert.Equal(html, incremental[key]);
-        }
+        DirectorySnapshot.Read(full).AssertMatches(output);
     }
 
     [Fact]
@@ -54,32 +47,24 @@ public sealed class PageServiceContentTests : IDisposable
         WritePost("first", "shared");
         WritePost("second", "shared");
         await using var app = CreateApp(new ContentRenderLog(), output: null);
-        var (server, web) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-        await using (server)
+        await using var served = await app.ServeAsync();
+        Assert.Contains("related:second", await served.Client.GetStringAsync("/service-related/first/"), StringComparison.Ordinal);
+        foreach (var change in new[] { "edit", "add", "delete" })
         {
-            try
+            if (change == "delete")
             {
-                using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
-                Assert.Contains("related:second", await client.GetStringAsync("/service-related/first/"), StringComparison.Ordinal);
-                foreach (var change in new[] { "edit", "add", "delete" })
-                {
-                    if (change == "delete")
-                    {
-                        File.Delete(Path.Combine(_root, "content", "third.md"));
-                    }
-                    else
-                    {
-                        Change(change);
-                    }
-                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                    var expected = change == "add" ? "related:third" : "related:</p>";
-                    while (!(await client.GetStringAsync("/service-related/first/", timeout.Token)).Contains(expected, StringComparison.Ordinal))
-                    {
-                        await Task.Delay(50, timeout.Token);
-                    }
-                }
+                File.Delete(Path.Combine(_root, "content", "third.md"));
             }
-            finally { await web.StopAsync(); }
+            else
+            {
+                Change(change);
+            }
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var expected = change == "add" ? "related:third" : "related:</p>";
+            while (!(await served.Client.GetStringAsync("/service-related/first/", timeout.Token)).Contains(expected, StringComparison.Ordinal))
+            {
+                await Task.Delay(50, timeout.Token);
+            }
         }
     }
 
@@ -90,35 +75,20 @@ public sealed class PageServiceContentTests : IDisposable
         WritePost("second", "shared");
         var enabled = true;
         await using var app = CreateApp(new ContentRenderLog(), () => enabled, output: null);
-        var (server, web) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-        await using (server)
-        {
-            try
-            {
-                using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
-                Assert.Contains("related:second", await client.GetStringAsync("/service-related/first/"), StringComparison.Ordinal);
-                enabled = false;
-                await server.ReloadAfterCodeUpdateAsync();
-                Assert.Contains("related:</p>", await client.GetStringAsync("/service-related/first/"), StringComparison.Ordinal);
-            }
-            finally { await web.StopAsync(); }
-        }
+        await using var served = await app.ServeAsync();
+        Assert.Contains("related:second", await served.Client.GetStringAsync("/service-related/first/"), StringComparison.Ordinal);
+        enabled = false;
+        await served.Server.ReloadAfterCodeUpdateAsync();
+        Assert.Contains("related:</p>", await served.Client.GetStringAsync("/service-related/first/"), StringComparison.Ordinal);
     }
 
     private TestSiteHost CreateApp(ContentRenderLog log, Func<bool>? enabled = null, string? output = "dist")
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root, Path.Combine(_root, "obj", "site")), outputPath: output);
-        builder.UseSiteInfo(new SiteInfo { Name = "Related", BaseUrl = new Uri("https://example.test/") });
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(_root, "wwwroot"));
+        var builder = TestSiteFactory.CreateSite(_root, Path.Combine(_root, "wwwroot"), output);
         builder.AddMarkdownContent<FrontMatter>();
         builder.Services.AddScoped(provider => new RelatedPosts(
             provider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>(), log, enabled?.Invoke() ?? true));
-        builder.AddPageParameters<RelatedPage>(provider => provider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(post => new
-            {
-                Slug = Path.GetFileNameWithoutExtension(post.Id),
-                ContentKey = post.Id,
-            }));
+        builder.AddPageParameters<RelatedPage>(TestArticleContents.MarkdownPages);
         return builder.BuildSite();
     }
 
@@ -137,10 +107,6 @@ public sealed class PageServiceContentTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, "content"));
         File.WriteAllText(Path.Combine(_root, "content", $"{key}.md"), $"---\ntitle: {key}\ntags: [{tag}]\n---\nBody.\n");
     }
-
-    private static Dictionary<string, string> ReadHtml(string directory) => Directory
-        .EnumerateFiles(directory, "*.html", SearchOption.AllDirectories)
-        .ToDictionary(path => Path.GetRelativePath(directory, path), File.ReadAllText);
 
     public void Dispose()
     {

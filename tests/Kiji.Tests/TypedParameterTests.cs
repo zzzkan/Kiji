@@ -163,11 +163,7 @@ public sealed class TypedParameterTests : IDisposable
         Assert.Equal(3, log.Counts[1]);
         Assert.Equal(1, log.Counts[2]);
         await Build("scratch", new ParameterRenderLog());
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(siteRoot, "dist"), "*", SearchOption.AllDirectories))
-        {
-            var relative = Path.GetRelativePath(Path.Combine(siteRoot, "dist"), file);
-            Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(_root, "scratch", "dist", relative)), await File.ReadAllBytesAsync(file));
-        }
+        DirectorySnapshot.Read(Path.Combine(_root, "scratch", "dist")).AssertMatches(Path.Combine(siteRoot, "dist"));
     }
 
     [Fact]
@@ -180,14 +176,10 @@ public sealed class TypedParameterTests : IDisposable
         var html = await File.ReadAllTextAsync(Path.Combine(_root, "publish", "dist", "typed", "42", "index.html"));
         var serving = CreateBuilder("serve", new ParameterRenderLog());
         serving.AddPageParameters<TypedParameterPage>(_ => [new { Id = 42, Count = (int?)7, Featured = true }]);
-        await using var served = serving.BuildSite();
-        var (server, web) = await served.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-        await using (server)
-        {
-            using var client = new HttpClient();
-            var response = await client.GetStringAsync(new Uri(new Uri(web.Urls.First()), "/typed/42/"));
-            Assert.Equal(html, response.Replace("<script src=\"/_kiji/livereload.js\" defer></script>", "", StringComparison.Ordinal));
-        }
+        await using var site = serving.BuildSite();
+        await using var served = await site.ServeAsync();
+        var response = await served.Client.GetStringAsync("/typed/42/");
+        Assert.Equal(html, response.Replace("<script src=\"/_kiji/livereload.js\" defer></script>", "", StringComparison.Ordinal));
     }
 
     private HostApplicationBuilder CreateBuilder(string directory, ParameterRenderLog log)

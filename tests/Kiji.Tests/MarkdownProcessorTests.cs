@@ -40,7 +40,7 @@ public sealed class MarkdownProcessorTests : IDisposable
     public async Task SequentialDocuments_ResetFirstImageLoadingAndShareImageUrls()
     {
         var processor = CreateProcessor();
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "a.png"), 32, 32);
+        TestImages.WritePng(Path.Combine(_testFilesDir, "a.png"), 32, 32, SKColors.Red);
         var firstHtml = await RenderAsync("first.md", "![First](a.png)\n\n![Second](a.png)", processor);
         var secondHtml = await RenderAsync("second.md", "![Next](a.png)", processor);
         Assert.Contains("loading=\"eager\"", firstHtml, StringComparison.Ordinal);
@@ -57,8 +57,8 @@ public sealed class MarkdownProcessorTests : IDisposable
     [Fact]
     public async Task ProcessAsync_ReferencedImage_MaterializedIntoSharedOutputWithRootRelativeUrl()
     {
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "used.png"), 1200, 800);
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "unused.png"), 800, 600);
+        TestImages.WritePng(Path.Combine(_testFilesDir, "used.png"), 1200, 800, SKColors.Red);
+        TestImages.WritePng(Path.Combine(_testFilesDir, "unused.png"), 800, 600, SKColors.Red);
 
         var htmlContent = await RenderAsync("with-image.md", "![Used](used.png)");
 
@@ -76,7 +76,7 @@ public sealed class MarkdownProcessorTests : IDisposable
     [Fact]
     public async Task ProcessAsync_EncodedImageWithQueryAndFragment_IsBundled()
     {
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "my photo.png"), 100, 60);
+        TestImages.WritePng(Path.Combine(_testFilesDir, "my photo.png"), 100, 60, SKColors.Red);
         var html = await RenderAsync("encoded.md", "![Photo](my%20photo.png?v=1#preview)");
         Assert.StartsWith("/_images/", ImageSource(html), StringComparison.Ordinal);
         Assert.Contains("/my%20photo.png.", html, StringComparison.Ordinal);
@@ -103,7 +103,7 @@ public sealed class MarkdownProcessorTests : IDisposable
     public async Task SeparateArticleDirectories_ShareParentImageAndHonorBasePath(string basePath, bool tracked)
     {
         Directory.CreateDirectory(Path.Combine(_testFilesDir, "shared"));
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "shared", "my photo.png"), 1200, 800);
+        TestImages.WritePng(Path.Combine(_testFilesDir, "shared", "my photo.png"), 1200, 800, SKColors.Red);
         var processor = CreateProcessor(new SiteInfo { Name = "Images", BaseUrl = new Uri("https://example.com" + basePath) });
         var results = await Task.WhenAll(
             RenderAsync("a/index.md", "![Photo](../shared/my%20photo.png)", processor, tracked),
@@ -177,8 +177,8 @@ public sealed class MarkdownProcessorTests : IDisposable
         Directory.CreateDirectory(shared);
         Directory.CreateDirectory(outside);
         var image = Path.Combine(shared, "photo.png");
-        await CreateTestImageAsync(image, 32, 32);
-        await CreateTestImageAsync(Path.Combine(outside, "photo.png"), 32, 32);
+        TestImages.WritePng(image, 32, 32, SKColors.Red);
+        TestImages.WritePng(Path.Combine(outside, "photo.png"), 32, 32, SKColors.Red);
         var processor = CreateProcessor();
         await RenderAsync("cached.md", "![Photo](shared/photo.png)", processor);
 
@@ -201,7 +201,7 @@ public sealed class MarkdownProcessorTests : IDisposable
     [Fact]
     public async Task CaseAliasesOnInsensitiveFilesystems_ShareOneImageFamily()
     {
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "Photo.png"), 32, 32);
+        TestImages.WritePng(Path.Combine(_testFilesDir, "Photo.png"), 32, 32, SKColors.Red);
         Assert.SkipUnless(File.Exists(Path.Combine(_testFilesDir, "photo.png")), "Requires a case-insensitive filesystem.");
         var html = await RenderAsync("cases.md", "![First](Photo.png)\n\n![Second](photo.png)");
         var urls = Regex.Matches(html, "src=\"([^\"]+)\"").Select(match => match.Groups[1].Value).ToArray();
@@ -213,10 +213,10 @@ public sealed class MarkdownProcessorTests : IDisposable
     [Fact]
     public async Task AddedImage_IsVisibleBeforeSnapshotInvalidation()
     {
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "first.png"), 32, 32);
+        TestImages.WritePng(Path.Combine(_testFilesDir, "first.png"), 32, 32, SKColors.Red);
         var processor = CreateProcessor();
         await RenderAsync("first.md", "![First](first.png)", processor);
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "added.png"), 32, 32);
+        TestImages.WritePng(Path.Combine(_testFilesDir, "added.png"), 32, 32, SKColors.Red);
         var html = await RenderAsync("second.md", "![Added](added.png)", processor);
         Assert.Contains("added.png.", html, StringComparison.Ordinal);
     }
@@ -224,11 +224,11 @@ public sealed class MarkdownProcessorTests : IDisposable
     [Fact]
     public async Task CaseDistinctAddedImage_DoesNotResolveToPreviouslyReadLowercaseName()
     {
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "photo.png"), 32, 32);
+        TestImages.WritePng(Path.Combine(_testFilesDir, "photo.png"), 32, 32, SKColors.Red);
         Assert.SkipWhen(File.Exists(Path.Combine(_testFilesDir, "Photo.png")), "Requires a case-sensitive filesystem.");
         var processor = CreateProcessor();
         var first = await RenderAsync("first.md", "![First](photo.png)", processor);
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "Photo.png"), 64, 64);
+        TestImages.WritePng(Path.Combine(_testFilesDir, "Photo.png"), 64, 64, SKColors.Red);
         var second = await RenderAsync("second.md", "![Second](Photo.png)", processor);
         Assert.NotEqual(ImageSource(first), ImageSource(second));
         Assert.Contains("width=\"64\"", second, StringComparison.Ordinal);
@@ -248,7 +248,7 @@ public sealed class MarkdownProcessorTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "NTFS supports unpaired UTF-16 surrogates.");
         var name = "photo\uD800.png";
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, name), 32, 32);
+        TestImages.WritePng(Path.Combine(_testFilesDir, name), 32, 32, SKColors.Red);
         var html = await RenderAsync("surrogate.md", $"![Photo]({name.ToUpperInvariant()})");
         Assert.Contains("photo%25d800.png.", html, StringComparison.Ordinal);
         Assert.Single(Directory.GetFiles(_outputDir, "*.webp", SearchOption.AllDirectories));
@@ -259,7 +259,7 @@ public sealed class MarkdownProcessorTests : IDisposable
     {
         var diskName = "cafe\u0301.png";
         var alias = "caf\u00e9.png";
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, diskName), 32, 32);
+        TestImages.WritePng(Path.Combine(_testFilesDir, diskName), 32, 32, SKColors.Red);
         Assert.SkipUnless(File.Exists(Path.Combine(_testFilesDir, alias)), "Requires a normalization-insensitive filesystem.");
         var html = await RenderAsync("unicode.md", $"![Photo]({alias})");
         Assert.Contains("caf%C3%A9.png.", html, StringComparison.Ordinal);
@@ -270,7 +270,7 @@ public sealed class MarkdownProcessorTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "8.3 aliases require Windows.");
         var path = Path.Combine(_testFilesDir, "Photograph with a long name.png");
-        await CreateTestImageAsync(path, 32, 32);
+        TestImages.WritePng(path, 32, 32, SKColors.Red);
         using var command = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe")
         {
             Arguments = $"/d /c for %I in (\"{path}\") do @echo %~sI",
@@ -289,7 +289,7 @@ public sealed class MarkdownProcessorTests : IDisposable
     public async Task ColonInRelativeSourceName_IsSupportedOnUnix()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Colons are not ordinary Windows filename characters.");
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "photo:one.png"), 32, 32);
+        TestImages.WritePng(Path.Combine(_testFilesDir, "photo:one.png"), 32, 32, SKColors.Red);
         var html = await RenderAsync("colon.md", "![Photo](./photo:one.png)");
         Assert.Contains("photo%253Aone.png.", html, StringComparison.Ordinal);
     }
@@ -297,7 +297,7 @@ public sealed class MarkdownProcessorTests : IDisposable
     [Fact]
     public async Task ProcessAsync_ImageWithoutPageRenderContext_Throws()
     {
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "used.png"), 320, 240);
+        TestImages.WritePng(Path.Combine(_testFilesDir, "used.png"), 320, 240, SKColors.Red);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
             () => CreateProcessor().ProcessBodyAsync(Path.Combine(_testFilesDir, "no-context.md"), "![Used](used.png)"));
@@ -333,20 +333,4 @@ public sealed class MarkdownProcessorTests : IDisposable
     }
 
     private static string ImageSource(string html) => Regex.Match(html, "src=\"([^\"]+)\"").Groups[1].Value;
-
-    private static async Task CreateTestImageAsync(string path, int width, int height)
-    {
-        using var image = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
-
-        for (var y = 0; y < height; y++)
-        {
-            for (var x = 0; x < width; x++)
-            {
-                image.SetPixel(x, y, new SKColor((byte)(x % 255), (byte)(y % 255), 128));
-            }
-        }
-
-        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
-        await File.WriteAllBytesAsync(path, encoded.ToArray());
-    }
 }

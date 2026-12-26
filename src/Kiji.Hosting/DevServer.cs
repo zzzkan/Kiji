@@ -18,21 +18,15 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
 {
     private const string DefaultUrl = "http://127.0.0.1:8080";
 
-    private const int DebounceMilliseconds = 250;
-
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<DevServer, byte> ActiveServers = new();
 
     private readonly LiveReloadHub _hub = new();
     private readonly WebApplicationBuilder _builder = webBuilder;
     private readonly DevServerStatusReporter _reporter = reporter;
-    private readonly string _displayRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Directory.GetCurrentDirectory()));
     private readonly Lock _snapshotLock = new();
-    private readonly List<FileSystemWatcher> _watchers = [];
-    private readonly List<WatchedPath> _watchedPaths = [];
-    private readonly List<WatchedChange> _pendingChanges = [];
     private SiteSnapshot? _snapshot;
-    private Timer? _debounceTimer;
     private WebApplication? _webApplication;
+    private SourceWatcher? _sources;
     private Task _warmupTask = Task.CompletedTask;
     private Task _diagnosticsRelay = Task.CompletedTask;
     private SharedRenderLifetime? _sharedRenders;
@@ -41,7 +35,6 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
     private CancellationTokenSource? _serverStopping;
     private string _imageOutput = null!;
     private readonly HashSet<string> _retiredImages = new(StringComparer.Ordinal);
-    private readonly Dictionary<WatchedPath, (string Target, FileSystemWatcher Watcher)> _linkedWatchers = [];
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("ApiDesign", "RS0030", Justification = "The dev server's watch-style status lines go to the console, as dotnet watch's own do.")]
     internal static DevServer Create(SiteEngine app, string[] args,
@@ -106,6 +99,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         var assets = options.AssetManifestPath is null ? null
             : StaticAssetManifest.Load(options.AssetManifestPath, options.AssetEndpointsPath, app.SiteInfo.BaseUrl, includeIntegrity: false);
         app.UseAssetResources(assets?.Resources ?? AssetResources.Empty);
+        List<WatchedPath> inputs = [];
         if (assets?.ContentRoots.Length > 0)
         {
             builder.Environment.WebRootFileProvider = new NullFileProvider();
@@ -125,7 +119,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
             foreach (var root in assets.ContentRoots.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
             {
                 var filter = new StaticAssetWatchFilter(root, assets);
-                WatchDirectory(root, WatchedPathSource.Static, filter.AffectsAsset);
+                inputs.Add(new WatchedPath(root, filter.AffectsAsset));
             }
         }
 
@@ -143,11 +137,9 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
             }
         });
 
-        foreach (var root in app.ContentRoots)
-        {
-            WatchDirectory(root, WatchedPathSource.Content);
-        }
-        StartWatchers();
+        inputs.AddRange(app.ContentRoots.Select(static root => new WatchedPath(root)));
+        _sources = new SourceWatcher(inputs, _reporter, OnSourcesChanged);
+        _sources.Start();
 
         await web.StartAsync(cancellationToken);
         ActiveServers.TryAdd(this, 0);
@@ -213,15 +205,9 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
             _disposed = true;
         }
 
-        if (_debounceTimer is not null)
-        {
-            await _debounceTimer.DisposeAsync();
-        }
-
         if (_serverStopping is not null) { await _serverStopping.CancelAsync(); }
         await _refreshTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        foreach (var watcher in _watchers) { watcher.Dispose(); }
-        foreach (var (_, watcher) in _linkedWatchers.Values) { watcher.Dispose(); }
+        if (_sources is not null) { await _sources.DisposeAsync(); }
 
         if (_webApplication is not null)
         {
@@ -319,187 +305,14 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         }
     }
 
-    private void WatchDirectory(string path, WatchedPathSource source, Func<string, bool>? affectsAsset = null)
-    {
-        _watchedPaths.Add(new WatchedPath(path, source, affectsAsset));
-    }
-
-    private void StartWatchers()
-    {
-        var remaining = _watchedPaths.Select(path => (Input: path, Root: path.WatchRoot))
-            .OrderBy(static entry => entry.Root.Length).ToList();
-        while (remaining.Count > 0)
-        {
-            var root = remaining[0].Root;
-            var inputs = remaining.Where(entry => WatchedPath.Contains(root, entry.Root))
-                .Select(static entry => entry.Input).ToArray();
-            remaining.RemoveAll(entry => WatchedPath.Contains(root, entry.Root));
-            if (!Directory.Exists(root)) { continue; }
-            _watchers.Add(StartWatcher(root, inputs));
-        }
-        RefreshLinkedWatchers();
-    }
-
-    private void RefreshLinkedWatchers()
-    {
-        foreach (var input in _watchedPaths.Where(input => input.Source == WatchedPathSource.Content))
-        {
-            try
-            {
-                RefreshLinkedWatcher(input);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                _reporter.WatcherError(input.Source, input.Path, exception);
-            }
-        }
-    }
-
-    private void RefreshLinkedWatcher(WatchedPath input)
-    {
-        var directory = new DirectoryInfo(input.Path);
-        var target = directory.LinkTarget is not null
-            ? directory.ResolveLinkTarget(returnFinalTarget: true)?.FullName : null;
-        if (_linkedWatchers.TryGetValue(input, out var existing))
-        {
-            if (existing.Target == target) { return; }
-            existing.Watcher.Dispose();
-            _linkedWatchers.Remove(input);
-        }
-        if (target is not null)
-        {
-            var physical = new WatchedPath(target, input.Source, affectsAsset: null);
-            _linkedWatchers.Add(input, (target, StartWatcher(physical.WatchRoot, [physical])));
-        }
-    }
-
-    private FileSystemWatcher StartWatcher(string root, WatchedPath[] inputs)
-    {
-        var watcher = new FileSystemWatcher(root)
-        {
-            IncludeSubdirectories = true,
-            NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
-        };
-
-        void HandleChange(object sender, FileSystemEventArgs args)
-        {
-            var oldPath = (args as RenamedEventArgs)?.OldFullPath;
-            WatchedPath? affected = null;
-            foreach (var input in inputs)
-            {
-                if (!input.Affects(args.FullPath, args.ChangeType)
-                    && (oldPath is null || !input.Affects(oldPath, args.ChangeType))) { continue; }
-                affected = input;
-                if (input.Source is not WatchedPathSource.Static) { break; }
-            }
-            if (affected is null) { return; }
-
-            if (args.ChangeType is WatcherChangeTypes.Changed && Directory.Exists(args.FullPath)) { return; }
-            ScheduleReload(CreateWatchedChange(affected.Source, args.ChangeType, args.FullPath, oldPath));
-        }
-
-        watcher.Changed += HandleChange;
-        watcher.Created += HandleChange;
-        watcher.Deleted += HandleChange;
-        watcher.Renamed += HandleChange;
-        watcher.Error += (_, args) =>
-        {
-            var exception = args.GetException();
-            foreach (var input in inputs)
-            {
-                if (exception is not null) { _reporter.WatcherError(input.Source, input.Path, exception); }
-                ScheduleReload(CreateWatchedChange(input.Source, WatcherChangeTypes.Changed, input.Path));
-            }
-        };
-        try
-        {
-            watcher.EnableRaisingEvents = true;
-            return watcher;
-        }
-        catch { watcher.Dispose(); throw; }
-    }
-
-    private void ScheduleReload(WatchedChange change)
+    private void OnSourcesChanged(List<WatchedChange> changes)
     {
         lock (_snapshotLock)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _pendingChanges.Add(change);
-            _debounceTimer ??= new Timer(_ => OnDebounceElapsed(), state: null, Timeout.Infinite, Timeout.Infinite);
-            _debounceTimer.Change(DebounceMilliseconds, Timeout.Infinite);
+            if (_disposed) { return; }
+            if (changes.Exists(static change => change.Source is WatchedPathSource.Content)) { QueueContentRefresh(); }
         }
-    }
-
-    private void OnDebounceElapsed()
-    {
-        List<WatchedChange> changes;
-
-        lock (_snapshotLock)
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            changes = DeduplicateChanges(_pendingChanges);
-            _pendingChanges.Clear();
-
-            if (changes.Exists(static change => change.Source is WatchedPathSource.Content))
-            {
-                QueueContentRefresh();
-            }
-        }
-
         _ = ReportReloadAsync(changes);
-    }
-
-    internal static List<WatchedChange> DeduplicateChanges(IEnumerable<WatchedChange> changes)
-    {
-        var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        return [.. changes
-            .GroupBy(static change => change.FullPath, pathComparer)
-            .Select(static group => group.Last() with
-            {
-                Source = group.Any(static change => change.Source is WatchedPathSource.Content)
-                    ? WatchedPathSource.Content : WatchedPathSource.Static,
-            })];
-    }
-
-    private WatchedChange CreateWatchedChange(
-        WatchedPathSource source,
-        WatcherChangeTypes changeType,
-        string fullPath,
-        string? oldFullPath = null)
-    {
-        fullPath = Path.GetFullPath(fullPath);
-        return new WatchedChange(
-            source,
-            changeType,
-            fullPath,
-            GetDisplayPath(fullPath, _displayRoot),
-            oldFullPath is null ? null : GetDisplayPath(Path.GetFullPath(oldFullPath), _displayRoot));
-    }
-
-    internal static string GetDisplayPath(string fullPath, string displayRoot)
-    {
-        fullPath = Path.GetFullPath(fullPath);
-        displayRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(displayRoot));
-        var relativePath = Path.GetRelativePath(displayRoot, fullPath);
-        var parentPrefix = $"..{Path.DirectorySeparatorChar}";
-        if (!Path.IsPathRooted(relativePath)
-            && !string.Equals(relativePath, "..", StringComparison.Ordinal)
-            && !relativePath.StartsWith(parentPrefix, StringComparison.Ordinal))
-        {
-            return string.Equals(relativePath, ".", StringComparison.Ordinal)
-                ? relativePath
-                : $".{Path.DirectorySeparatorChar}{relativePath}";
-        }
-
-        return fullPath;
     }
 
     private void QueueContentRefresh()
@@ -518,7 +331,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
                 _sharedRenders = new SharedRenderLifetime(_serverStopping!.Token);
             }
             CollectRetiredImages();
-            RefreshLinkedWatchers();
+            _sources!.RefreshLinkedWatchers();
         });
     }
 
@@ -546,11 +359,6 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
 
     private async Task ReportReloadAsync(List<WatchedChange> changes)
     {
-        if (changes.Count == 0)
-        {
-            return;
-        }
-
         await _refreshTask;
         var reloadedClients = await _hub.BroadcastReloadAsync(CancellationToken.None);
         _reporter.ChangesDetected(changes, reloadedClients);

@@ -1,9 +1,9 @@
 namespace Kiji.Hosting;
 
-internal sealed class WatchedPath(string path, WatchedPathSource source, Func<string, bool>? affectsAsset)
+internal sealed class WatchedPath(string path, Func<string, bool>? affectsAsset = null)
 {
     internal string Path { get; } = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path));
-    internal WatchedPathSource Source { get; } = source;
+    internal WatchedPathSource Source => affectsAsset is null ? WatchedPathSource.Content : WatchedPathSource.Static;
 
     internal string WatchRoot
     {

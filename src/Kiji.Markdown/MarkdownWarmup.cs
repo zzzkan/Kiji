@@ -79,7 +79,7 @@ internal static class MarkdownWarmup
             Sample, options.CreateDeserializer());
         var pipeline = MarkdownProcessor.BuildPipeline(options);
         var document = Markdig.Markdown.Parse(body, pipeline);
-        return PooledMarkdigRenderer.Create(pipeline).Render(document,
+        return new PooledMarkdigRenderer(pipeline).Render(document,
             new ResponsiveImageContext(new Dictionary<string, ProcessedImageInfo>(), "/_images/"));
     }
 }

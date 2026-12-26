@@ -1,3 +1,4 @@
+using System.Text;
 using Markdig;
 using Markdig.Renderers;
 using Markdig.Syntax;
@@ -6,36 +7,25 @@ namespace Kiji.Markdown;
 
 internal sealed class PooledMarkdigRenderer
 {
-    private readonly StringWriter _writer;
+    private readonly StringBuilder _html = new();
     private readonly HtmlRenderer _renderer;
     private readonly ResponsiveImageWriter _imageWriter;
 
-    private PooledMarkdigRenderer(StringWriter writer, HtmlRenderer renderer)
+    internal PooledMarkdigRenderer(MarkdownPipeline pipeline)
     {
-        _writer = writer;
-        _renderer = renderer;
-        _imageWriter = new ResponsiveImageWriter(renderer);
-    }
-
-    internal static PooledMarkdigRenderer Create(MarkdownPipeline pipeline)
-    {
-        var writer = new StringWriter();
-        var renderer = new HtmlRenderer(writer);
-        pipeline.Setup(renderer);
-
-        return new PooledMarkdigRenderer(writer, renderer);
+        _renderer = new HtmlRenderer(new StringWriter(_html));
+        pipeline.Setup(_renderer);
+        _imageWriter = new ResponsiveImageWriter(_renderer);
     }
 
     internal string Render(MarkdownDocument document, ResponsiveImageContext imageContext)
     {
-        var builder = _writer.GetStringBuilder();
-        builder.Clear();
+        _html.Clear();
         _imageWriter.Context = imageContext;
         try
         {
             _renderer.Render(document);
-            _writer.Flush();
-            return builder.ToString();
+            return _html.ToString();
         }
         finally
         {

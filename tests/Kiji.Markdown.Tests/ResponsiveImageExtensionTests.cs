@@ -116,7 +116,7 @@ public sealed class ResponsiveImageExtensionTests
         string basePath = "/kiji/_images/")
     {
         var document = global::Markdig.Markdown.Parse(markdown, Pipeline);
-        return PooledMarkdigRenderer.Create(Pipeline).Render(
+        return new PooledMarkdigRenderer(Pipeline).Render(
             document, new ResponsiveImageContext(imageInfoLookup, basePath));
     }
 

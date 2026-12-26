@@ -55,24 +55,23 @@ internal sealed class MarkdownProcessor(
         foreach (var url in imageUrls)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var referenceKey = ImageReferenceKey.FromMarkdownUrl(url);
-            var sourceFile = ResolveSourceFile(filePath, url, referenceKey, Path.GetDirectoryName(filePath)!);
             var processed = await ImageArtifactProcessor.ProcessAsync(
-                imageProcessor, sourceFile, _outputPath, options.ImageCacheDirectory, _workDirectory, cancellationToken);
+                imageProcessor, ResolveSourceFile(filePath, url), _outputPath, options.ImageCacheDirectory, _workDirectory, cancellationToken);
 
             foreach (var variant in processed.Variants)
             {
                 pageContext.Dependencies?.AddOutput(Path.Combine(_outputPath, variant.FileName));
             }
 
-            imageInfoLookup[referenceKey] = processed;
+            imageInfoLookup[url] = processed;
         }
 
         return imageInfoLookup;
     }
 
-    private string ResolveSourceFile(string filePath, string url, string referenceKey, string sourceRoot)
+    private string ResolveSourceFile(string filePath, string url)
     {
+        var referenceKey = ImageReferenceKey.FromMarkdownUrl(url);
         if (referenceKey.Length == 0 || Path.IsPathRooted(referenceKey))
         {
             throw new InvalidOperationException(
@@ -82,7 +81,7 @@ internal sealed class MarkdownProcessor(
         try
         {
             return contentPaths.ResolveFile(
-                Path.GetFullPath(referenceKey.Replace('/', Path.DirectorySeparatorChar), sourceRoot));
+                Path.GetFullPath(referenceKey.Replace('/', Path.DirectorySeparatorChar), Path.GetDirectoryName(filePath)!));
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -94,7 +93,7 @@ internal sealed class MarkdownProcessor(
     {
         if (!_rendererPool.TryTake(out var pooled))
         {
-            pooled = PooledMarkdigRenderer.Create(_pipeline);
+            pooled = new PooledMarkdigRenderer(_pipeline);
         }
 
         var html = pooled.Render(document, imageContext);

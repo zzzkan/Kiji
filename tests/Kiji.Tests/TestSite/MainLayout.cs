@@ -35,13 +35,6 @@ public sealed class MainLayout : LayoutComponentBase
         builder.AddContent(18, Body);
         builder.CloseElement();
 
-        builder.OpenElement(19, "footer");
-        builder.OpenElement(20, "a");
-        builder.AddAttribute(21, "href", "/privacy-policy/");
-        builder.AddContent(22, "Privacy");
-        builder.CloseElement();
-        builder.CloseElement();
-
         builder.CloseElement();
     }
 }

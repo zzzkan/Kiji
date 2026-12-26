@@ -32,7 +32,6 @@ internal static class TestArticleContents
     {
         builder.AddPageParameters<HomePage>(static _ => [new { }]);
         builder.AddPageParameters<AboutPage>(static _ => [new { }]);
-        builder.AddPageParameters<PrivacyPolicyPage>(static _ => [new { }]);
         builder.AddPageParameters<BlogIndexPage>(static _ => [new { }]);
     }
 

@@ -7,6 +7,18 @@ public sealed class SiteInfoTests
     private static readonly SiteInfo Site = new() { Name = "Test", BaseUrl = new Uri("https://example.com/kiji/") };
 
     [Theory]
+    [InlineData("https://example.com/", "/")]
+    [InlineData("https://example.com/kiji", "/kiji/")]
+    [InlineData("https://example.com/kiji/", "/kiji/")]
+    [InlineData("https://example.com/a/b", "/a/b/")]
+    public void BaseUrl_AbsolutePathIsTheSiteRootWithTrailingSlash(string baseUrl, string expected)
+    {
+        var site = new SiteInfo { Name = "Test", BaseUrl = new Uri(baseUrl) };
+
+        Assert.Equal(expected, site.BaseUrl.AbsolutePath);
+    }
+
+    [Theory]
     [InlineData("about/", "about/")]
     [InlineData("/about/", "about/")]
     [InlineData("/css/app.css", "css/app.css")]

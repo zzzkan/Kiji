@@ -128,14 +128,15 @@ internal sealed class SiteEngine
         var independentArtifacts = WriteArtifactsAsync(artifactPaths, artifactContext, independentOfPages: true,
             artifactCancellation.Token, pagesRendered.Task);
 
+        IReadOnlyList<string> codeDependencies;
         IncrementalBuildPlan plan;
         IReadOnlyList<string> staticFiles;
         IReadOnlyList<RenderedPage> rendered;
         var recorders = new ConcurrentDictionary<string, BuildDependencyRecorder>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            plan = await planner.CreatePlanAsync(snapshot.Pages, codeAssemblies, oldManifest, cancellationToken);
-            await ((Task)codeIdentity).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            codeDependencies = await codeIdentity;
+            plan = await planner.CreatePlanAsync(snapshot.Pages, codeDependencies, oldManifest, cancellationToken);
             phases.Mark(BuildPhaseTimer.Plan);
 
             staticFiles = await planner.SyncStaticFilesAsync(assets);
@@ -149,15 +150,13 @@ internal sealed class SiteEngine
                     var recorder = recorders.GetOrAdd(request.OutputRelativePath, static _ => new BuildDependencyRecorder());
                     return RenderPageAsync(renderer, request, output, recorder, ct);
                 },
-                plan.OldManifest?.Pages.ToDictionary(
-                    static page => page.OutputRelativePath,
-                    StringComparer.OrdinalIgnoreCase),
+                plan.PreviousPages,
                 cancellationToken,
                 planner.OutputStampsValid,
                 BuildLogger,
                 planner.OutputDirectoryCreated);
             phases.Mark(BuildPhaseTimer.Render);
-            _jitProfile?.Stop(PublishJitProfile.CodeIdentity(plan.CodeDependencies), rendered.Count, publishCompleted: false);
+            _jitProfile?.Stop(PublishJitProfile.CodeIdentity(codeDependencies), rendered.Count, publishCompleted: false);
         }
         catch
         {
@@ -215,7 +214,7 @@ internal sealed class SiteEngine
             {
                 SchemaVersion = BuildManifest.CurrentSchemaVersion,
                 OptionsHash = plan.OptionsHash,
-                CodeDependencies = plan.CodeDependencies,
+                CodeDependencies = codeDependencies,
                 Pages = pageEntries,
                 StaticFiles = staticFiles,
                 Artifacts = artifacts,
@@ -226,10 +225,10 @@ internal sealed class SiteEngine
         finally { await verification; }
         phases.Mark(BuildPhaseTimer.Reconcile);
 
-        planner.SaveManifest(manifest, plan.OldManifest, cancellationToken);
+        planner.SaveManifest(manifest, oldManifest, cancellationToken);
         if (_jitProfile is not null)
         {
-            _jitProfile.Stop(PublishJitProfile.CodeIdentity(plan.CodeDependencies), rendered.Count, publishCompleted: true);
+            _jitProfile.Stop(PublishJitProfile.CodeIdentity(codeDependencies), rendered.Count, publishCompleted: true);
             await _jitProfile.SaveAsync(Paths.ResolveKijiPath());
         }
         phases.Mark(BuildPhaseTimer.Manifest);

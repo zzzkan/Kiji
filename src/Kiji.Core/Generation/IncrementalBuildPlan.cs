@@ -6,6 +6,5 @@ namespace Kiji.Generation;
 internal sealed record IncrementalBuildPlan(
     IReadOnlyList<PageRenderRequest> PagesToRender,
     IReadOnlyList<BuildManifestPage> CarriedPages,
-    BuildManifest? OldManifest,
-    string OptionsHash,
-    IReadOnlyList<string> CodeDependencies);
+    IReadOnlyDictionary<string, BuildManifestPage> PreviousPages,
+    string OptionsHash);

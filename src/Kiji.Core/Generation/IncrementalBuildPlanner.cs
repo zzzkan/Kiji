@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Kiji.Diagnostics;
@@ -101,12 +100,11 @@ internal sealed class IncrementalBuildPlanner(
 
     internal async Task<IncrementalBuildPlan> CreatePlanAsync(
         IReadOnlyList<PageRenderRequest> pages,
-        IEnumerable<Assembly> assemblies,
+        IReadOnlyList<string> codeDependencies,
         BuildManifest? oldManifest,
         CancellationToken cancellationToken)
     {
         var optionsHash = ComputeOptionsHash();
-        var codeDependencies = CodeIdentity.Collect(assemblies);
 
         OutputStampsValid = oldManifest?.OutputDirectoryHash == _outputDirectoryHash;
         if (OutputDirectoryCreated && oldManifest is not null)
@@ -118,46 +116,40 @@ internal sealed class IncrementalBuildPlanner(
             }
         }
 
+        var previousPages = (oldManifest?.Pages ?? []).ToDictionary(
+            static page => page.OutputRelativePath,
+            StringComparer.OrdinalIgnoreCase);
+
         if (oldManifest is null
             || codeDependencies.Any(static input => input.EndsWith(":unavailable", StringComparison.Ordinal))
             || oldManifest.OptionsHash != optionsHash
             || !oldManifest.CodeDependencies.SequenceEqual(codeDependencies, StringComparer.Ordinal))
         {
-            return new IncrementalBuildPlan(pages, [], oldManifest, optionsHash, codeDependencies);
+            return new IncrementalBuildPlan(pages, [], previousPages, optionsHash);
         }
-
-        var oldPages = oldManifest.Pages.ToDictionary(
-            static page => page.OutputRelativePath,
-            StringComparer.OrdinalIgnoreCase);
 
         LoadHtml(oldManifest);
 
-        var decisions = new (PageRenderRequest? Render, BuildManifestPage? Carried)[pages.Count];
+        var carried = new BuildManifestPage?[pages.Count];
         var outputDirectoryExists = !OutputDirectoryCreated;
         await Parallel.ForEachAsync(Enumerable.Range(0, pages.Count), cancellationToken, async (index, ct) =>
         {
             var request = pages[index];
-            decisions[index] = oldPages.TryGetValue(request.OutputRelativePath, out var oldPage)
+            carried[index] = previousPages.TryGetValue(request.OutputRelativePath, out var oldPage)
                 && await CanSkipAsync(request, oldPage, outputDirectoryExists, ct)
-                    ? (null, oldPage)
-                    : (request, null);
+                    ? oldPage
+                    : null;
         });
 
         var pagesToRender = new List<PageRenderRequest>();
         var carriedPages = new List<BuildManifestPage>();
-        foreach (var (render, carried) in decisions)
+        for (var i = 0; i < carried.Length; i++)
         {
-            if (render is not null)
-            {
-                pagesToRender.Add(render);
-            }
-            else
-            {
-                carriedPages.Add(carried!);
-            }
+            if (carried[i] is { } page) { carriedPages.Add(page); }
+            else { pagesToRender.Add(pages[i]); }
         }
 
-        return new IncrementalBuildPlan(pagesToRender, carriedPages, oldManifest, optionsHash, codeDependencies);
+        return new IncrementalBuildPlan(pagesToRender, carriedPages, previousPages, optionsHash);
     }
 
     private async Task<bool> CanSkipAsync(PageRenderRequest request, BuildManifestPage oldPage, bool outputDirectoryExists, CancellationToken cancellationToken)

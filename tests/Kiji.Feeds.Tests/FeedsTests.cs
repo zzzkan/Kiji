@@ -8,7 +8,6 @@ public sealed class FeedsTests
 {
     private static SiteOutputContext CreateContext(
         string siteName = "Example Site",
-        string siteDescription = "An example site",
         string baseUrl = "https://example.com",
         params string[] pages)
     {
@@ -16,7 +15,7 @@ public sealed class FeedsTests
         {
             BaseUrl = new Uri(baseUrl),
             Name = siteName,
-            Description = siteDescription,
+            Description = "An example site",
             Language = "ja",
         };
 
@@ -24,25 +23,27 @@ public sealed class FeedsTests
             new ServiceCollection().BuildServiceProvider());
     }
 
-    private static async Task<string> WriteFeedAsync(RssFeedArtifact artifact, SiteOutputContext context)
+    private static RssFeedArtifact CreateArtifact(IEnumerable<FeedItem> items, string outputPath = "feed.xml") =>
+        new(_ => items, outputPath);
+
+    private static async Task<XElement> WriteChannelAsync(RssFeedArtifact artifact, SiteOutputContext context)
     {
         using var stream = new MemoryStream();
         await artifact.WriteAsync(stream, context, CancellationToken.None);
-        return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        return XDocument.Parse(System.Text.Encoding.UTF8.GetString(stream.ToArray())).Root!.Element("channel")!;
     }
 
     [Fact]
     public async Task WriteAsync_ProducesWellFormedRssWithChannelMetadata()
     {
-        var artifact = new RssFeedArtifact(static _ =>
+        var artifact = CreateArtifact(
         [
             new FeedItem("Hello & <World>", "First <post> & more", new DateTimeOffset(2026, 3, 18, 9, 30, 0, TimeSpan.FromMinutes(330)), "blog/hello/"),
             new FeedItem("Later", "Second", new DateTimeOffset(2026, 4, 1, 0, 0, 0, TimeSpan.Zero), "blog/later/"),
-        ], "feed.xml");
+        ]);
 
-        var document = XDocument.Parse(await WriteFeedAsync(artifact, CreateContext(siteName: "Example & <Site>", baseUrl: "https://example.com/kiji/", pages: ["blog/hello/", "blog/later/"])));
+        var channel = await WriteChannelAsync(artifact, CreateContext(siteName: "Example & <Site>", baseUrl: "https://example.com/kiji/", pages: ["blog/hello/", "blog/later/"]));
 
-        var channel = document.Root!.Element("channel")!;
         Assert.Equal("Example & <Site>", channel.Element("title")!.Value);
         Assert.Equal("https://example.com/kiji/", channel.Element("link")!.Value);
         Assert.Equal("An example site", channel.Element("description")!.Value);
@@ -54,7 +55,6 @@ public sealed class FeedsTests
         Assert.Equal("First <post> & more", item.Element("description")!.Value);
         XNamespace atom = "http://www.w3.org/2005/Atom";
         Assert.Equal("https://example.com/kiji/feed.xml", channel.Element(atom + "link")!.Attribute("href")!.Value);
-        Assert.Equal("Hello & <World>", item.Element("title")!.Value);
         Assert.Equal("https://example.com/kiji/blog/hello/", item.Element("link")!.Value);
         Assert.Equal("https://example.com/kiji/blog/hello/", item.Element("guid")!.Value);
         Assert.Equal("Wed, 18 Mar 2026 04:00:00 GMT", item.Element("pubDate")!.Value);
@@ -64,14 +64,14 @@ public sealed class FeedsTests
     public async Task WriteAsync_LargeFeed_WritesInBoundedChunks()
     {
         var description = new string('x', 4096);
-        var artifact = new RssFeedArtifact(_ => Enumerable.Range(0, 500)
-            .Select(i => new FeedItem($"Post {i}", description, DateTimeOffset.UnixEpoch, $"blog/{i}/")), "feed.xml");
+        var artifact = CreateArtifact(Enumerable.Range(0, 500)
+            .Select(i => new FeedItem($"Post {i}", description, DateTimeOffset.UnixEpoch, $"blog/{i}/")));
 
         using var output = new WriteSizeRecordingStream();
         await artifact.WriteAsync(output, CreateContext(pages: [.. Enumerable.Range(0, 500).Select(static i => $"blog/{i}/")]), CancellationToken.None);
 
         Assert.True(output.Length > 1024 * 1024);
-        Assert.True(output.LargestWrite <= 128 * 1024, $"Largest write: {output.LargestWrite} bytes.");
+        Assert.InRange(output.LargestWrite, 1, 128 * 1024);
         output.Position = 0;
         var titles = XDocument.Load(output).Root!.Element("channel")!.Elements("item")
             .Select(static item => item.Element("title")!.Value);
@@ -83,25 +83,25 @@ public sealed class FeedsTests
     [InlineData("rss/archive 2/news%20#ja.xml", "rss/archive%202/news%2520%23ja.xml")]
     public async Task WriteAsync_CustomPath_SetsAtomSelfLink(string outputPath, string expectedPath)
     {
-        var artifact = new RssFeedArtifact(static _ => [], outputRelativePath: outputPath);
+        var artifact = CreateArtifact([], outputPath);
 
-        var document = XDocument.Parse(await WriteFeedAsync(artifact, CreateContext(baseUrl: "https://example.com/kiji/")));
+        var channel = await WriteChannelAsync(artifact, CreateContext(baseUrl: "https://example.com/kiji/"));
 
         XNamespace atom = "http://www.w3.org/2005/Atom";
-        var selfLink = document.Root!.Element("channel")!.Element(atom + "link")!;
+        var selfLink = channel.Element(atom + "link")!;
         Assert.Equal("https://example.com/kiji/" + expectedPath, selfLink.Attribute("href")!.Value);
     }
 
     [Fact]
     public async Task WriteAsync_RootItem_UsesBaseUrl()
     {
-        var artifact = new RssFeedArtifact(static _ =>
+        var artifact = CreateArtifact(
         [
             new FeedItem("Home", "Site home", DateTimeOffset.UnixEpoch, ""),
-        ], "feed.xml");
-        var document = XDocument.Parse(await WriteFeedAsync(artifact, CreateContext(baseUrl: "https://example.com/kiji/", pages: [""])));
+        ]);
+        var channel = await WriteChannelAsync(artifact, CreateContext(baseUrl: "https://example.com/kiji/", pages: [""]));
 
-        var item = Assert.Single(document.Root!.Element("channel")!.Elements("item"));
+        var item = Assert.Single(channel.Elements("item"));
         Assert.Equal("https://example.com/kiji/", item.Element("link")!.Value);
         Assert.Equal("https://example.com/kiji/", item.Element("guid")!.Value);
     }
@@ -114,13 +114,13 @@ public sealed class FeedsTests
     public async Task FeedItem_AcceptsWhatResolveUrlAccepts(string path, string expectedPath)
     {
         var item = new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, path);
-        var artifact = new RssFeedArtifact(_ => [item], "feed.xml");
+        var artifact = CreateArtifact([item]);
         var context = CreateContext(baseUrl: "https://example.com/kiji/", pages: ["", "blog/post/"]);
 
-        var document = XDocument.Parse(await WriteFeedAsync(artifact, context));
+        var channel = await WriteChannelAsync(artifact, context);
 
         Assert.Equal(expectedPath, item.RelativePath);
-        var link = Assert.Single(document.Root!.Element("channel")!.Elements("item")).Element("link")!.Value;
+        var link = Assert.Single(channel.Elements("item")).Element("link")!.Value;
         Assert.Equal(context.Site.ResolveUrl(path).AbsoluteUri, link);
     }
 
@@ -157,11 +157,11 @@ public sealed class FeedsTests
     public async Task WriteAsync_KeepsWhitespaceControlsAndSupplementaryCharacters()
     {
         var text = "Line one\n\tLine two 😀";
-        var artifact = new RssFeedArtifact(_ => [new FeedItem(text, text, DateTimeOffset.UnixEpoch, "blog/post/")], "feed.xml");
+        var artifact = CreateArtifact([new FeedItem(text, text, DateTimeOffset.UnixEpoch, "blog/post/")]);
 
-        var document = XDocument.Parse(await WriteFeedAsync(artifact, CreateContext(pages: ["blog/post/"])));
+        var channel = await WriteChannelAsync(artifact, CreateContext(pages: ["blog/post/"]));
 
-        var item = Assert.Single(document.Root!.Element("channel")!.Elements("item"));
+        var item = Assert.Single(channel.Elements("item"));
         Assert.Equal(text, item.Element("title")!.Value);
     }
 
@@ -171,11 +171,11 @@ public sealed class FeedsTests
     [InlineData("Posts/Hello/", "posts/hello/")]
     public async Task WriteAsync_LinksToGeneratedPage_InAnySpelling(string itemPath, string pagePath)
     {
-        var artifact = new RssFeedArtifact(_ => [new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, itemPath)], "feed.xml");
+        var artifact = CreateArtifact([new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, itemPath)]);
 
-        var document = XDocument.Parse(await WriteFeedAsync(artifact, CreateContext(pages: [pagePath])));
+        var channel = await WriteChannelAsync(artifact, CreateContext(pages: [pagePath]));
 
-        Assert.Single(document.Root!.Element("channel")!.Elements("item"));
+        Assert.Single(channel.Elements("item"));
     }
 
     [Theory]
@@ -183,10 +183,10 @@ public sealed class FeedsTests
     [InlineData("posts/hello")]
     public async Task WriteAsync_RejectsItemWithoutGeneratedPage(string itemPath)
     {
-        var artifact = new RssFeedArtifact(_ => [new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, itemPath)], "feed.xml");
+        var artifact = CreateArtifact([new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, itemPath)]);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => WriteFeedAsync(artifact, CreateContext(pages: ["", "posts/hello/"])));
+            () => WriteChannelAsync(artifact, CreateContext(pages: ["", "posts/hello/"])));
 
         Assert.Contains($"'{itemPath}'", exception.Message, StringComparison.Ordinal);
         Assert.Contains("feed.xml", exception.Message, StringComparison.Ordinal);

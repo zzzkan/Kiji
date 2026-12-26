@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Security;
 using System.Text.Json;
 using System.Xml.Linq;
-using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace Kiji.PackageTests;
@@ -35,9 +34,7 @@ public sealed class PackageFixture : IAsyncLifetime
         Assert.NotNull(repository);
         _repository = repository.FullName;
         _root = Path.Combine(_repository, "artifacts", "package-tests");
-        using var configuration = new ConfigurationManager();
-        configuration.AddEnvironmentVariables();
-        _watchdog = new ScenarioWatchdog(configuration["KIJI_TEST_TRACE"] is { Length: > 0 } trace ? trace : null);
+        _watchdog = new ScenarioWatchdog(Environment.GetEnvironmentVariable("KIJI_TEST_TRACE") is { Length: > 0 } trace ? trace : null);
         RunningCommand.Trace = _watchdog.Trace;
         var locations = await RunningCommand.RunAsync(_repository, "nuget", "locals", "global-packages", "--list");
         const string prefix = "global-packages: ";
@@ -61,7 +58,7 @@ public sealed class PackageFixture : IAsyncLifetime
             var feed = Feed;
             Directory.CreateDirectory(feed);
             string package;
-            if (configuration["KIJI_TEST_PACKAGE"] is { Length: > 0 } supplied)
+            if (Environment.GetEnvironmentVariable("KIJI_TEST_PACKAGE") is { Length: > 0 } supplied)
             {
                 package = Path.Combine(feed, Path.GetFileName(supplied));
                 File.Copy(Path.GetFullPath(supplied), package);

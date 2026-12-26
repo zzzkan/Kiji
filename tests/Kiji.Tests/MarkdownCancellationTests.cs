@@ -135,8 +135,8 @@ public sealed class MarkdownCancellationTests
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private static MarkdownContent<FrontMatter> Content(Func<CancellationToken, Task<string>> render)
-        => new(new FileInfo(Path.Combine(Path.GetTempPath(), "cancellation.md")), new FrontMatter(), "body",
-            (_, token) => render(token), contentHash: "captured-source-hash");
+        => new("posts", "cancellation.md", Path.Combine(Path.GetTempPath(), "cancellation.md"),
+            new(new FrontMatter(), "body", "captured-source-hash", "front-matter-hash"), (_, token) => render(token));
 
     private static PageRenderContext Context(CancellationToken cancellationToken,
         SharedRenderLifetime? lifetime = null, bool tracked = false, string route = "/post/") => new()

@@ -1,4 +1,3 @@
-using Kiji.Incremental;
 using Kiji.Rendering;
 
 namespace Kiji.Markdown;
@@ -6,66 +5,48 @@ namespace Kiji.Markdown;
 /// <summary>A Markdown file: its front matter, and a body rendered on demand.</summary>
 public sealed class MarkdownContent<TFrontMatter>
 {
+    private readonly MarkdownSource<TFrontMatter> _source;
+    private readonly string _frontMatterKey;
     private readonly Func<MarkdownContent<TFrontMatter>, CancellationToken, Task<string>> _renderAsync;
 
     private readonly Lock _renderLock = new();
     private Task<string>? _renderTask;
-    private string? _frontMatterDependencyKey;
     private int _rendered;
 
     internal MarkdownContent(
-        FileInfo fileInfo,
-        TFrontMatter frontMatter,
-        string body,
-        Func<MarkdownContent<TFrontMatter>, CancellationToken, Task<string>> renderAsync,
-        string? contentHash = null,
-        string? path = null,
-        string? frontMatterDigest = null)
+        string sourceId,
+        string id,
+        string sourcePath,
+        MarkdownSource<TFrontMatter> source,
+        Func<MarkdownContent<TFrontMatter>, CancellationToken, Task<string>> renderAsync)
     {
-        ArgumentNullException.ThrowIfNull(fileInfo);
-        ArgumentNullException.ThrowIfNull(body);
-        ArgumentNullException.ThrowIfNull(renderAsync);
-
-        SourcePath = fileInfo.FullName;
-        Id = path ?? fileInfo.Name;
-        ContentHash = contentHash ?? BuildFingerprint.HashFile(fileInfo.FullName);
-        FrontMatterDigest = frontMatterDigest ?? ContentHash;
-        FrontMatter = frontMatter;
-        Body = body;
+        _source = source;
+        _frontMatterKey = sourceId + "#front-matter/" + id.ToUpperInvariant();
         _renderAsync = renderAsync;
+        Id = id;
+        SourcePath = sourcePath;
     }
 
-    internal string ContentHash { get; }
+    internal string ContentHash => _source.ContentHash;
 
-    internal string FrontMatterDigest { get; }
+    internal string FrontMatterDigest => _source.FrontMatterDigest;
 
     internal bool WasRendered => Volatile.Read(ref _rendered) != 0;
-
-    internal void TrackFrontMatter(string sourceId) =>
-        _frontMatterDependencyKey = sourceId + "#front-matter/" + Id.ToUpperInvariant();
 
     /// <summary>The ID in its <see cref="ContentCollection{T}"/>: the file's path under the content directory with <c>/</c> separators, such as <c>posts/hello.md</c>. It is not a URL.</summary>
     public string Id { get; }
 
     internal string SourcePath { get; }
 
-    internal string Body { get; }
+    internal string Body => _source.Body;
 
     /// <summary>The parsed front matter.</summary>
     public TFrontMatter FrontMatter
     {
         get
         {
-            var dependencies = PageRenderContext.Current?.Dependencies;
-            if (_frontMatterDependencyKey is { } key)
-            {
-                dependencies?.AddValue(key, FrontMatterDigest);
-            }
-            else
-            {
-                dependencies?.AddFile(SourcePath, ContentHash);
-            }
-            return field;
+            PageRenderContext.Current?.Dependencies?.AddValue(_frontMatterKey, FrontMatterDigest);
+            return _source.FrontMatter;
         }
     }
 

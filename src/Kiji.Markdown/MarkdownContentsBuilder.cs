@@ -6,16 +6,14 @@ using YamlDotNet.Serialization;
 namespace Kiji.Markdown;
 
 internal sealed class MarkdownContentsBuilder<TFrontMatter>(
+    string sourceId,
     string contentsDirectory,
     Func<MarkdownContent<TFrontMatter>, CancellationToken, Task<string>> renderAsync,
-    Func<IDeserializer>? frontMatterDeserializerFactory = null,
-    MarkdownSourceCache<TFrontMatter>? sourceCache = null,
-    ContentFileRegistry? hashRegistry = null,
-    Func<FileInfo, bool>? filter = null)
+    Func<IDeserializer> createDeserializer,
+    MarkdownSourceCache<TFrontMatter> sourceCache,
+    ContentFileRegistry files,
+    Func<FileInfo, bool>? filter)
 {
-    private readonly Func<IDeserializer> _frontMatterDeserializerFactory =
-        frontMatterDeserializerFactory ?? (static () => new MarkdownOptions().CreateDeserializer());
-
     private static readonly string MarkdownPattern = FileSystemName.TranslateWin32Expression("*.md");
 
     private static readonly bool IgnoreCase = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
@@ -33,7 +31,7 @@ internal sealed class MarkdownContentsBuilder<TFrontMatter>(
         var included = filter is null ? null : Array.ConvertAll(markdownFiles, file => filter(file));
         var items = new MarkdownContent<TFrontMatter>[markdownFiles.Length];
         var errors = new Exception?[markdownFiles.Length];
-        using var deserializers = new ThreadLocal<IDeserializer>(_frontMatterDeserializerFactory);
+        using var deserializers = new ThreadLocal<IDeserializer>(createDeserializer);
 
         Parallel.For(0, markdownFiles.Length, index =>
         {
@@ -45,12 +43,10 @@ internal sealed class MarkdownContentsBuilder<TFrontMatter>(
                     return;
                 }
 
-                var source = sourceCache is not null
-                    ? sourceCache.GetOrRead(fileInfo, deserializers.Value!)
-                    : MarkdownSourceReader.Read<TFrontMatter>(fileInfo, deserializers.Value!);
-                items[index] = new MarkdownContent<TFrontMatter>(fileInfo, source.FrontMatter, source.Body, renderAsync, source.ContentHash,
-                    Path.GetRelativePath(contentsDirectory, fileInfo.FullName).Replace('\\', '/'), source.FrontMatterDigest);
-                hashRegistry?.Record(fileInfo, source.ContentHash);
+                var source = sourceCache.GetOrRead(fileInfo, deserializers.Value!);
+                var id = Path.GetRelativePath(contentsDirectory, fileInfo.FullName).Replace('\\', '/');
+                items[index] = new MarkdownContent<TFrontMatter>(sourceId, id, fileInfo.FullName, source, renderAsync);
+                files.Record(fileInfo, source.ContentHash);
             }
             catch (Exception exception)
             {
@@ -75,7 +71,7 @@ internal sealed class MarkdownContentsBuilder<TFrontMatter>(
             }
         }
 
-        sourceCache?.Prune(markdownFiles.Select(static file => file.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        sourceCache.Prune(markdownFiles.Select(static file => file.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase));
 
         return filter is null
             ? items
@@ -107,7 +103,7 @@ internal sealed class MarkdownContentsBuilder<TFrontMatter>(
             ExceptionDispatchInfo.Capture(firstError).Throw();
         }
 
-        return [.. found.SelectMany(static files => files)
+        return [.. found.SelectMany(static group => group)
             .OrderBy(static file => file.FullName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static file => file.FullName, StringComparer.Ordinal)];
     }

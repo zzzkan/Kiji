@@ -10,8 +10,8 @@ public sealed class MarkdownBodyTests
     [Fact]
     public async Task RendersBodyAsMarkupWithoutWrapper()
     {
-        var content = new MarkdownContent<FrontMatter>(new FileInfo(Path.Combine(AppContext.BaseDirectory, "post.md")),
-            new FrontMatter(), string.Empty, (_, _) => Task.FromResult("<p>Hello &amp; 日本語</p>"), contentHash: "hash");
+        var content = new MarkdownContent<FrontMatter>("posts", "post.md", Path.Combine(AppContext.BaseDirectory, "post.md"),
+            new(new FrontMatter(), string.Empty, "hash", "front-matter-hash"), (_, _) => Task.FromResult("<p>Hello &amp; 日本語</p>"));
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(AppContext.BaseDirectory));
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
         await using var app = builder.BuildSite();

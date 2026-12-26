@@ -1,5 +1,6 @@
 using Kiji.Generation;
 using Kiji.Images.Skia;
+using Kiji.Incremental;
 using Kiji.Markdown;
 using Kiji.Paths;
 using Xunit;
@@ -42,7 +43,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
             CreateValidMarkdown("Test Post", new DateTime(2024, 1, 15), "# Heading\n\n**Test content.**"));
 
         var renders = 0;
-        var builder = new MarkdownContentsBuilder<FrontMatter>(_contentsDir, (content, ct) =>
+        var builder = CreateBuilder(render: (content, ct) =>
         {
             renders++;
             return RenderAsync(content, ct);
@@ -124,11 +125,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
             CreateValidMarkdown("Changing", new DateTime(2024, 1, 15)));
 
         var cache = new MarkdownSourceCache<FrontMatter>();
-        var builder = new MarkdownContentsBuilder<FrontMatter>(
-            _contentsDir,
-            RenderAsync,
-            static () => new MarkdownOptions().CreateDeserializer(),
-            cache);
+        var builder = CreateBuilder(cache: cache);
 
         var first = builder.Build();
         var second = builder.Build();
@@ -177,7 +174,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_contentsDir, "notes"));
         await File.WriteAllTextAsync(Path.Combine(_contentsDir, "notes", "2024.md"), CreateValidMarkdown("Kept", new DateTime(2024, 1, 15)));
         await File.WriteAllTextAsync(Path.Combine(_contentsDir, @"notes\2024.md"), CreateValidMarkdown("Skipped", new DateTime(2024, 1, 15)));
-        var builder = new MarkdownContentsBuilder<FrontMatter>(_contentsDir, RenderAsync, filter: static file => !file.Name.Contains('\\'));
+        var builder = CreateBuilder(filter: static file => !file.Name.Contains('\\'));
 
         Assert.Equal("Kept", Assert.Single(builder.Build()).FrontMatter.Title);
     }
@@ -194,7 +191,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         var active = 0;
         var overlapped = false;
         var seen = new List<string>();
-        var builder = new MarkdownContentsBuilder<FrontMatter>(_contentsDir, RenderAsync, filter: file =>
+        var builder = CreateBuilder(filter: file =>
         {
             if (Interlocked.Increment(ref active) != 1) { overlapped = true; }
             Thread.SpinWait(20_000);
@@ -239,7 +236,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
                 Directory.CreateSymbolicLink(contents, _contentsDir);
                 break;
         }
-        var builder = new MarkdownContentsBuilder<FrontMatter>(contents, RenderAsync);
+        var builder = CreateBuilder(contents);
 
         if (loads)
         {
@@ -250,9 +247,20 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         Assert.Contains("symbolic links", exception.Message, StringComparison.Ordinal);
     }
 
-    private MarkdownContentsBuilder<FrontMatter> CreateBuilder()
+    private MarkdownContentsBuilder<FrontMatter> CreateBuilder(
+        string? directory = null,
+        Func<MarkdownContent<FrontMatter>, CancellationToken, Task<string>>? render = null,
+        MarkdownSourceCache<FrontMatter>? cache = null,
+        Func<FileInfo, bool>? filter = null)
     {
-        return new MarkdownContentsBuilder<FrontMatter>(_contentsDir, RenderAsync);
+        return new MarkdownContentsBuilder<FrontMatter>(
+            "posts",
+            directory ?? _contentsDir,
+            render ?? RenderAsync,
+            new MarkdownOptions().CreateDeserializer,
+            cache ?? new MarkdownSourceCache<FrontMatter>(),
+            new ContentFileRegistry(),
+            filter);
     }
 
     private Task<string> RenderAsync(MarkdownContent<FrontMatter> content, CancellationToken cancellationToken)

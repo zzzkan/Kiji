@@ -83,6 +83,7 @@ public static class MarkdownHostBuilderExtensions
                 var sourceDirectory = context.Paths.ResolveAgainstRoot(directory);
 
                 var sources = new MarkdownContentsBuilder<TFrontMatter>(
+                    sourceId,
                     sourceDirectory,
                     (content, cancellationToken) => markdownProcessor.ProcessBodyAsync(
                         content.SourcePath,
@@ -98,7 +99,6 @@ public static class MarkdownHostBuilderExtensions
                 for (var i = 0; i < sources.Count; i++)
                 {
                     var source = sources[i];
-                    source.TrackFrontMatter(sourceId);
                     var item = select(source);
                     items[i] = (source.Id, item, source.ContentHash,
                         source.WasRendered ? source.ContentHash : source.FrontMatterDigest, source.FrontMatterDigest);

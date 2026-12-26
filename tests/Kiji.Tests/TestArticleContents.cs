@@ -1,3 +1,4 @@
+using Kiji.Incremental;
 using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Rendering;
@@ -119,9 +120,10 @@ internal static class TestArticleContents
         };
 
         return new MarkdownContent<FrontMatter>(
-            new FileInfo(Path.Combine(@"C:\test-contents", slug + ".md")),
-            frontMatter,
-            string.Empty,
+            "test-articles",
+            slug + ".md",
+            Path.Combine(@"C:\test-contents", slug + ".md"),
+            new(frontMatter, string.Empty, BuildFingerprint.Missing, "front-matter-hash"),
             (_, _) => Task.FromResult(html));
     }
 

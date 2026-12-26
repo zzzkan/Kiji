@@ -43,16 +43,9 @@ internal static class BuildManifestSerializer
         WriteStrings(writer, CodeDependencies, manifest.CodeDependencies);
         writer.WriteString(HtmlFile, manifest.HtmlFile);
         writer.WriteString(OutputDirectoryHash, manifest.OutputDirectoryHash);
-        if (manifest.Pages is { } pages)
-        {
-            writer.WriteStartArray(Pages);
-            for (var i = 0; i < pages.Count; i++) { WritePage(writer, pages[i]); }
-            writer.WriteEndArray();
-        }
-        else
-        {
-            writer.WriteNull(Pages);
-        }
+        writer.WriteStartArray(Pages);
+        for (var i = 0; i < manifest.Pages.Count; i++) { WritePage(writer, manifest.Pages[i]); }
+        writer.WriteEndArray();
         WriteStrings(writer, StaticFiles, manifest.StaticFiles);
         WriteStrings(writer, Artifacts, manifest.Artifacts);
         writer.WriteEndObject();
@@ -73,71 +66,49 @@ internal static class BuildManifestSerializer
         }
     }
 
-    private static void WritePage(Utf8JsonWriter writer, BuildManifestPage? page)
+    private static void WritePage(Utf8JsonWriter writer, BuildManifestPage page)
     {
-        if (page is null) { writer.WriteNullValue(); return; }
         writer.WriteStartObject();
         writer.WriteString(OutputRelativePath, page.OutputRelativePath);
         writer.WriteString(RoutePath, page.RoutePath);
         writer.WriteString(ParametersHash, page.ParametersHash);
         writer.WriteString(OutputHash, page.OutputHash);
-        if (page.Dependencies is { } dependencies)
+        writer.WriteStartArray(Dependencies);
+        for (var i = 0; i < page.Dependencies.Count; i++)
         {
-            writer.WriteStartArray(Dependencies);
-            for (var i = 0; i < dependencies.Count; i++)
-            {
-                if (dependencies[i] is not { } dependency) { writer.WriteNullValue(); continue; }
-                writer.WriteStartObject();
-                writer.WriteString(Kind, dependency.Kind);
-                writer.WriteString(Key, dependency.Key);
-                writer.WriteString(Fingerprint, dependency.Fingerprint);
-                writer.WriteEndObject();
-            }
-            writer.WriteEndArray();
+            var dependency = page.Dependencies[i];
+            writer.WriteStartObject();
+            writer.WriteString(Kind, dependency.Kind);
+            writer.WriteString(Key, dependency.Key);
+            writer.WriteString(Fingerprint, dependency.Fingerprint);
+            writer.WriteEndObject();
         }
-        else
+        writer.WriteEndArray();
+        writer.WriteStartArray(AdditionalOutputs);
+        for (var i = 0; i < page.AdditionalOutputs.Count; i++)
         {
-            writer.WriteNull(Dependencies);
+            var output = page.AdditionalOutputs[i];
+            writer.WriteStartObject();
+            writer.WriteString(RelativePath, output.RelativePath);
+            writer.WriteString(Hash, output.Hash);
+            if (output.Stamp is { } stamp) { WriteStamp(writer, stamp); }
+            writer.WriteEndObject();
         }
-        if (page.AdditionalOutputs is { } outputs)
-        {
-            writer.WriteStartArray(AdditionalOutputs);
-            for (var i = 0; i < outputs.Count; i++)
-            {
-                if (outputs[i] is not { } output) { writer.WriteNullValue(); continue; }
-                writer.WriteStartObject();
-                writer.WriteString(RelativePath, output.RelativePath);
-                writer.WriteString(Hash, output.Hash);
-                if (output.Stamp is { } stamp) { WriteStamp(writer, stamp); }
-                writer.WriteEndObject();
-            }
-            writer.WriteEndArray();
-        }
-        else
-        {
-            writer.WriteNull(AdditionalOutputs);
-        }
+        writer.WriteEndArray();
         writer.WriteNumber(HtmlOffset, page.HtmlOffset);
         writer.WriteNumber(HtmlLength, page.HtmlLength);
         if (page.Stamp is { } pageStamp) { WriteStamp(writer, pageStamp); }
         else { writer.WriteNull(Stamp); }
-        if (page.ImageRequests is { } images)
+        writer.WriteStartArray(ImageRequests);
+        for (var i = 0; i < page.ImageRequests.Count; i++)
         {
-            writer.WriteStartArray(ImageRequests);
-            for (var i = 0; i < images.Count; i++)
-            {
-                if (images[i] is not { } image) { writer.WriteNullValue(); continue; }
-                writer.WriteStartObject();
-                writer.WriteString(Source, image.Source);
-                writer.WriteString(OutputDirectory, image.OutputDirectory);
-                writer.WriteEndObject();
-            }
-            writer.WriteEndArray();
+            var image = page.ImageRequests[i];
+            writer.WriteStartObject();
+            writer.WriteString(Source, image.Source);
+            writer.WriteString(OutputDirectory, image.OutputDirectory);
+            writer.WriteEndObject();
         }
-        else
-        {
-            writer.WriteNull(ImageRequests);
-        }
+        writer.WriteEndArray();
         WriteStrings(writer, Images, page.Images);
         writer.WriteEndObject();
     }
@@ -150,9 +121,8 @@ internal static class BuildManifestSerializer
         writer.WriteEndObject();
     }
 
-    private static void WriteStrings(Utf8JsonWriter writer, JsonEncodedText name, IReadOnlyList<string>? values)
+    private static void WriteStrings(Utf8JsonWriter writer, JsonEncodedText name, IReadOnlyList<string> values)
     {
-        if (values is null) { writer.WriteNull(name); return; }
         writer.WriteStartArray(name);
         for (var i = 0; i < values.Count; i++) { writer.WriteStringValue(values[i]); }
         writer.WriteEndArray();

@@ -71,8 +71,8 @@ internal sealed class SiteEngine
         ImageArtifactProcessor.ClearWork(Paths.ResolveImageWorkPath(options));
         cancellationToken.ThrowIfCancellationRequested();
         var codeIdentity = Task.Run(() => CodeIdentity.Collect([.. _pageAssemblies, .. _serviceAssemblies]), CancellationToken.None);
-        var cachePath = Paths.ResolveCachePath();
-        var previousManifest = Task.Run(() => IncrementalBuildPlanner.LoadManifest(cachePath, cancellationToken), CancellationToken.None);
+        var cache = new BuildCache(Paths.ResolveCachePath());
+        var previousManifest = Task.Run(() => cache.LoadManifest(cancellationToken), CancellationToken.None);
         var baseUrl = options.AssetManifestPath is null ? null : SiteInfo.BaseUrl;
         var assetsLoaded = Task.Run(() =>
         {
@@ -104,19 +104,22 @@ internal sealed class SiteEngine
         var artifactPaths = ReserveArtifactPaths(options, reservedPaths);
         phases.Mark(BuildPhaseTimer.Snapshot);
 
+        var site = SiteInfo;
+        var imageProcessor = ServiceProvider.GetRequiredService<IImageProcessor>();
+        var oldManifest = await previousManifest;
+        var outputTree = OutputTree.Open(options, oldManifest, reservedPaths, BuildLogger);
         var planner = new IncrementalBuildPlanner(
-            options,
             Paths.ProjectDirectory,
-            Paths.ResolveCachePath(),
-            SiteInfo,
+            options.ImageCacheDirectory,
+            outputTree,
+            cache,
+            site,
             _environment.EnvironmentName,
             _configuration,
-            _runtime.Files, _runtime.Dependencies,
-            ServiceProvider.GetRequiredService<IImageProcessor>(), assetManifest.Resources, BuildLogger,
-            _runtime.ResolveItem, ServiceProvider.GetRequiredService<ContentPath>());
-        var oldManifest = await previousManifest;
-        planner.PrepareOutput(oldManifest, reservedPaths.Keys);
-        planner.RemoveBlockingOutputs(oldManifest, reservedPaths);
+            _runtime,
+            imageProcessor,
+            assetManifest.Resources,
+            ServiceProvider.GetRequiredService<ContentPath>());
         phases.Mark(BuildPhaseTimer.Clean);
 
         var artifactContext = _artifacts.Length == 0 ? null : CreateOutputContext(snapshot);
@@ -136,11 +139,11 @@ internal sealed class SiteEngine
             plan = await planner.CreatePlanAsync(snapshot.Pages, codeDependencies, oldManifest, cancellationToken);
             phases.Mark(BuildPhaseTimer.Plan);
 
-            staticFiles = await planner.SyncStaticFilesAsync(assets);
+            staticFiles = await outputTree.SyncStaticFilesAsync(assets);
             phases.Mark(BuildPhaseTimer.Static);
 
             rendered = await StaticSiteGenerator.RenderPagesAsync(
-                options,
+                outputTree,
                 plan.PagesToRender,
                 (request, output, ct) =>
                 {
@@ -148,10 +151,8 @@ internal sealed class SiteEngine
                     return RenderPageAsync(renderer, request, output, recorder, ct);
                 },
                 plan.PreviousPages,
-                cancellationToken,
-                planner.OutputStampsValid,
                 BuildLogger,
-                planner.OutputDirectoryCreated);
+                cancellationToken);
             phases.Mark(BuildPhaseTimer.Render);
             _jitProfile?.Stop(PublishJitProfile.CodeIdentity(codeDependencies), rendered.Count, publishCompleted: false);
         }
@@ -191,6 +192,7 @@ internal sealed class SiteEngine
         phases.Mark(BuildPhaseTimer.Artifacts);
 
         BuildManifest manifest;
+        bool stampsChanged;
         try
         {
             var renderedEntries = await entries;
@@ -207,17 +209,18 @@ internal sealed class SiteEngine
                 SchemaVersion = BuildManifest.CurrentSchemaVersion,
                 OptionsHash = plan.OptionsHash,
                 CodeDependencies = codeDependencies,
+                OutputDirectoryHash = outputTree.Identity,
                 Pages = pageEntries,
                 StaticFiles = staticFiles,
                 Artifacts = artifacts,
             };
 
-            planner.ReconcileOutputs(manifest);
+            stampsChanged = outputTree.Reconcile(manifest);
         }
         finally { await verification; }
         phases.Mark(BuildPhaseTimer.Reconcile);
 
-        planner.SaveManifest(manifest, oldManifest, cancellationToken);
+        cache.SaveManifest(manifest, oldManifest, stampsChanged, outputTree.Root, cancellationToken);
         if (_jitProfile is not null)
         {
             _jitProfile.Stop(PublishJitProfile.CodeIdentity(codeDependencies), rendered.Count, publishCompleted: true);

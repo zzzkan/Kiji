@@ -22,10 +22,10 @@ releases the lease, the remaining publish must still be able to advance.
 | Action | Operation |
 | --- | --- |
 | `Acquire` | [SiteEngine](../../src/Kiji.Hosting/SiteEngine.cs) takes the [exclusive file handle](../../src/Kiji.Core/Incremental/CacheLease.cs) before loading the previous manifest. |
-| `BeginBundle`, `FinishBundle` | [IncrementalBuildPlanner.SaveManifest](../../src/Kiji.Core/Generation/IncrementalBuildPlanner.cs) writes a fresh HTML bundle and closes the stream. |
+| `BeginBundle`, `FinishBundle` | [BuildCache.SaveManifest](../../src/Kiji.Core/Incremental/BuildCache.cs) writes a fresh HTML bundle and closes the stream. |
 | `ReplaceManifest` | `WriteManifest` calls [ArtifactCache.WriteAtomic](../../src/Kiji.Core/Incremental/ArtifactCache.cs), which moves a temporary file over `manifest.json`. |
-| `ReuseBundle` | When options, code dependencies and entries match, `SaveManifest` keeps `previous.HtmlFile` and calls `WriteManifest` only when `_stampsChanged` is true or `OutputStampsValid` is false. |
-| `CollectOne`, `Release` | `IncrementalBuildPlanner.Collect` keeps the bundle its manifest names and deletes the others one at a time; `SiteEngine` holds the lease until publication exits. |
+| `ReuseBundle` | When options, code dependencies and entries match, `SaveManifest` keeps `previous.HtmlFile` and calls `WriteManifest` only when `OutputTree.Reconcile` reported a changed stamp or the output directory differs. |
+| `CollectOne`, `Release` | `BuildCache.Collect` keeps the bundle its manifest names and deletes the others one at a time; `SiteEngine` holds the lease until publication exits. |
 | `Crash` | Process termination closes the handle; `CacheLease.AcquireAsync` reopens the existing lock file with exclusive sharing. |
 
 ## Assumptions

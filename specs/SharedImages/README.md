@@ -18,9 +18,9 @@ completed collection must remove every retired image.
 | Action | Operation |
 | --- | --- |
 | `Plan` | [IncrementalBuildPlanner.CreatePlanAsync](../../src/Kiji.Core/Generation/IncrementalBuildPlanner.cs) selects carried pages and [SiteEngine](../../src/Kiji.Hosting/SiteEngine.cs) adds newly rendered ones. |
-| `StoreOne` | `CreatePageEntry` stores each rendered output and `SaveManifest` calls [ArtifactCache.EnsureStored](../../src/Kiji.Core/Incremental/ArtifactCache.cs) for every additional output. |
+| `StoreOne` | `IncrementalBuildPlanner.CreatePageEntry` stores each rendered output and [BuildCache.SaveManifest](../../src/Kiji.Core/Incremental/BuildCache.cs) calls [ArtifactCache.EnsureStored](../../src/Kiji.Core/Incremental/ArtifactCache.cs) for every additional output. |
 | `Commit` | `SaveManifest` replaces the manifest after every referenced blob exists. |
-| `CollectOne`, `Complete` | `IncrementalBuildPlanner.Collect` keeps the union of every committed page's outputs; `ArtifactCache.Collect` deletes the rest one at a time. |
+| `CollectOne`, `Complete` | `BuildCache.Collect` keeps the union of every committed page's outputs; `ArtifactCache.Collect` deletes the rest one at a time. |
 | `Stop` | Process termination releases the [cache lease](../../src/Kiji.Core/Incremental/CacheLease.cs); the next publish starts from the persistent manifest and blobs. |
 
 ## Assumptions

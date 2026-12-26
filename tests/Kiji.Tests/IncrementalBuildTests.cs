@@ -359,12 +359,12 @@ public sealed class IncrementalBuildTests : IDisposable
             OutputDirectory = Path.Combine(_testDir, "dist"),
             AssetManifestPath = catalogPath,
         };
-        var planner = new Generation.IncrementalBuildPlanner(options, _testDir, Path.Combine(_testDir, "cache"),
-            TestArticleContents.CreateSiteInfo(), "Production", new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         async Task Sync()
         {
-            var files = await planner.SyncStaticFilesAsync(StaticAssetManifest.Load(catalogPath).Assets);
-            planner.ReconcileOutputs(new BuildManifest { StaticFiles = files });
+            var output = Generation.OutputTree.Open(options, previous: null, new Dictionary<string, string>(),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+            var files = await output.SyncStaticFilesAsync(StaticAssetManifest.Load(catalogPath).Assets);
+            output.Reconcile(new BuildManifest { StaticFiles = files });
         }
         await Sync();
         var first = Path.Combine(options.OutputDirectory, "_content", "library", "first.css");

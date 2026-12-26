@@ -1,3 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Kiji.Incremental;
 using Kiji.Testing;
 using SkiaSharp;
 using Xunit;
@@ -93,6 +97,70 @@ public sealed class ImageConcurrencyTests : IDisposable
         var restored = await ProcessAsync(processor, source, "out", cached);
         Assert.Equal(info.Variants, restored.Variants);
         Assert.Single(Directory.GetFiles(output, "*", SearchOption.AllDirectories));
+    }
+
+    [Theory]
+    [InlineData("not JSON")]
+    [InlineData("digest mismatch")]
+    [InlineData("null payload")]
+    [InlineData("missing variant")]
+    [InlineData("escaping file name")]
+    [InlineData("invalid hash")]
+    [InlineData("missing blob")]
+    public async Task CorruptRecord_IsRegeneratedAndReplaced(string damage)
+    {
+        var source = await Source("damaged");
+        var generated = 0;
+        var processor = new ImageProcessor
+        {
+            BeforeEncodeAsync = (_, _) => { Interlocked.Increment(ref generated); return Task.CompletedTask; },
+        };
+        var cacheRoot = Path.Combine(_root, "cache");
+        var output = Path.Combine(_root, "site", "images");
+        Task<ProcessedImageInfo> Process()
+        {
+            return ImageArtifactProcessor.ProcessAsync(processor, source, output,
+                Path.Combine(cacheRoot, "images"), Path.Combine(_root, "work"), default);
+        }
+
+        var expected = await Process();
+        var recordPath = Assert.Single(Directory.GetFiles(Path.Combine(cacheRoot, "image-records")));
+        var record = await File.ReadAllTextAsync(recordPath);
+        await File.WriteAllTextAsync(recordPath, Damage(record, damage));
+        Directory.Delete(output, recursive: true);
+
+        var regenerated = await Process();
+
+        Assert.Equal(2, generated);
+        Assert.Equal(expected.Variants, regenerated.Variants);
+        var file = Assert.Single(Directory.GetFiles(Path.Combine(_root, "site"), "*", SearchOption.AllDirectories));
+        Assert.Equal(Path.Combine(output, Assert.Single(expected.Variants).FileName), file);
+        Assert.Equal(record, await File.ReadAllTextAsync(recordPath));
+        await Process();
+        Assert.Equal(2, generated);
+    }
+
+    private static string Damage(string record, string damage)
+    {
+        if (damage == "not JSON") { return record[..(record.Length / 2)]; }
+        var envelope = JsonSerializer.Deserialize(record, ImageCacheJsonContext.Default.ImageCacheEnvelope)!;
+        if (damage == "digest mismatch")
+        {
+            return JsonSerializer.Serialize(envelope with { Digest = BuildFingerprint.HashText("other") }, ImageCacheJsonContext.Default.ImageCacheEnvelope);
+        }
+        var hash = Regex.Match(envelope.Payload, "\"([0-9a-f]{64})\"").Groups[1].Value;
+        var fileName = JsonNode.Parse(envelope.Payload)!["Info"]!["Variants"]![0]!["FileName"]!.GetValue<string>();
+        var payload = damage switch
+        {
+            "null payload" => "null",
+            "missing variant" => Regex.Replace(envelope.Payload, "\"Variants\":\\[.*?\\]", "\"Variants\":[]"),
+            "escaping file name" => envelope.Payload.Replace(fileName, "../" + fileName, StringComparison.Ordinal),
+            "invalid hash" => envelope.Payload.Replace(hash, "../" + hash, StringComparison.Ordinal),
+            "missing blob" => envelope.Payload.Replace(hash, new string('0', 64), StringComparison.Ordinal),
+            _ => throw new ArgumentOutOfRangeException(nameof(damage)),
+        };
+        Assert.NotEqual(envelope.Payload, payload);
+        return JsonSerializer.Serialize(new ImageCacheEnvelope(BuildFingerprint.HashText(payload), payload), ImageCacheJsonContext.Default.ImageCacheEnvelope);
     }
 
     [Fact]

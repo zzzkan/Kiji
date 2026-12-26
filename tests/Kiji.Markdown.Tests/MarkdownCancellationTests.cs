@@ -1,12 +1,9 @@
-using Kiji.Generation;
-using Kiji.Images.Skia;
 using Kiji.Incremental;
-using Kiji.Markdown;
-using Kiji.Paths;
 using Kiji.Rendering;
+using Kiji.Testing;
 using Xunit;
 
-namespace Kiji.Tests;
+namespace Kiji.Markdown.Tests;
 
 public sealed class MarkdownCancellationTests
 {
@@ -121,16 +118,9 @@ public sealed class MarkdownCancellationTests
     public async Task CancellationInDocumentProcessed_StopsRendering()
     {
         using var cancellation = new CancellationTokenSource();
-        var options = new MarkdownOptions();
-        options.Pipeline.DocumentProcessed += _ => cancellation.Cancel();
-        var root = Path.GetTempPath();
-        var processor = new MarkdownProcessor(new ResolvedSitePaths
-        {
-            OutputDirectory = root,
-            ImageWorkDirectory = Path.Combine(root, "work"),
-        }, TestArticleContents.CreateSiteInfo(), new ContentPath([root]), new ImageProcessor(), options);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => processor.ProcessBodyAsync(
-            Path.Combine(root, "post.md"), "# heading", cancellation.Token));
+        var processor = TestMarkdownProcessor.Create(options => options.Pipeline.DocumentProcessed += _ => cancellation.Cancel());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => processor.ProcessBodyAsync("post.md", "# heading", cancellation.Token));
     }
 
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);

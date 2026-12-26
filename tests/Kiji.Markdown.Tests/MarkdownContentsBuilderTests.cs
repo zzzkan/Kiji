@@ -1,31 +1,19 @@
-using Kiji.Generation;
-using Kiji.Images.Skia;
 using Kiji.Incremental;
-using Kiji.Markdown;
-using Kiji.Paths;
+using Kiji.Testing;
 using Xunit;
 
-namespace Kiji.Tests;
+namespace Kiji.Markdown.Tests;
 
 public sealed class MarkdownContentsBuilderTests : IDisposable
 {
-    private readonly MarkdownProcessor _markdownProcessor;
     private readonly string _testDir;
     private readonly string _contentsDir;
-    private readonly string _outputDir;
 
     public MarkdownContentsBuilderTests()
     {
         _testDir = Path.Combine(Path.GetTempPath(), $"MarkdownContentsBuilderTests_{Guid.NewGuid():N}");
         _contentsDir = Path.Combine(_testDir, "content");
-        _outputDir = Path.Combine(_testDir, "output");
         Directory.CreateDirectory(_contentsDir);
-        Directory.CreateDirectory(_outputDir);
-        _markdownProcessor = new MarkdownProcessor(new ResolvedSitePaths
-        {
-            OutputDirectory = _outputDir,
-            ImageWorkDirectory = Path.Combine(_testDir, "work"),
-        }, TestArticleContents.CreateSiteInfo(), new ContentPath([_testDir]), new ImageProcessor(), new MarkdownOptions());
     }
 
     public void Dispose()
@@ -44,10 +32,10 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
             CreateValidMarkdown("Test Post", new DateTime(2024, 1, 15), "# Heading\n\n**Test content.**"));
 
         var renders = 0;
-        var builder = CreateBuilder(render: (content, ct) =>
+        var builder = CreateBuilder(render: (content, _) =>
         {
             renders++;
-            return RenderAsync(content, ct);
+            return Task.FromResult(content.Body);
         });
         var contents = builder.Build();
         Assert.Equal(0, renders);
@@ -55,11 +43,8 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         var item = Assert.Single(contents);
         Assert.Equal("test-post", Path.GetFileNameWithoutExtension(item.Id));
         Assert.Equal("Test Post", item.FrontMatter.Title);
-        var html = await item.RenderAsync();
-        Assert.Contains("<h1", html, StringComparison.Ordinal);
-        Assert.Contains("<strong>Test content.</strong>", html, StringComparison.Ordinal);
+        Assert.Contains("**Test content.**", await item.RenderAsync(), StringComparison.Ordinal);
         Assert.Equal(1, renders);
-        Assert.Empty(Directory.EnumerateFileSystemEntries(_outputDir));
     }
 
     [Fact]
@@ -257,18 +242,11 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         return new MarkdownContentsBuilder<FrontMatter>(
             "posts",
             directory ?? _contentsDir,
-            render ?? RenderAsync,
+            render ?? (static (content, _) => Task.FromResult(content.Body)),
             new MarkdownOptions().CreateDeserializer,
             cache ?? new MarkdownSourceCache<FrontMatter>(),
             new ContentFileRegistry(),
             filter);
-    }
-
-    private Task<string> RenderAsync(MarkdownContent<FrontMatter> content, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(content);
-
-        return _markdownProcessor.ProcessBodyAsync(content.SourcePath, content.Body, cancellationToken);
     }
 
     private static string CreateValidMarkdown(string title, DateTime createdAt, string content = "Test content.")

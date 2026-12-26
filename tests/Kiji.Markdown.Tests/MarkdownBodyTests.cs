@@ -1,9 +1,8 @@
-using Kiji.Markdown;
-using Kiji.Paths;
 using Kiji.Rendering;
+using Kiji.Testing;
 using Xunit;
 
-namespace Kiji.Tests;
+namespace Kiji.Markdown.Tests;
 
 public sealed class MarkdownBodyTests
 {
@@ -12,11 +11,9 @@ public sealed class MarkdownBodyTests
     {
         var content = new MarkdownContent<FrontMatter>("posts", "post.md", Path.Combine(AppContext.BaseDirectory, "post.md"),
             new(new FrontMatter(), string.Empty, "hash", "front-matter-hash"), (_, _) => Task.FromResult("<p>Hello &amp; 日本語</p>"));
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(AppContext.BaseDirectory));
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        await using var app = builder.BuildSite();
+        await using var services = ComponentRendering.CreateServices();
 
-        var html = await new ComponentRenderer(app.ServiceProvider).RenderComponentAsync<MarkdownBody<FrontMatter>>(
+        var html = await new ComponentRenderer(services).RenderComponentAsync<MarkdownBody<FrontMatter>>(
             new Dictionary<string, object?> { [nameof(MarkdownBody<>.Content)] = content });
 
         Assert.Equal("<p>Hello &amp; 日本語</p>", html);

@@ -8,25 +8,19 @@ internal static class StaticPagePlanner
         IReadOnlyList<PageDiscovery.DiscoveredPage> pages,
         IReadOnlyDictionary<string, List<IReadOnlyDictionary<string, object?>>> parametersByPage)
     {
-        ArgumentNullException.ThrowIfNull(pages);
-        ArgumentNullException.ThrowIfNull(parametersByPage);
-
         var plannedPages = new List<PageRenderRequest>();
         foreach (var page in pages.OrderBy(static page => page.SourceIdentifier, StringComparer.OrdinalIgnoreCase))
         {
-            if (parametersByPage.TryGetValue(page.SourceIdentifier, out var parameters))
+            if (!parametersByPage.TryGetValue(page.SourceIdentifier, out var parameterSets))
             {
-                plannedPages.AddRange(CreateParameterizedPages(page, parameters));
+                if (page.PageDefinition.IsDynamic)
+                {
+                    throw new InvalidOperationException(
+                        $"Page component '{page.ComponentType.FullName}' has route '{page.SourceIdentifier}' requiring route values ({string.Join(", ", page.PageDefinition.ParameterNames)}), but no parameter sets were registered. Call AddPageParameters<{page.ComponentType.Name}>; return an empty sequence to generate no pages.");
+                }
+                parameterSets = [new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)];
             }
-            else if (page.PageDefinition.IsDynamic)
-            {
-                throw new InvalidOperationException(
-                    $"Page component '{page.ComponentType.FullName}' has route '{page.SourceIdentifier}' requiring route values ({string.Join(", ", page.PageDefinition.ParameterNames)}), but no parameter sets were registered. Call AddPageParameters<{page.ComponentType.Name}>; return an empty sequence to generate no pages.");
-            }
-            else
-            {
-                plannedPages.Add(CreateStaticPage(page));
-            }
+            plannedPages.AddRange(CreatePages(page, parameterSets));
         }
 
         plannedPages.Sort(static (left, right) => StringComparer.OrdinalIgnoreCase.Compare(
@@ -35,28 +29,16 @@ internal static class StaticPagePlanner
         return plannedPages;
     }
 
-    private static PageRenderRequest CreateStaticPage(PageDiscovery.DiscoveredPage page)
-    {
-        var (routePath, outputRelativePath) = page.PageDefinition.BindPath();
-
-        return new PageRenderRequest(
-            page.SourceIdentifier,
-            page.ComponentType,
-            new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase),
-            routePath,
-            outputRelativePath);
-    }
-
-    private static IEnumerable<PageRenderRequest> CreateParameterizedPages(
+    private static IEnumerable<PageRenderRequest> CreatePages(
         PageDiscovery.DiscoveredPage page,
-        IReadOnlyList<IReadOnlyDictionary<string, object?>> matches)
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> parameterSets)
     {
-        foreach (var match in matches)
+        foreach (var parameters in parameterSets)
         {
             var routeValues = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var name in page.PageDefinition.ParameterNames)
             {
-                var value = Convert.ToString(match[name], System.Globalization.CultureInfo.InvariantCulture);
+                var value = Convert.ToString(parameters[name], System.Globalization.CultureInfo.InvariantCulture);
                 if (string.IsNullOrWhiteSpace(value))
                 {
                     throw new InvalidOperationException(
@@ -78,7 +60,7 @@ internal static class StaticPagePlanner
             yield return new PageRenderRequest(
                 page.SourceIdentifier,
                 page.ComponentType,
-                match,
+                parameters,
                 routePath,
                 outputRelativePath);
         }
@@ -90,31 +72,30 @@ internal static class StaticPagePlanner
             .GroupBy(static page => page.OutputRelativePath, StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault(static group => group.Count() > 1);
 
-        if (duplicateOutputPath is null)
+        if (duplicateOutputPath is not null)
         {
-            var outputs = pages.Select(static page => page.OutputRelativePath)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var page in pages)
-            {
-                var directory = Path.GetDirectoryName(page.OutputRelativePath);
-                while (!string.IsNullOrEmpty(directory))
-                {
-                    if (outputs.Contains(directory))
-                    {
-                        throw new InvalidOperationException(
-                            $"Page output '{page.OutputRelativePath}' requires directory '{directory}', which is also a page output file.");
-                    }
-                    directory = Path.GetDirectoryName(directory);
-                }
-            }
-            return;
+            var sources = string.Join(
+                ", ",
+                duplicateOutputPath.Select(static page => $"'{page.SourceIdentifier}'").Distinct(StringComparer.OrdinalIgnoreCase));
+
+            throw new InvalidOperationException(
+                $"Static generation produced duplicate output path '{duplicateOutputPath.Key}' from {sources}. Each page must resolve to a unique output path.");
         }
 
-        var sources = string.Join(
-            ", ",
-            duplicateOutputPath.Select(static page => $"'{page.SourceIdentifier}'").Distinct(StringComparer.OrdinalIgnoreCase));
-
-        throw new InvalidOperationException(
-            $"Static generation produced duplicate output path '{duplicateOutputPath.Key}' from {sources}. Each page must resolve to a unique output path.");
+        var outputs = pages.Select(static page => page.OutputRelativePath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var page in pages)
+        {
+            var directory = Path.GetDirectoryName(page.OutputRelativePath);
+            while (!string.IsNullOrEmpty(directory))
+            {
+                if (outputs.Contains(directory))
+                {
+                    throw new InvalidOperationException(
+                        $"Page output '{page.OutputRelativePath}' requires directory '{directory}', which is also a page output file.");
+                }
+                directory = Path.GetDirectoryName(directory);
+            }
+        }
     }
 }

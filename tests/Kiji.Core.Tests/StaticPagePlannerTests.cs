@@ -39,7 +39,7 @@ public sealed class StaticPagePlannerTests
     {
         var template = $"/posts/{segment}/";
 
-        var (routePath, outputRelativePath) = StaticPageDefinition.Create(template).BindPath();
+        var (routePath, outputRelativePath) = StaticPageDefinition.Create(template).BindPath(new Dictionary<string, string>());
 
         Assert.Equal(template, routePath);
         Assert.Equal(Path.Combine("posts", directory, "index.html"), outputRelativePath);

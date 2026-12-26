@@ -2,6 +2,7 @@ using Kiji.Generation;
 using Kiji.Images;
 using Kiji.Paths;
 using Kiji.Rendering;
+using Kiji.Routing;
 using Kiji.StaticAssets;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -265,7 +266,7 @@ internal sealed class DevServer(SiteEngine app, ResolvedSitePaths options, DevSe
                             else
                             {
                                 status = StatusCodes.Status404NotFound;
-                                snapshot.PagesByRoute.TryGetValue("/404.html", out page);
+                                snapshot.PagesByRoute.TryGetValue(StaticPageDefinition.NotFoundRoutePath, out page);
                             }
                         }
                         if (redirect is null && page is null) { context.Response.StatusCode = status; return; }

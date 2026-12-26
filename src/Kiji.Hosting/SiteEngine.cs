@@ -21,8 +21,6 @@ namespace Kiji.Hosting;
 
 internal sealed class SiteEngine
 {
-    private const string NotFoundOutputPath = "404.html";
-
     private readonly ContentRuntime _runtime;
     private readonly IHostEnvironment _environment;
     private readonly IConfiguration _configuration;
@@ -380,13 +378,8 @@ internal sealed class SiteEngine
             throw new InvalidOperationException(
                 $"Not-found component '{_notFoundComponentType.FullName}' can declare at most one '@page' route template.");
         }
-        var overridden = StaticPageDefinition.Create(
-            "/404.html",
-            routePathOverride: "/404.html",
-            outputRelativePathOverride: NotFoundOutputPath);
-
         return [.. discovered.Where(page => page.ComponentType != _notFoundComponentType),
-            new PageDiscovery.DiscoveredPage(overridden.SourceIdentifier, _notFoundComponentType, overridden)];
+            new PageDiscovery.DiscoveredPage(_notFoundComponentType, StaticPageDefinition.NotFound)];
     }
 
     private async Task RenderPageAsync(
@@ -456,7 +449,7 @@ internal sealed class SiteEngine
         return new SiteOutputContext(
             SiteInfo,
             [.. snapshot.Pages
-                .Where(static page => !string.Equals(page.OutputRelativePath, NotFoundOutputPath, StringComparison.OrdinalIgnoreCase))
+                .Where(static page => !string.Equals(page.OutputRelativePath, StaticPageDefinition.NotFoundOutputPath, StringComparison.OrdinalIgnoreCase))
                 .Select(static page => new SitePageInfo(page.RoutePath.TrimStart('/'), page.OutputRelativePath))],
             ServiceProvider);
     }

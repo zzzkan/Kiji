@@ -10,15 +10,13 @@ internal static class PageDiscovery
     private static readonly ConcurrentDictionary<Type, Dictionary<string, ComponentParameter>> ParameterCache = new();
     private static readonly ConcurrentDictionary<Type, IReadOnlyList<DiscoveredPage>> TypeCache = new();
 
-    internal sealed record DiscoveredPage(
-        string SourceIdentifier,
-        Type ComponentType,
-        StaticPageDefinition PageDefinition);
+    internal sealed record DiscoveredPage(Type ComponentType, StaticPageDefinition PageDefinition)
+    {
+        internal string SourceIdentifier => PageDefinition.SourceIdentifier;
+    }
 
     public static IReadOnlyList<DiscoveredPage> FromAssembly(Assembly assembly)
     {
-        ArgumentNullException.ThrowIfNull(assembly);
-
         return AssemblyCache.GetOrAdd(assembly, static assembly => ScanAssembly(assembly));
     }
 
@@ -43,36 +41,20 @@ internal static class PageDiscovery
         TypeCache.Clear();
     }
 
-    private static List<DiscoveredPage> ScanAssembly(Assembly assembly)
+    private static IReadOnlyList<DiscoveredPage> ScanAssembly(Assembly assembly)
     {
-        var pages = new List<DiscoveredPage>();
-        foreach (var type in assembly.ExportedTypes)
-        {
-            if (type is not { IsClass: true, IsAbstract: false } || !typeof(IComponent).IsAssignableFrom(type))
-            {
-                continue;
-            }
-
-            foreach (var attribute in type.GetCustomAttributes<RouteAttribute>(inherit: false))
-            {
-                pages.Add(CreateDiscoveredPage(attribute.Template, type));
-            }
-        }
-
-        return pages;
+        return [.. assembly.ExportedTypes.Where(IsPageComponent).SelectMany(DeclaredPages)];
     }
 
     internal static IReadOnlyList<DiscoveredPage> FromType(Type pageType)
     {
-        if (pageType is not { IsClass: true, IsAbstract: false } || !typeof(IComponent).IsAssignableFrom(pageType))
+        if (!IsPageComponent(pageType))
         {
             throw new InvalidOperationException(
                 $"Type '{pageType.FullName}' is not a routable Razor component. Only non-abstract classes implementing '{nameof(IComponent)}' can be pages.");
         }
 
-        return TypeCache.GetOrAdd(pageType, static type => EnsureUniqueRoutes(
-            [.. type.GetCustomAttributes<RouteAttribute>(inherit: false)
-                .Select(attribute => CreateDiscoveredPage(attribute.Template, type))]));
+        return TypeCache.GetOrAdd(pageType, static type => EnsureUniqueRoutes([.. DeclaredPages(type)]));
     }
 
     internal static IReadOnlyList<DiscoveredPage> EnsureUniqueRoutes(IReadOnlyList<DiscoveredPage> pages)
@@ -88,18 +70,14 @@ internal static class PageDiscovery
         return pages;
     }
 
-    private static DiscoveredPage CreateDiscoveredPage(
-        string routeTemplate,
-        Type componentType)
+    private static bool IsPageComponent(Type type)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(routeTemplate);
-        ArgumentNullException.ThrowIfNull(componentType);
+        return type is { IsClass: true, IsAbstract: false } && typeof(IComponent).IsAssignableFrom(type);
+    }
 
-        var pageDefinition = StaticPageDefinition.Create(routeTemplate);
-
-        return new DiscoveredPage(
-            pageDefinition.SourceIdentifier,
-            componentType,
-            pageDefinition);
+    private static IEnumerable<DiscoveredPage> DeclaredPages(Type type)
+    {
+        return type.GetCustomAttributes<RouteAttribute>(inherit: false)
+            .Select(attribute => new DiscoveredPage(type, StaticPageDefinition.Create(attribute.Template)));
     }
 }

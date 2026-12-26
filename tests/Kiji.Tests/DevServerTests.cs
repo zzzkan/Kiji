@@ -201,7 +201,7 @@ public sealed class DevServerTests : IAsyncDisposable
     [Fact]
     public async Task Serve_ContentChangeBroadcastsReloadAndServesUpdatedContent()
     {
-        using var logs = new StringWriter();
+        using var logs = new StatusLog();
         var (baseAddress, devServer) = await StartServerAsync(logs);
         await using (devServer)
         {
@@ -224,7 +224,7 @@ public sealed class DevServerTests : IAsyncDisposable
             var updatedHtml = await client.GetStringAsync(new Uri(baseAddress, "/blog/hello-world/"));
             Assert.Contains("<h1>Hello Updated</h1>", updatedHtml, StringComparison.Ordinal);
 
-            var output = logs.ToString();
+            var output = await logs.WaitForAsync("Reloaded 1 browser client(s).", timeout.Token);
             Assert.Contains(output.Split('\n'), line => line.Contains("Content ", StringComparison.Ordinal)
                 && line.Contains("hello-world.md", StringComparison.Ordinal));
             Assert.Contains("Reloaded 1 browser client(s).", output, StringComparison.Ordinal);
@@ -375,7 +375,7 @@ public sealed class DevServerTests : IAsyncDisposable
     {
         await File.WriteAllTextAsync(Path.Combine(_staticDir, "site.css"), "body { color: black; }");
 
-        using var logs = new StringWriter();
+        using var logs = new StatusLog();
         var (baseAddress, devServer) = await StartServerAsync(logs);
         await using (devServer)
         {
@@ -398,7 +398,7 @@ public sealed class DevServerTests : IAsyncDisposable
             Assert.Equal(loads, _contentLoads);
             Assert.Contains("color: red", await client.GetStringAsync(new Uri(baseAddress, "/site.css")), StringComparison.Ordinal);
 
-            var output = logs.ToString();
+            var output = await logs.WaitForAsync("Reloaded 1 browser client(s).", timeout.Token);
             Assert.Contains(output.Split('\n'), line => line.Contains("Static asset ", StringComparison.Ordinal)
                 && line.Contains("site.css", StringComparison.Ordinal));
             Assert.Contains("Reloaded 1 browser client(s).", output, StringComparison.Ordinal);

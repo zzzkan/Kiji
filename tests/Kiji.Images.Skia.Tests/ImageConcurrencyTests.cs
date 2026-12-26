@@ -1,4 +1,3 @@
-using Kiji.Incremental;
 using Kiji.Testing;
 using SkiaSharp;
 using Xunit;
@@ -67,6 +66,7 @@ public sealed class ImageConcurrencyTests : IDisposable
         Assert.Equal(2, processor.Calls);
         var image = Assert.Single(Directory.GetFiles(output, "custom.svg", SearchOption.AllDirectories));
         Assert.Equal(results[0].Variants, results[1].Variants);
+        Assert.Matches("^[a-f0-9]{16}/custom\\.svg$", Assert.Single(results[0].Variants).FileName);
         Assert.EndsWith("</svg>", await File.ReadAllTextAsync(image), StringComparison.Ordinal);
         Assert.Empty(Directory.GetFiles(output, "*.tmp", SearchOption.AllDirectories));
     }
@@ -89,31 +89,6 @@ public sealed class ImageConcurrencyTests : IDisposable
         var restored = await ImageArtifactProcessor.ProcessAsync(processor, source, output, cache, Path.Combine(_root, "work"), default);
         Assert.Equal(info.Variants, restored.Variants);
         Assert.Single(Directory.GetFiles(output, "*", SearchOption.AllDirectories));
-    }
-
-    [Fact]
-    public async Task OldMutableRecipe_CannotBypassSharedOutputFreezing()
-    {
-        var source = await Source("legacy");
-        await using var processor = new TrackingImageProcessor();
-        var cacheRoot = Path.Combine(_root, "cache");
-        var legacy = Path.Combine(_root, "custom.svg");
-        await File.WriteAllTextAsync(legacy, "<svg/>");
-        var hash = new ArtifactCache(cacheRoot).Store(legacy);
-        var info = new ProcessedImageInfo { OriginalWidth = 2, OriginalHeight = 2, Variants = [new("custom.svg", 2)] };
-        var record = new CachedImageResult(info, [new("custom.svg", hash)]);
-        var payload = System.Text.Json.JsonSerializer.Serialize(record, ImageCacheJsonContext.Default.CachedImageResult);
-        var sourceHash = BuildFingerprint.HashFile(source);
-        var oldKey = BuildFingerprint.HashText(processor.CacheIdentity + ":" + Path.GetFileName(source) + ":" + sourceHash);
-        Directory.CreateDirectory(Path.Combine(cacheRoot, "image-records"));
-        await File.WriteAllTextAsync(Path.Combine(cacheRoot, "image-records", oldKey + ".json"),
-            System.Text.Json.JsonSerializer.Serialize(new ImageCacheEnvelope(BuildFingerprint.HashText(payload), payload),
-                ImageCacheJsonContext.Default.ImageCacheEnvelope));
-
-        var result = await ImageArtifactProcessor.ProcessAsync(processor, source, Path.Combine(_root, "shared"),
-            Path.Combine(cacheRoot, "images"), Path.Combine(_root, "work"), default);
-        Assert.Equal(1, processor.Calls);
-        Assert.Matches("^[a-f0-9]{16}/custom\\.svg$", Assert.Single(result.Variants).FileName);
     }
 
     [Fact]

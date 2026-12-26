@@ -33,8 +33,8 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
     private SiteSnapshot? _snapshot;
     private Timer? _debounceTimer;
     private WebApplication? _webApplication;
-    private Task? _warmupTask;
-    private Task? _diagnosticsRelay;
+    private Task _warmupTask = Task.CompletedTask;
+    private Task _diagnosticsRelay = Task.CompletedTask;
     private SharedRenderLifetime? _sharedRenders;
     private bool _disposed;
     private Task _refreshTask = Task.CompletedTask;
@@ -96,7 +96,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         var web = builder.Build();
         _webApplication = web;
         _serverStopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, web.Lifetime.ApplicationStopping);
-        _sharedRenders = new SharedRenderLifetime(_serverStopping.Token, CancellationToken.None);
+        _sharedRenders = new SharedRenderLifetime(_serverStopping.Token);
 
         web.UseSiteBasePath(pathBase);
         web.UseRouting();
@@ -147,12 +147,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
                 web.Use((context, next) => StaticAssetRequestHandler.HandleAsync(context, next, files));
                 web.MapStaticAssets(options.AssetEndpointsPath);
             }
-            web.UseStaticFiles(new StaticFileOptions
-            {
-                FileProvider = builder.Environment.WebRootFileProvider,
-                ServeUnknownFileTypes = true,
-                OnPrepareResponse = static context => context.Context.Response.Headers.CacheControl = "no-store",
-            });
+            ServeFiles(web, builder.Environment.WebRootFileProvider);
             foreach (var root in assets.ContentRoots.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
             {
                 var filter = new StaticAssetWatchFilter(root, assets);
@@ -160,12 +155,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
             }
         }
 
-        web.UseStaticFiles(new StaticFileOptions
-        {
-            FileProvider = new PhysicalFileProvider(options.OutputDirectory),
-            ServeUnknownFileTypes = true,
-            OnPrepareResponse = static context => context.Context.Response.Headers.CacheControl = "no-store",
-        });
+        ServeFiles(web, new PhysicalFileProvider(options.OutputDirectory));
 
         web.Use(async (context, next) =>
         {
@@ -212,6 +202,16 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         return web;
     }
 
+    private static void ServeFiles(WebApplication web, IFileProvider files)
+    {
+        web.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = files,
+            ServeUnknownFileTypes = true,
+            OnPrepareResponse = static context => context.Context.Response.Headers.CacheControl = "no-store",
+        });
+    }
+
     internal static Task NotifyCodeUpdated()
     {
         return Task.WhenAll(ActiveServers.Keys.Select(static server => server.ReloadAfterCodeUpdateAsync()));
@@ -256,15 +256,8 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         if (_sharedRenders is not null) { await _sharedRenders.DisposeAsync(); }
         if (_webApplication is not null) { await _webApplication.DisposeAsync(); }
 
-        if (_warmupTask is not null)
-        {
-            await _warmupTask;
-        }
-
-        if (_diagnosticsRelay is not null)
-        {
-            await _diagnosticsRelay;
-        }
+        await _warmupTask;
+        await _diagnosticsRelay;
         _serverStopping?.Dispose();
     }
 
@@ -364,12 +357,6 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
 
     private SiteSnapshot GetSnapshot()
     {
-        var snapshot = _snapshot;
-        if (snapshot is not null)
-        {
-            return snapshot;
-        }
-
         lock (_snapshotLock)
         {
             return _snapshot ??= app.CreateSnapshot();
@@ -572,7 +559,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
                 foreach (var path in _sharedRenders.Outputs) { _retiredImages.Add(path); }
                 app.InvalidateContent();
                 _snapshot = null;
-                _sharedRenders = new SharedRenderLifetime(_serverStopping!.Token, CancellationToken.None);
+                _sharedRenders = new SharedRenderLifetime(_serverStopping!.Token);
             }
             CollectRetiredImages();
             RefreshLinkedWatchers();

@@ -38,7 +38,7 @@ public sealed class MarkdownCancellationTests
     [Fact]
     public async Task SharedRender_RequestCancellationLeavesOtherWaiterAndProducerAlive()
     {
-        await using var lifetime = new SharedRenderLifetime(default, default);
+        await using var lifetime = new SharedRenderLifetime(default);
         using var request = new CancellationTokenSource();
         var started = Signal();
         var release = Signal();

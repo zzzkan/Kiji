@@ -11,9 +11,9 @@ internal sealed class SharedRenderLifetime : IAsyncDisposable
     internal void AddOutput(string path) { lock (_gate) { _outputs.Add(path); } }
     internal string[] Outputs { get { lock (_gate) { return [.. _outputs]; } } }
 
-    internal SharedRenderLifetime(CancellationToken runToken, CancellationToken stoppingToken)
+    internal SharedRenderLifetime(CancellationToken stoppingToken)
     {
-        _stopping = CancellationTokenSource.CreateLinkedTokenSource(runToken, stoppingToken);
+        _stopping = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         Token = _stopping.Token;
     }
 

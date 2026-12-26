@@ -32,7 +32,6 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
     private readonly List<WatchedChange> _pendingChanges = [];
     private SiteSnapshot? _snapshot;
     private Timer? _debounceTimer;
-    private volatile bool _contentChanged;
     private WebApplication? _webApplication;
     private Task? _warmupTask;
     private Task? _diagnosticsRelay;
@@ -453,8 +452,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
             if (affected is null) { return; }
 
             if (args.ChangeType is WatcherChangeTypes.Changed && Directory.Exists(args.FullPath)) { return; }
-            ScheduleReload(CreateWatchedChange(affected.Source, args.ChangeType, args.FullPath, oldPath),
-                affected.Source is not WatchedPathSource.Static);
+            ScheduleReload(CreateWatchedChange(affected.Source, args.ChangeType, args.FullPath, oldPath));
         }
 
         watcher.Changed += HandleChange;
@@ -467,8 +465,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
             foreach (var input in inputs)
             {
                 if (exception is not null) { _reporter.WatcherError(input.Source, input.Path, exception); }
-                ScheduleReload(CreateWatchedChange(input.Source, WatcherChangeTypes.Changed, input.Path),
-                    input.Source is not WatchedPathSource.Static);
+                ScheduleReload(CreateWatchedChange(input.Source, WatcherChangeTypes.Changed, input.Path));
             }
         };
         try
@@ -479,7 +476,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         catch { watcher.Dispose(); throw; }
     }
 
-    private void ScheduleReload(WatchedChange change, bool contentChanged)
+    private void ScheduleReload(WatchedChange change)
     {
         lock (_snapshotLock)
         {
@@ -488,7 +485,6 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
                 return;
             }
 
-            _contentChanged |= contentChanged;
             _pendingChanges.Add(change);
             _debounceTimer ??= new Timer(_ => OnDebounceElapsed(), state: null, Timeout.Infinite, Timeout.Infinite);
             _debounceTimer.Change(DebounceMilliseconds, Timeout.Infinite);
@@ -509,9 +505,8 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
             changes = DeduplicateChanges(_pendingChanges);
             _pendingChanges.Clear();
 
-            if (_contentChanged)
+            if (changes.Exists(static change => change.Source is WatchedPathSource.Content))
             {
-                _contentChanged = false;
                 QueueContentRefresh();
             }
         }
@@ -524,11 +519,10 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         return [.. changes
             .GroupBy(static change => change.FullPath, pathComparer)
-            .Select(static group =>
+            .Select(static group => group.Last() with
             {
-                var latest = group.Last();
-                var preferredSource = group.MinBy(static change => GetSourcePriority(change.Source))!.Source;
-                return latest with { Source = preferredSource };
+                Source = group.Any(static change => change.Source is WatchedPathSource.Content)
+                    ? WatchedPathSource.Content : WatchedPathSource.Static,
             })];
     }
 
@@ -563,16 +557,6 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         }
 
         return fullPath;
-    }
-
-    private static int GetSourcePriority(WatchedPathSource source)
-    {
-        return source switch
-        {
-            WatchedPathSource.Content => 0,
-            WatchedPathSource.Static => 1,
-            _ => throw new InvalidOperationException($"Unknown watched path source '{source}'."),
-        };
     }
 
     private void QueueContentRefresh()

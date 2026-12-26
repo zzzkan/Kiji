@@ -15,9 +15,7 @@ internal sealed class TestSiteHost(IHost host) : IAsyncDisposable
     internal SiteInfo SiteInfo => Engine.SiteInfo;
     internal SiteSnapshot CreateSnapshot() => Engine.CreateSnapshot();
     internal void InvalidateContent() => Engine.InvalidateContent();
-    internal void UseAssetResources(AssetResources resources) => Engine.UseAssetResources(resources);
-    internal Task<string> RenderPageAsync(Kiji.Rendering.PageRenderRequest request, CancellationToken token,
-        Kiji.Rendering.SharedRenderLifetime? sharedRenders = null) => Engine.RenderPageAsync(request, token, sharedRenders);
+    internal Task<string> RenderPageAsync(PageRenderRequest request, CancellationToken token) => Engine.RenderPageAsync(request, token);
 
     internal Task PublishAsync(string output, CancellationToken token = default)
     {

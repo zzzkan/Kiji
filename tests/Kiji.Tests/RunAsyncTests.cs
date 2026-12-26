@@ -17,7 +17,6 @@ public sealed class RunAsyncTests : IDisposable
 
     public RunAsyncTests()
     {
-        Directory.CreateDirectory(Path.Combine(_testDir, "content"));
         Directory.CreateDirectory(Path.Combine(_testDir, "static"));
         File.WriteAllText(Path.Combine(_testDir, "static", "keep.css"), "body{}");
     }

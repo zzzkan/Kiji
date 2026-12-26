@@ -1,3 +1,4 @@
+using System.Net;
 using Kiji.Images;
 using Kiji.Images.Skia;
 using Kiji.Incremental;
@@ -1493,9 +1494,8 @@ public sealed class IncrementalBuildTests : IDisposable
             Assert.Equal(expectedCount, count);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             using var socket = await served.ConnectReloadAsync(timeout.Token);
-            var reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
             await WritePostAsync(root, "stable", "Image", $"Saved {start}.\n\n![Image](source.png)");
-            await reload;
+            await socket.ReceiveAsync(new byte[64], timeout.Token);
             var saved = await served.Client.GetStringAsync(basePath + "md/stable/");
             Assert.Contains($"Saved {start}.", saved, StringComparison.Ordinal);
             Assert.Equal(ImageSource(first), ImageSource(saved));
@@ -1597,61 +1597,28 @@ public sealed class IncrementalBuildTests : IDisposable
             var original = await served.Client.GetByteArrayAsync(first);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             using var socket = await served.ConnectReloadAsync(timeout.Token);
-            var reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
-            async Task<string> ReloadedPageAsync(Func<System.Net.HttpStatusCode, string, bool> matches)
+            async Task<string> ReloadedImageAsync(string previous)
             {
                 while (true)
                 {
-                    await reload;
+                    await socket.ReceiveAsync(new byte[64], timeout.Token);
                     using var response = await served.Client.GetAsync(basePath + "md/stable/", timeout.Token);
-                    var body = await response.Content.ReadAsStringAsync(timeout.Token);
-                    if (matches(response.StatusCode, body)) { return body; }
-                    reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
+                    var image = ImageSource(await response.Content.ReadAsStringAsync(timeout.Token));
+                    if (response.StatusCode == HttpStatusCode.OK && image != previous) { return image; }
                 }
             }
             TestImages.WritePng(source, 32, 32, SKColors.Blue);
-            var updated = ImageSource(await ReloadedPageAsync((status, body) =>
-                status == System.Net.HttpStatusCode.OK && ImageSource(body) != first));
-            Assert.NotEqual(first, updated);
+            var updated = await ReloadedImageAsync(first);
             Assert.Equal(updated, ImageSource(await served.Client.GetStringAsync(basePath + "md/changing/")));
             var updatedBytes = await served.Client.GetByteArrayAsync(updated);
             Assert.NotEqual(original, updatedBytes);
 
-            reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
             File.Move(source, Path.Combine(contentSite, "content", "renamed.png"));
             await WritePostAsync(contentSite, "stable", "Image", "![image](renamed.png)");
             await WritePostAsync(contentSite, "changing", "Other image", "![image](renamed.png)");
-            var renamed = ImageSource(await ReloadedPageAsync((status, body) =>
-                status == System.Net.HttpStatusCode.OK && ImageSource(body) != updated));
-            Assert.NotEqual(updated, renamed);
+            var renamed = await ReloadedImageAsync(updated);
             Assert.Equal(renamed, ImageSource(await served.Client.GetStringAsync(basePath + "md/changing/")));
             Assert.Equal(updatedBytes, await served.Client.GetByteArrayAsync(renamed));
-            if (rootKind == "linked")
-            {
-                var replacement = CreateSiteRoot("retargeted-content");
-                await WritePostAsync(replacement, "stable", "Retargeted", "Retargeted body.\n\n![image](source.png)");
-                File.Copy(Path.Combine(contentSite, "content", "renamed.png"), Path.Combine(replacement, "content", "source.png"));
-                reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
-                Directory.Delete(directory);
-                Directory.CreateSymbolicLink(directory, Path.Combine(replacement, "content"));
-                await ReloadedPageAsync((status, body) => status == System.Net.HttpStatusCode.OK && body.Contains("Retargeted body.", StringComparison.Ordinal));
-                reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
-                await WritePostAsync(replacement, "stable", "Retargeted edit", "Retargeted edit body.\n\n![image](source.png)");
-                await ReloadedPageAsync((status, body) => status == System.Net.HttpStatusCode.OK && body.Contains("Retargeted edit body.", StringComparison.Ordinal));
-                reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
-                var oldTarget = Path.Combine(replacement, "old-content");
-                Directory.Move(Path.Combine(replacement, "content"), oldTarget);
-                var missing = await ReloadedPageAsync((status, _) => status == System.Net.HttpStatusCode.InternalServerError);
-                Assert.Contains("Contents directory not found", missing, StringComparison.Ordinal);
-                reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
-                Directory.CreateDirectory(Path.Combine(replacement, "content"));
-                File.Copy(Path.Combine(oldTarget, "source.png"), Path.Combine(replacement, "content", "source.png"));
-                await WritePostAsync(replacement, "stable", "Replaced target", "Replaced target body.\n\n![image](source.png)");
-                await ReloadedPageAsync((status, body) => status == System.Net.HttpStatusCode.OK && body.Contains("Replaced target body.", StringComparison.Ordinal));
-                reload = socket.ReceiveAsync(new ArraySegment<byte>(new byte[64]), timeout.Token);
-                await WritePostAsync(replacement, "stable", "Replaced target edit", "Replaced target edit body.\n\n![image](source.png)");
-                await ReloadedPageAsync((status, body) => status == System.Net.HttpStatusCode.OK && body.Contains("Replaced target edit body.", StringComparison.Ordinal));
-            }
             await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, null, timeout.Token);
         }
         before.AssertMatches(Path.Combine(root, ".kiji", "cache"));
@@ -1659,6 +1626,49 @@ public sealed class IncrementalBuildTests : IDisposable
         {
             Assert.Equal(entry.LastWriteTimeUtc, File.GetLastWriteTimeUtc(Path.Combine(root, ".kiji", "cache", path)));
         }
+    }
+
+    [Fact]
+    public async Task DevelopmentContent_FollowsARetargetedLinkAndAReplacedTarget()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
+        var root = CreateSiteRoot("dev-linked-content");
+        var link = Path.Combine(root, "linked-content");
+        Directory.CreateSymbolicLink(link, Path.Combine(CreateSiteRoot("original-content"), "content"));
+        await using var app = CreateBuilder(root, directory: link, serve: true).BuildSite();
+        await using var served = await app.ServeAsync();
+        Assert.Contains("Stable body.", await served.Client.GetStringAsync("/md/stable/"), StringComparison.Ordinal);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var socket = await served.ConnectReloadAsync(timeout.Token);
+        async Task<HttpStatusCode> ReloadedStatusAsync(string text)
+        {
+            while (true)
+            {
+                await socket.ReceiveAsync(new byte[64], timeout.Token);
+                using var response = await served.Client.GetAsync("/md/stable/", timeout.Token);
+                var body = await response.Content.ReadAsStringAsync(timeout.Token);
+                if (body.Contains(text, StringComparison.Ordinal)) { return response.StatusCode; }
+            }
+        }
+
+        var replacement = CreateSiteRoot("retargeted-content");
+        var target = Path.Combine(replacement, "content");
+        TestImages.WritePng(Path.Combine(target, "source.png"), 32, 32, SKColors.Red);
+        await WritePostAsync(replacement, "stable", "Retargeted", "Retargeted body.\n\n![image](source.png)");
+        Directory.Delete(link);
+        Directory.CreateSymbolicLink(link, target);
+        Assert.Equal(HttpStatusCode.OK, await ReloadedStatusAsync("Retargeted body."));
+        await WritePostAsync(replacement, "stable", "Retargeted edit", "Retargeted edit body.\n\n![image](source.png)");
+        Assert.Equal(HttpStatusCode.OK, await ReloadedStatusAsync("Retargeted edit body."));
+
+        Directory.Move(target, Path.Combine(replacement, "old-content"));
+        Assert.Equal(HttpStatusCode.InternalServerError, await ReloadedStatusAsync("Contents directory not found"));
+        Directory.CreateDirectory(target);
+        TestImages.WritePng(Path.Combine(target, "source.png"), 32, 32, SKColors.Red);
+        await WritePostAsync(replacement, "stable", "Replaced target", "Replaced target body.\n\n![image](source.png)");
+        Assert.Equal(HttpStatusCode.OK, await ReloadedStatusAsync("Replaced target body."));
+        await WritePostAsync(replacement, "stable", "Replaced target edit", "Replaced target edit body.\n\n![image](source.png)");
+        Assert.Equal(HttpStatusCode.OK, await ReloadedStatusAsync("Replaced target edit body."));
     }
 
     [Fact]

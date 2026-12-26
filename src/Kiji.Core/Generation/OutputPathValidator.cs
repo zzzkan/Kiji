@@ -28,7 +28,7 @@ internal static class OutputPathValidator
         }
 
         ValidateInputs(output, new[] { options.ImageCacheDirectory, cachePath, Path.Combine(siteRoot, ".git") }
-            .OfType<string>().Concat(assets.DiscoveryRoots).Concat(inputPaths));
+            .OfType<string>().Concat(assets.DiscoveryPatterns.Select(static pattern => pattern.Root)).Concat(inputPaths));
     }
 
     internal static InvalidOperationException CreateContainsGitException(string output, string relativePath) =>

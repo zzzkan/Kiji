@@ -51,7 +51,7 @@ internal sealed class SiteEngine(IServiceProvider services, SiteExecutionPaths p
         var codeIdentity = Task.Run(() => CodeIdentity.Collect(_codeAssemblies), CancellationToken.None);
         var cache = new BuildCache(Paths.ResolveCachePath());
         var previousManifest = Task.Run(() => cache.LoadManifest(cancellationToken), CancellationToken.None);
-        var baseUrl = options.AssetManifestPath is null ? null : SiteInfo.BaseUrl;
+        var baseUrl = SiteInfo.BaseUrl;
         var assetsLoaded = Task.Run(() =>
         {
             var manifest = options.AssetManifestPath is null ? new StaticAssetManifest { Assets = [] }

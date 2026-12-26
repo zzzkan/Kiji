@@ -34,7 +34,7 @@ public sealed class StaticAssetWatchFilterTests : IDisposable
         var initialDirectory = Path.Combine(_root, "initial");
         Directory.CreateDirectory(initialDirectory);
         File.WriteAllText(Path.Combine(initialDirectory, "site.css"), "initial");
-        var filter = new StaticAssetWatchFilter(_root, StaticAssetManifest.Load(manifestPath));
+        var filter = new StaticAssetWatchFilter(_root, StaticAssetManifest.Load(manifestPath, null, new Uri("https://example.com/")));
         Directory.Delete(initialDirectory, recursive: true);
         Assert.True(filter.AffectsAsset(initialDirectory));
         Assert.False(filter.AffectsAsset(Path.Combine(_root, "Card.razor")));

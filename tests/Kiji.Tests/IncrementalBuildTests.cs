@@ -363,7 +363,7 @@ public sealed class IncrementalBuildTests : IDisposable
         {
             var output = Generation.OutputTree.Open(options, previous: null, new Dictionary<string, string>(),
                 Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
-            var files = await output.SyncStaticFilesAsync(StaticAssetManifest.Load(catalogPath).Assets);
+            var files = await output.SyncStaticFilesAsync(StaticAssetManifest.Load(catalogPath, null, TestArticleContents.CreateSiteInfo().BaseUrl).Assets);
             output.Reconcile(new BuildManifest { StaticFiles = files });
         }
         await Sync();

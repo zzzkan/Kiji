@@ -123,7 +123,7 @@ internal sealed class SiteEngine
         using var artifactCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var pagesRendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var independentArtifacts = WriteArtifactsAsync(artifactPaths, artifactContext, independentOfPages: true,
-            artifactCancellation.Token, pagesRendered.Task);
+            pagesRendered.Task, artifactCancellation.Token);
 
         IReadOnlyList<string> codeDependencies;
         IncrementalBuildPlan plan;
@@ -180,7 +180,7 @@ internal sealed class SiteEngine
         try
         {
             await independentArtifacts;
-            await WriteArtifactsAsync(artifactPaths, artifactContext, independentOfPages: false, cancellationToken);
+            await WriteArtifactsAsync(artifactPaths, artifactContext, independentOfPages: false, pagesRendered.Task, cancellationToken);
         }
         catch
         {
@@ -488,7 +488,7 @@ internal sealed class SiteEngine
     }
 
     private async Task WriteArtifactsAsync(string[] paths, SiteOutputContext? context, bool independentOfPages,
-        CancellationToken cancellationToken, Task? pagesRendered = null)
+        Task pagesRendered, CancellationToken cancellationToken)
     {
         for (var i = 0; i < _artifacts.Length; i++)
         {
@@ -504,7 +504,7 @@ internal sealed class SiteEngine
             }
 
             var fullPath = paths[i];
-            await artifact.WriteFileAsync(fullPath, context!, cancellationToken, pagesRendered);
+            await artifact.WriteFileAsync(fullPath, context!, pagesRendered, cancellationToken);
             BuildLogger.ArtifactGenerated(fullPath);
         }
     }

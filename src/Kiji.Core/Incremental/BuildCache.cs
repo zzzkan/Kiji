@@ -3,13 +3,13 @@ using System.Text.Json;
 
 namespace Kiji.Incremental;
 
-internal sealed class BuildCache(string directory)
+internal sealed class BuildCache(string directory, string workDirectory)
 {
     private readonly string _manifestPath = Path.Combine(directory, "manifest.json");
 
     internal ArtifactCache Artifacts { get; } = new(directory);
 
-    internal string WorkDirectory { get; } = Path.Combine(directory, "work");
+    internal string WorkDirectory { get; } = workDirectory;
 
     internal BuildManifest? LoadManifest(CancellationToken cancellationToken)
     {

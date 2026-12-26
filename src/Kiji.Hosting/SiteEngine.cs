@@ -46,10 +46,10 @@ internal sealed class SiteEngine(IServiceProvider services, SiteExecutionPaths p
 
         await using var cacheLease = await CacheLease.AcquireAsync(Paths.ResolveCachePath(), cancellationToken);
         var options = _options;
-        ImageArtifactProcessor.ClearWork(Paths.ResolveImageWorkPath(options));
+        ImageArtifactProcessor.ClearWork(options.ImageWorkDirectory);
         cancellationToken.ThrowIfCancellationRequested();
         var codeIdentity = Task.Run(() => CodeIdentity.Collect(_codeAssemblies), CancellationToken.None);
-        var cache = new BuildCache(Paths.ResolveCachePath());
+        var cache = new BuildCache(Paths.ResolveCachePath(), options.ImageWorkDirectory);
         var previousManifest = Task.Run(() => cache.LoadManifest(cancellationToken), CancellationToken.None);
         var baseUrl = SiteInfo.BaseUrl;
         var assetsLoaded = Task.Run(() =>

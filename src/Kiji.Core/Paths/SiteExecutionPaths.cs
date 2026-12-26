@@ -36,13 +36,6 @@ internal sealed class SiteExecutionPaths
         return Path.Combine(ResolveKijiPath(), "cache");
     }
 
-    internal string ResolveImageWorkPath(ResolvedSitePaths options)
-    {
-        return options.ImageCacheDirectory is null
-            ? Path.Combine(ResolveKijiPath(), "dev-work")
-            : Path.Combine(ResolveCachePath(), "work");
-    }
-
     internal ResolvedSitePaths ResolveForPublish(SiteRuntimeMetadata metadata)
     {
         return new ResolvedSitePaths
@@ -52,6 +45,7 @@ internal sealed class SiteExecutionPaths
             ServiceWorkerAssetsManifest = metadata.ServiceWorkerAssetsManifest,
             ServiceWorkerPath = metadata.ServiceWorkerPath,
             ImageCacheDirectory = Path.Combine(ResolveCachePath(), "images"),
+            ImageWorkDirectory = Path.Combine(ResolveCachePath(), "work"),
             AssetManifestPath = FindAssetManifest("staticwebassets.publish.runtime.json"),
             AssetEndpointsPath = FindAssetManifest("staticwebassets.publish.endpoints.json"),
         };
@@ -62,6 +56,7 @@ internal sealed class SiteExecutionPaths
         return new ResolvedSitePaths
         {
             OutputDirectory = Path.Combine(ResolveKijiPath(), "dev-site"),
+            ImageWorkDirectory = Path.Combine(ResolveKijiPath(), "dev-work"),
             AssetManifestPath = FindAssetManifest("staticwebassets.runtime.json"),
             AssetEndpointsPath = FindAssetManifest("staticwebassets.endpoints.json"),
         };

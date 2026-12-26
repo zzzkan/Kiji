@@ -77,7 +77,7 @@ internal sealed class DevServer(SiteEngine app, ResolvedSitePaths options, DevSe
             }
             CollectRetiredImages();
         }
-        ImageArtifactProcessor.ClearWork(app.Paths.ResolveImageWorkPath(options));
+        ImageArtifactProcessor.ClearWork(options.ImageWorkDirectory);
         builder.Configuration.Sources.Insert(0, new MemoryConfigurationSource
         {
             InitialData = [new("AllowedHosts", "localhost;127.0.0.1;[::1]")],

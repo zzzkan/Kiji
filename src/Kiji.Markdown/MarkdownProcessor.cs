@@ -12,7 +12,6 @@ namespace Kiji.Markdown;
 
 internal sealed class MarkdownProcessor(
     ResolvedSitePaths options,
-    SiteExecutionPaths paths,
     SiteInfo site,
     ContentPath contentPaths,
     IImageProcessor imageProcessor,
@@ -21,7 +20,6 @@ internal sealed class MarkdownProcessor(
     private readonly MarkdownPipeline _pipeline = BuildPipeline(contentOptions);
     private readonly ConcurrentBag<PooledMarkdigRenderer> _rendererPool = [];
     private readonly string _outputPath = Path.Combine(options.OutputDirectory, "_images");
-    private readonly string _workDirectory = paths.ResolveImageWorkPath(options);
     private readonly string _basePath = new Uri(site.BaseUrl, "_images/").AbsolutePath;
 
     public async Task<string> ProcessBodyAsync(string filePath, string markdownBody, CancellationToken cancellationToken = default)
@@ -56,7 +54,7 @@ internal sealed class MarkdownProcessor(
         {
             cancellationToken.ThrowIfCancellationRequested();
             var processed = await ImageArtifactProcessor.ProcessAsync(
-                imageProcessor, ResolveSourceFile(filePath, url), _outputPath, options.ImageCacheDirectory, _workDirectory, cancellationToken);
+                imageProcessor, ResolveSourceFile(filePath, url), _outputPath, options.ImageCacheDirectory, options.ImageWorkDirectory, cancellationToken);
 
             foreach (var variant in processed.Variants)
             {

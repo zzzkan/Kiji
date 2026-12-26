@@ -14,7 +14,8 @@ public sealed class StaticSiteGeneratorTests : IDisposable
     public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     private static OutputTree OpenOutput(string directory) => OutputTree.Open(
-        new ResolvedSitePaths { OutputDirectory = directory }, previous: null, new Dictionary<string, string>(), NullLogger.Instance);
+        new ResolvedSitePaths { OutputDirectory = directory, ImageWorkDirectory = directory + "-work" }, previous: null,
+        new Dictionary<string, string>(), NullLogger.Instance);
 
     [Fact]
     public async Task RenderPagesAsync_PageOutputPathEscapingOutputDirectory_Throws()

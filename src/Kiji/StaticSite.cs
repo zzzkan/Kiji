@@ -88,7 +88,6 @@ public static class StaticSite
         builder.Services.AddOptions<MarkdownOptions>();
         builder.Services.AddSingleton(static provider => new MarkdownProcessor(
             provider.GetRequiredService<ResolvedSitePaths>(),
-            provider.GetRequiredService<SiteExecutionPaths>(),
             provider.GetRequiredService<SiteInfo>(),
             provider.GetRequiredService<ContentPath>(),
             provider.GetRequiredService<IImageProcessor>(),

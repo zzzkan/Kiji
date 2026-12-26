@@ -336,7 +336,8 @@ public sealed class MarkdownProcessorTests : IDisposable
         {
             OutputDirectory = _outputDir,
             ImageCacheDirectory = _cacheDir,
-        }, new SiteExecutionPaths(_testDir), site ?? TestArticleContents.CreateSiteInfo(), new ContentPath([_testFilesDir]), imageProcessor ?? new ImageProcessor(), new MarkdownOptions());
+            ImageWorkDirectory = Path.Combine(_testDir, "work"),
+        }, site ?? TestArticleContents.CreateSiteInfo(), new ContentPath([_testFilesDir]), imageProcessor ?? new ImageProcessor(), new MarkdownOptions());
     }
 
     private static Task<string> ProcessFileAsync(MarkdownProcessor processor, string path)

@@ -357,6 +357,7 @@ public sealed class IncrementalBuildTests : IDisposable
         var options = new ResolvedSitePaths
         {
             OutputDirectory = Path.Combine(_testDir, "dist"),
+            ImageWorkDirectory = Path.Combine(_testDir, "work"),
             AssetManifestPath = catalogPath,
         };
         async Task Sync()

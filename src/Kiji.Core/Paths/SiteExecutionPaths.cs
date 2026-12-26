@@ -15,7 +15,7 @@ internal sealed class SiteExecutionPaths
 
     internal static SiteExecutionPaths FromRuntimeMetadata(SiteRuntimeMetadata runtimeMetadata, Assembly entryAssembly)
     {
-        if (runtimeMetadata.ProjectDirectory is not string directory || string.IsNullOrWhiteSpace(directory)
+        if (runtimeMetadata.ProjectDirectory is not { } directory
             || !Path.IsPathFullyQualified(directory) || !Directory.Exists(directory))
         {
             throw new InvalidOperationException(

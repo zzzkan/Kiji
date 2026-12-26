@@ -4,9 +4,7 @@ internal static class PathContainment
 {
     internal static string ResolveUnderRoot(string root, string relativePath, string description)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(description);
 
         if (Path.IsPathFullyQualified(relativePath))
         {

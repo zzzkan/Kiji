@@ -97,7 +97,6 @@ public static class StaticSite
         var options = new StaticSiteOptions();
         builder.Services.AddSingleton(_ => options.SiteInfo ?? throw new InvalidOperationException("Call UseSiteInfo before running the site."));
         options.PageAssemblies.Add(entryAssembly);
-        options.CodeAssemblies.Add(typeof(StaticSite).Assembly);
         var runtime = new ContentRuntime();
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton(runtime);

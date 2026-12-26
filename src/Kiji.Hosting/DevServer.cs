@@ -1,3 +1,4 @@
+using Kiji.Generation;
 using Kiji.Images;
 using Kiji.Paths;
 using Kiji.Rendering;
@@ -14,15 +15,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Kiji.Hosting;
 
-internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder, DevServerStatusReporter reporter) : IAsyncDisposable
+internal sealed class DevServer(SiteEngine app, ResolvedSitePaths options, DevServerStatusReporter reporter) : IAsyncDisposable
 {
     private const string DefaultUrl = "http://127.0.0.1:8080";
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<DevServer, byte> ActiveServers = new();
 
     private readonly LiveReloadHub _hub = new();
-    private readonly WebApplicationBuilder _builder = webBuilder;
-    private readonly DevServerStatusReporter _reporter = reporter;
     private readonly Lock _snapshotLock = new();
     private SiteSnapshot? _snapshot;
     private WebApplication? _webApplication;
@@ -33,13 +32,17 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
     private bool _disposed;
     private Task _refreshTask = Task.CompletedTask;
     private CancellationTokenSource? _serverStopping;
-    private string _imageOutput = null!;
+    private readonly string _imageOutput = Path.Combine(options.OutputDirectory, "_images");
     private readonly HashSet<string> _retiredImages = new(StringComparer.Ordinal);
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("ApiDesign", "RS0030", Justification = "The dev server's watch-style status lines go to the console, as dotnet watch's own do.")]
-    internal static DevServer Create(SiteEngine app, string[] args,
+    internal static async Task<(DevServer DevServer, WebApplication WebApplication)> StartAsync(
+        SiteEngine app, ResolvedSitePaths options, string[] args, CancellationToken cancellationToken,
         DevServerStatusReporter? reporter = null, TextWriter? statusOutput = null, bool? isOutputRedirected = null)
     {
+        _ = app.SiteInfo;
+        OutputPathValidator.ValidateInputs(options.OutputDirectory, app.ContentRoots);
+
         var environment = app.ServiceProvider.GetRequiredService<IHostEnvironment>();
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
@@ -47,18 +50,26 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
             EnvironmentName = environment.EnvironmentName,
             ContentRootPath = environment.ContentRootPath,
         });
-        return new DevServer(app, builder, reporter ?? DevServerStatusReporter.Create(
+        var server = new DevServer(app, options, reporter ?? DevServerStatusReporter.Create(
             builder.Configuration, statusOutput ?? Console.Out,
             isOutputRedirected ?? (statusOutput is not null || Console.IsOutputRedirected)));
+        try
+        {
+            return (server, await server.StartAsync(builder, cancellationToken));
+        }
+        catch
+        {
+            await server.DisposeAsync();
+            throw;
+        }
     }
 
-    internal async Task<WebApplication> StartAsync(ResolvedSitePaths options, CancellationToken cancellationToken)
+    private async Task<WebApplication> StartAsync(WebApplicationBuilder builder, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(options.OutputDirectory);
-        var imageOutput = _imageOutput = Path.Combine(options.OutputDirectory, "_images");
-        if (Directory.Exists(imageOutput))
+        if (Directory.Exists(_imageOutput))
         {
-            foreach (var directory in Directory.EnumerateDirectories(imageOutput))
+            foreach (var directory in Directory.EnumerateDirectories(_imageOutput))
             {
                 foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
                 { _retiredImages.Add(file); }
@@ -66,7 +77,6 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
             CollectRetiredImages();
         }
         ImageArtifactProcessor.ClearWork(app.Paths.ResolveImageWorkPath(options));
-        var builder = _builder;
         builder.Configuration.Sources.Insert(0, new MemoryConfigurationSource
         {
             InitialData = [new("AllowedHosts", "localhost;127.0.0.1;[::1]")],
@@ -138,7 +148,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         });
 
         inputs.AddRange(app.ContentRoots.Select(static root => new WatchedPath(root)));
-        _sources = new SourceWatcher(inputs, _reporter, OnSourcesChanged);
+        _sources = new SourceWatcher(inputs, reporter, OnSourcesChanged);
         _sources.Start();
 
         await web.StartAsync(cancellationToken);
@@ -149,7 +159,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
             web.Configuration[WatchDiagnosticsRelay.ServerKeyKey],
             diagnostics => _hub.ReportDiagnosticsAsync(diagnostics, CancellationToken.None),
             _serverStopping.Token);
-        _reporter.DevServerStarted(
+        reporter.DevServerStarted(
             new Uri(new Uri(web.Urls.First()), app.SiteInfo.BaseUrl.AbsolutePath),
             app.ContentRoots,
             assets?.ContentRoots.Length > 0);
@@ -193,7 +203,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         await _refreshTask;
 
         var reloadedClients = await _hub.BroadcastReloadAsync(CancellationToken.None);
-        _reporter.CodeUpdated(reloadedClients);
+        reporter.CodeUpdated(reloadedClients);
     }
 
     public async ValueTask DisposeAsync()
@@ -361,6 +371,6 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
     {
         await _refreshTask;
         var reloadedClients = await _hub.BroadcastReloadAsync(CancellationToken.None);
-        _reporter.ChangesDetected(changes, reloadedClients);
+        reporter.ChangesDetected(changes, reloadedClients);
     }
 }

@@ -34,7 +34,8 @@ internal sealed class TestSiteHost(IHost host) : IAsyncDisposable
         CancellationToken token, DevServerStatusReporter? reporter = null, TextWriter? statusOutput = null, bool? isOutputRedirected = null)
     {
         ServiceProvider.GetService<IStartupValidator>()?.Validate();
-        return Engine.StartDevServerAsync(args, token, reporter, statusOutput, isOutputRedirected);
+        return DevServer.StartAsync(Engine, ServiceProvider.GetRequiredService<ResolvedSitePaths>(), args, token,
+            reporter, statusOutput, isOutputRedirected);
     }
 
     public ValueTask DisposeAsync() => ((IAsyncDisposable)Host).DisposeAsync();

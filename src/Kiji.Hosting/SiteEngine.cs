@@ -11,7 +11,6 @@ using Kiji.Paths;
 using Kiji.Rendering;
 using Kiji.Routing;
 using Kiji.StaticAssets;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -237,28 +236,6 @@ internal sealed class SiteEngine
 
         var written = rendered.Count(static page => page.Written);
         BuildLogger.PagesGenerated(written, plan.CarriedPages.Count, rendered.Count - written, stopwatch.ElapsedMilliseconds);
-    }
-
-    internal async Task<(DevServer DevServer, WebApplication WebApplication)> StartDevServerAsync(
-        string[] args,
-        CancellationToken cancellationToken,
-        DevServerStatusReporter? reporter = null, TextWriter? statusOutput = null, bool? isOutputRedirected = null)
-    {
-        _ = SiteInfo;
-        var options = _options;
-        OutputPathValidator.ValidateInputs(options.OutputDirectory, ContentRoots);
-
-        var devServer = DevServer.Create(this, args, reporter, statusOutput, isOutputRedirected);
-        try
-        {
-            var web = await devServer.StartAsync(options, cancellationToken);
-            return (devServer, web);
-        }
-        catch
-        {
-            await devServer.DisposeAsync();
-            throw;
-        }
     }
 
     internal async Task<string> RenderPageAsync(PageRenderRequest request, CancellationToken cancellationToken,

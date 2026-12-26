@@ -15,6 +15,7 @@ param(
     [string[]] $Scenarios = @('NoChange', 'ManifestRemoved', 'OneEdited', 'PublishOutputRemoved', 'Fresh')
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'SyntheticConsumer.ps1')
 $rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
 $Repository = [IO.Path]::GetFullPath($Repository)
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $Repository ('artifacts/publish-profile/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N')) }
@@ -22,6 +23,8 @@ $root = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $root) { throw 'Choose a new output directory; previous evidence is never overwritten.' }
 New-Item -ItemType Directory -Path $root | Out-Null
 Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $root 'harness.ps1')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'SyntheticConsumer.ps1') -Destination $root
+Write-BuildIsolation $root
 $ownedPrefix = $root.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
 $dotnet = (Get-Command dotnet).Source
 $variants = @('baseline', 'candidate')
@@ -154,11 +157,8 @@ function Assert-Outputs([string] $scenario, [int] $round) {
 
 $loggerRoot = Join-Path $root 'logger'
 New-Item -ItemType Directory -Path $loggerRoot | Out-Null
-'<Project />' | Set-Content -LiteralPath (Join-Path $loggerRoot 'Directory.Build.props')
-'<Project />' | Set-Content -LiteralPath (Join-Path $loggerRoot 'Directory.Build.targets')
 @'
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
   <ItemGroup><Reference Include="Microsoft.Build.Framework" HintPath="$(MSBuildBinPath)/Microsoft.Build.Framework.dll" Private="false" /></ItemGroup>
 </Project>
 '@ | Set-Content -LiteralPath (Join-Path $loggerRoot 'PublishTiming.csproj')
@@ -172,36 +172,11 @@ if (@([IO.Directory]::GetFiles((Join-Path $corpus 'contents'), '*.md', [IO.Searc
 $provenance = @{}
 foreach ($variant in $variants) {
     $site = Join-Path $root $variant
-    New-Item -ItemType Directory -Path $site | Out-Null
-    foreach ($directory in @('contents', 'wwwroot')) { Copy-Item -LiteralPath (Join-Path $corpus $directory) -Destination (Join-Path $site $directory) -Recurse }
-    $sourceRoot = Join-Path $Repository 'benchmarks/Kiji.SyntheticSite'
-    foreach ($source in Get-ChildItem -LiteralPath $sourceRoot -Filter '*.cs' -File -Recurse | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' -and $_.FullName -notmatch '[\\/]Harness[\\/]' }) {
-        $target = Join-Path $site ([IO.Path]::GetRelativePath($sourceRoot, $source.FullName))
-        New-Item -ItemType Directory -Force -Path ([IO.Path]::GetDirectoryName($target)) | Out-Null
-        Copy-Item -LiteralPath $source.FullName -Destination $target
-    }
+    $package = [IO.Path]::GetFullPath($(if ($variant -eq 'baseline') { $BaselinePackage } else { $CandidatePackage }))
+    New-PackagedSite $Repository $corpus $site $package (Join-Path $root "packages/$variant")
     $definition = Join-Path $site 'SyntheticSiteDefinition.cs'
     if (!(Test-Path -LiteralPath $definition)) { throw 'benchmarks/Kiji.SyntheticSite/SyntheticSiteDefinition.cs is missing; the consumer needs the frozen site definition.' }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PublishEntry.cs') -Destination (Join-Path $site 'Program.cs')
-    '<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup></Project>' | Set-Content -LiteralPath (Join-Path $site 'Directory.Build.props')
-    '<Project />' | Set-Content -LiteralPath (Join-Path $site 'Directory.Build.targets')
-    '<Project><PropertyGroup><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup></Project>' | Set-Content -LiteralPath (Join-Path $site 'Directory.Packages.props')
-    $package = [IO.Path]::GetFullPath($(if ($variant -eq 'baseline') { $BaselinePackage } else { $CandidatePackage }))
-    $feed = Join-Path $site 'feed'
-    New-Item -ItemType Directory -Path $feed | Out-Null
-    $zip = [IO.Compression.ZipFile]::OpenRead($package)
-    try {
-        $entry = @($zip.Entries | Where-Object FullName -Like '*.nuspec')[0]
-        $reader = [IO.StreamReader]::new($entry.Open())
-        try { [xml] $nuspec = $reader.ReadToEnd() } finally { $reader.Dispose() }
-        $version = $nuspec.package.metadata.version
-    } finally { $zip.Dispose() }
-    Copy-Item -LiteralPath $package -Destination (Join-Path $feed "Kiji.$version.nupkg")
-    Get-ChildItem -LiteralPath (Split-Path $package) -Filter "Kiji.Runtime.*.$version.nupkg" | Copy-Item -Destination $feed
-    $feedXml = [Security.SecurityElement]::Escape($feed)
-    $cacheXml = [Security.SecurityElement]::Escape((Join-Path $root "packages/$variant"))
-    "<configuration><packageSources><clear /><add key='local' value='$feedXml' /><add key='nuget' value='https://api.nuget.org/v3/index.json' /></packageSources></configuration>" | Set-Content -LiteralPath (Join-Path $site 'NuGet.Config')
-    "<Project Sdk='Microsoft.NET.Sdk.Razor'><PropertyGroup><OutputType>Exe</OutputType><UseCurrentRuntimeIdentifier>true</UseCurrentRuntimeIdentifier><AssemblyName>Kiji.SyntheticSite</AssemblyName><RootNamespace>Kiji.SyntheticSite</RootNamespace><RestorePackagesPath>$cacheXml</RestorePackagesPath></PropertyGroup><ItemGroup><PackageReference Include='Kiji' Version='$version' /></ItemGroup></Project>" | Set-Content -LiteralPath (Join-Path $site 'Site.csproj')
     $null = Invoke-Dotnet (@('restore', $site) + @(Get-Properties $variant)) (Join-Path $root "$variant-restore.log")
     $provenance[$variant] = @{ Package=$package; SHA256=(Get-FileSha256 $package); Properties=@(Get-Properties $variant); EntrySHA256=(Get-FileSha256 (Join-Path $site 'Program.cs')); SiteDefinitionSHA256=(Get-FileSha256 $definition) }
 }
@@ -296,11 +271,7 @@ if (!$SkipInstrumentationCheck) {
 $summary = foreach ($scenario in $Scenarios) {
     foreach ($variant in $variants) {
         $runs = @($results | Where-Object { $_.Variant -eq $variant -and $_.Scenario -eq $scenario -and $_.Measured })
-        $sorted = @($runs.ElapsedMs | Sort-Object)
-        $middle = [int][math]::Floor($sorted.Count / 2)
-        $median = if ($sorted.Count % 2 -eq 0) {
-            ($sorted[$middle - 1] + $sorted[$middle]) / 2
-        } else { $sorted[$middle] }
+        $elapsed = $runs.ElapsedMs | Measure-Object -Average -Minimum -Maximum
         $meanCategories = @{}
         foreach ($name in @($runs | ForEach-Object { $_.Categories.Keys } | Sort-Object -Unique)) {
             $meanCategories[$name] = ($runs | ForEach-Object { [double] $_.Categories[$name] } | Measure-Object -Average).Average
@@ -310,9 +281,8 @@ $summary = foreach ($scenario in $Scenarios) {
             $phaseMeans[$name] = ($runs | ForEach-Object { @($_.Kiji.Phases | Where-Object Phase -EQ $name | Measure-Object ElapsedMs -Sum).Sum } | Measure-Object -Average).Average
         }
         [pscustomobject]@{
-            Scenario=$scenario; Variant=$variant; MedianMs=$median
-            MeanMs=($runs.ElapsedMs | Measure-Object -Average).Average
-            MinMs=$sorted[0]; MaxMs=$sorted[-1]; MeanCategories=$meanCategories; MeanKijiPhases=$phaseMeans
+            Scenario=$scenario; Variant=$variant; MedianMs=(Get-Median $runs.ElapsedMs)
+            MeanMs=$elapsed.Average; MinMs=$elapsed.Minimum; MaxMs=$elapsed.Maximum; MeanCategories=$meanCategories; MeanKijiPhases=$phaseMeans
             MeanKijiEntryMs=($runs.Kiji.EntryMilliseconds | Measure-Object -Average).Average
             MeanKijiExecMs=($runs.KijiExecMs | Measure-Object -Average).Average
             MeanCompilerInvocations=($runs.CompilerInvocations | Measure-Object -Average).Average

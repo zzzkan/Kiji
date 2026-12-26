@@ -9,6 +9,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'SyntheticConsumer.ps1')
 
 $program = @'
 using Kiji;
@@ -25,9 +26,6 @@ $project = @'
 <Project Sdk="Microsoft.NET.Sdk.Razor">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Kiji.SyntheticSite</AssemblyName>
     <RootNamespace>Kiji.SyntheticSite</RootNamespace>
     <UseCurrentRuntimeIdentifier>true</UseCurrentRuntimeIdentifier>
@@ -75,7 +73,7 @@ internal static class StartupHook
 
 $hookProject = @'
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net10.0</TargetFramework><AssemblyName>KijiPhaseHook</AssemblyName></PropertyGroup>
+  <PropertyGroup><AssemblyName>KijiPhaseHook</AssemblyName></PropertyGroup>
 </Project>
 
 '@
@@ -99,14 +97,7 @@ function New-Package([string] $source, [string] $feed) {
 }
 
 function New-Site([string] $site, [string] $repository, [string] $corpus, [string] $feed, [string] $version, [string] $packages) {
-    Copy-Item (Join-Path $corpus 'contents') (Join-Path $site 'contents') -Recurse
-    Copy-Item (Join-Path $corpus 'wwwroot') (Join-Path $site 'wwwroot') -Recurse
-    $source = Join-Path $repository 'benchmarks/Kiji.SyntheticSite'
-    foreach ($file in Get-ChildItem $source -Filter '*.cs' -File -Recurse | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|Harness)[\\/]' }) {
-        $target = Join-Path $site ([IO.Path]::GetRelativePath($source, $file.FullName))
-        New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
-        Copy-Item -LiteralPath $file.FullName -Destination $target
-    }
+    New-SyntheticSite $repository $corpus $site
     Set-Content -LiteralPath (Join-Path $site 'Program.cs') -Value $program -NoNewline
     Set-Content -LiteralPath (Join-Path $site 'Site.csproj') -NoNewline -Value $project.Replace('__PACKAGES__', $packages).Replace('__FEED__', $feed).Replace('__VERSION__', $version)
     Invoke-In $site @('dotnet', 'publish', '-c', 'Release', '-o', 'dist')
@@ -219,19 +210,11 @@ function Get-OutputDigest([string] $site) {
     [Convert]::ToHexStringLower($hash.GetHashAndReset())
 }
 
-function Get-Median([double[]] $values) {
-    $sorted = @($values | Sort-Object)
-    $middle = [int][Math]::Floor($sorted.Count / 2)
-    if ($sorted.Count % 2) { $sorted[$middle] } else { ($sorted[$middle - 1] + $sorted[$middle]) / 2 }
-}
-
 $repository = (Get-Location).Path
 $workDirectory = [IO.Path]::GetFullPath($Work)
 if (Test-Path -LiteralPath $workDirectory) { throw "$workDirectory already exists; pass a new directory." }
 New-Item -ItemType Directory $workDirectory | Out-Null
-Set-Content -LiteralPath (Join-Path $workDirectory 'Directory.Build.props') -Value '<Project />'
-Set-Content -LiteralPath (Join-Path $workDirectory 'Directory.Build.targets') -Value '<Project />'
-Set-Content -LiteralPath (Join-Path $workDirectory 'Directory.Packages.props') -Value '<Project><PropertyGroup><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup></Project>'
+Write-BuildIsolation $workDirectory
 $baselineSource = Join-Path $workDirectory 'baseline-source'
 Invoke-In $repository @('git', 'worktree', 'add', '--detach', $baselineSource, $Baseline)
 try {
@@ -249,7 +232,6 @@ try {
     $sites = [ordered]@{}
     foreach ($name in $variants.Keys) {
         $site = Join-Path $workDirectory "site-$name"
-        New-Item -ItemType Directory $site | Out-Null
         New-Site $site $repository $corpus $variants[$name].Feed $variants[$name].Version (Join-Path $workDirectory "packages-$name")
         $sites[$name] = $site
     }

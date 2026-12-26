@@ -109,6 +109,15 @@ public sealed class MarkdownCancellationTests
     }
 
     [Fact]
+    public async Task ContentThatRendersItself_Fails()
+    {
+        MarkdownContent<FrontMatter> content = null!;
+        content = Content(async token => await content.RenderAsync(token));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => content.RenderAsync().AsTask());
+    }
+
+    [Fact]
     public async Task CancellationInDocumentProcessed_StopsRendering()
     {
         using var cancellation = new CancellationTokenSource();

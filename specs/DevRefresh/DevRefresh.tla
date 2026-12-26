@@ -20,7 +20,7 @@ Admit ==
     /\ request' = "rendering"
     /\ UNCHANGED <<refresh, sharedWriter>>
 
-\* MarkdownContent.CreateSharedRender registers another task with SharedRenderLifetime.RunAsync.
+\* MarkdownContent.GetSharedRender registers another task with SharedRenderLifetime.RunAsync.
 StartShared ==
     /\ request = "rendering" /\ ~sharedWriter
     /\ refresh \in {"old", "queued", "new"}

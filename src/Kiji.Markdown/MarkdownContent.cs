@@ -9,7 +9,7 @@ public sealed class MarkdownContent<TFrontMatter>
     private readonly Func<MarkdownContent<TFrontMatter>, CancellationToken, Task<string>> _renderAsync;
 
     private readonly Lock _renderLock = new();
-    private Lazy<Task<string>>? _renderTask;
+    private Task<string>? _renderTask;
     private string? _frontMatterDependencyKey;
     private int _rendered;
 
@@ -88,62 +88,26 @@ public sealed class MarkdownContent<TFrontMatter>
             return html;
         }
 
-        var cached = GetSharedRender(context?.SharedRenders);
-        while (cached.IsValueCreated && cached.Value.IsCompleted && !cached.Value.IsCompletedSuccessfully)
+        return await GetSharedRender(context?.SharedRenders).WaitAsync(cancellationToken);
+    }
+
+    private Task<string> GetSharedRender(SharedRenderLifetime? lifetime)
+    {
+        if (_renderLock.IsHeldByCurrentThread)
         {
-            RemoveSharedRender(cached);
-            cached = GetSharedRender(context?.SharedRenders);
+            throw new InvalidOperationException($"Markdown file '{SourcePath}' renders itself.");
         }
-        try
+
+        lock (_renderLock)
         {
-            var renderTask = cached.Value;
-            return cancellationToken.CanBeCanceled
-                ? await renderTask.WaitAsync(cancellationToken)
-                : await renderTask;
-        }
-        catch
-        {
-            if (!cached.IsValueCreated || (cached.Value.IsCompleted && !cached.Value.IsCompletedSuccessfully))
+            if (_renderTask is null or { IsCompleted: true, IsCompletedSuccessfully: false })
             {
-                RemoveSharedRender(cached);
+                _renderTask = lifetime is null
+                    ? _renderAsync(this, CancellationToken.None)
+                    : lifetime.RunAsync(token => _renderAsync(this, token));
             }
-            throw;
+
+            return _renderTask;
         }
-    }
-
-    private Lazy<Task<string>> GetSharedRender(SharedRenderLifetime? lifetime)
-    {
-        lock (_renderLock)
-        {
-            return _renderTask ??= CreateSharedRender(lifetime);
-        }
-    }
-
-    private void RemoveSharedRender(Lazy<Task<string>> cached)
-    {
-        lock (_renderLock)
-        {
-            if (ReferenceEquals(_renderTask, cached)) { _renderTask = null; }
-        }
-    }
-
-    private Lazy<Task<string>> CreateSharedRender(SharedRenderLifetime? lifetime)
-    {
-        Lazy<Task<string>> cached = null!;
-        cached = new Lazy<Task<string>>(() =>
-        {
-            var task = lifetime is null
-                ? _renderAsync(this, CancellationToken.None)
-                : lifetime.RunAsync(token => _renderAsync(this, token));
-            _ = EvictFailedRenderAsync(task, cached);
-            return task;
-        });
-        return cached;
-    }
-
-    private async Task EvictFailedRenderAsync(Task<string> render, Lazy<Task<string>> cached)
-    {
-        try { await render; }
-        catch { RemoveSharedRender(cached); }
     }
 }

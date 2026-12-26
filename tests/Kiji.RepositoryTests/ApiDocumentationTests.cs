@@ -10,8 +10,7 @@ public sealed class ApiDocumentationTests
     [Fact]
     public void EveryPublicTypeIsDocumentedOnItsNamespacePage()
     {
-        var configuration = typeof(ApiDocumentationTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(attribute => attribute.Key == "KijiConfiguration").Value!;
+        var configuration = typeof(ApiDocumentationTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
         var assemblies = RepositoryFiles.List("src/*/*.csproj")
             .Select(project => Path.GetFileNameWithoutExtension(project))
             .Where(name => name != "Kiji.Runtime")

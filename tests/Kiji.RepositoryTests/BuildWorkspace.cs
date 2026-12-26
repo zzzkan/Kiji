@@ -56,24 +56,13 @@ internal sealed class BuildWorkspace(string root) : IDisposable
 
     public (int ExitCode, string Output) RunTarget(string project, string target)
     {
-        var start = new ProcessStartInfo("dotnet")
+        var (exitCode, output, error) = Command.Run(new ProcessStartInfo("dotnet",
+            ["msbuild", project, "-restore", $"-t:{target}", "-p:NoBuild=true", "-nodeReuse:false", "-nologo", "-v:m"])
         {
             WorkingDirectory = Root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        foreach (var argument in new[] { "msbuild", project, "-restore", $"-t:{target}", "-p:NoBuild=true", "-nodeReuse:false", "-nologo", "-v:m" })
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
-        using var dotnet = Process.Start(start) ?? throw new InvalidOperationException("dotnet did not start.");
-        var standardError = dotnet.StandardError.ReadToEndAsync();
-        var output = dotnet.StandardOutput.ReadToEnd();
-        dotnet.WaitForExit();
-        return (dotnet.ExitCode, output + standardError.Result);
+            Environment = { ["MSBUILDDISABLENODEREUSE"] = "1" },
+        });
+        return (exitCode, output + error);
     }
 
     public void Dispose()

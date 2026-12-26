@@ -1081,10 +1081,10 @@ public sealed class IncrementalBuildTests : IDisposable
         await BuildAsync(root);
         Assert.Equal(stamp, File.GetLastWriteTimeUtc(path));
         Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
-        var htmlFile = (await ReadCacheManifest(root)).HtmlFile;
+        var htmlFile = (await TestManifest.ReadAsync(root)).HtmlFile;
         Directory.Delete(Path.Combine(root, "dist"), recursive: true);
         await BuildAsync(root);
-        Assert.Equal(htmlFile, (await ReadCacheManifest(root)).HtmlFile);
+        Assert.Equal(htmlFile, (await TestManifest.ReadAsync(root)).HtmlFile);
         bytes = await File.ReadAllBytesAsync(path);
         File.SetLastWriteTimeUtc(path, stamp);
         await BuildAsync(root);
@@ -1118,7 +1118,7 @@ public sealed class IncrementalBuildTests : IDisposable
         var renders = 0;
         void Record() { Interlocked.Increment(ref renders); }
         await BuildAsync(root, Record);
-        var manifest = await ReadCacheManifest(root);
+        var manifest = await TestManifest.ReadAsync(root);
         var stable = manifest.Pages.Single(p => p.RoutePath == "/md/stable/");
         var cache = Path.Combine(root, ".kiji", "cache");
         if (missing)
@@ -1138,7 +1138,7 @@ public sealed class IncrementalBuildTests : IDisposable
         var count = renders;
         await BuildAsync(root, Record);
         Assert.Equal(count + 1, renders);
-        var repaired = (await ReadCacheManifest(root)).Pages.Single(page => page.RoutePath == stable.RoutePath);
+        var repaired = (await TestManifest.ReadAsync(root)).Pages.Single(page => page.RoutePath == stable.RoutePath);
         Assert.Equal(stable.OutputHash, BuildFingerprint.HashBytes(repaired.Html!.Value.Span));
     }
 
@@ -1150,7 +1150,7 @@ public sealed class IncrementalBuildTests : IDisposable
         void Record() { Interlocked.Increment(ref renders); }
         await BuildAsync(root, Record);
         var count = renders;
-        var manifest = await ReadCacheManifest(root);
+        var manifest = await TestManifest.ReadAsync(root);
         File.Delete(Path.Combine(root, ".kiji", "cache", manifest.HtmlFile));
         await BuildAsync(root, Record);
         Assert.Equal(count * 2, renders);
@@ -1209,7 +1209,7 @@ public sealed class IncrementalBuildTests : IDisposable
         {
             await WritePostAsync(root, "stable", "Revision " + iteration, "New body " + iteration);
             await BuildAsync(root);
-            var manifest = await ReadCacheManifest(root);
+            var manifest = await TestManifest.ReadAsync(root);
             Assert.False(Directory.Exists(Path.Combine(cache, "pages")));
             Assert.False(File.Exists(retiredManifest));
             foreach (var page in manifest.Pages)
@@ -1236,7 +1236,7 @@ public sealed class IncrementalBuildTests : IDisposable
         await using var site = CreateBuilder(root, () => Interlocked.Increment(ref renders)).BuildSite();
         await site.PublishAsync("dist");
         var initialRenders = renders;
-        var manifest = await ReadCacheManifest(root);
+        var manifest = await TestManifest.ReadAsync(root);
         var pages = manifest.Pages.Where(page => page.AdditionalOutputs.Count > 0).ToArray();
         Assert.Equal(2, pages.Length);
         Assert.Equal(pages[0].AdditionalOutputs.Select(output => output.RelativePath),
@@ -1293,7 +1293,7 @@ public sealed class IncrementalBuildTests : IDisposable
         await using var site = CreateBuilder(root, () => Interlocked.Increment(ref renders)).BuildSite();
         await site.PublishAsync("dist");
         var firstRenders = renders;
-        var manifest = await ReadCacheManifest(root);
+        var manifest = await TestManifest.ReadAsync(root);
         var page = manifest.Pages.Single(page => page.RoutePath == "/md/stable/");
         Assert.Contains(page.Dependencies, dependency => dependency.Key == "content/" + firstName);
         Assert.Contains(page.Dependencies, dependency => dependency.Key == "content/" + secondName);
@@ -1301,7 +1301,7 @@ public sealed class IncrementalBuildTests : IDisposable
         TestImages.WritePng(lower, 32, 32, SKColors.Blue);
         await site.PublishAsync("dist");
         Assert.Equal(firstRenders + 1, renders);
-        page = (await ReadCacheManifest(root)).Pages.Single(page => page.RoutePath == "/md/stable/");
+        page = (await TestManifest.ReadAsync(root)).Pages.Single(page => page.RoutePath == "/md/stable/");
         Assert.Equal(2, page.AdditionalOutputs.Count);
         var expected = DirectorySnapshot.Read(Path.Combine(root, "dist"));
         Directory.Delete(Path.Combine(root, ".kiji", "cache"), recursive: true);
@@ -1324,7 +1324,7 @@ public sealed class IncrementalBuildTests : IDisposable
         await using var site = builder.BuildSite();
         await site.PublishAsync("dist");
         Assert.Equal(1, processor.Calls);
-        var initial = await ReadCacheManifest(root);
+        var initial = await TestManifest.ReadAsync(root);
         var carried = initial.Pages.Single(page => page.RoutePath == "/md/stable/");
         var oldImage = Assert.Single(carried.AdditionalOutputs);
         var original = await File.ReadAllBytesAsync(Path.Combine(root, "dist", oldImage.RelativePath));
@@ -1334,7 +1334,7 @@ public sealed class IncrementalBuildTests : IDisposable
         await site.PublishAsync("dist");
         Assert.Equal(firstRenders + 1, renders);
         Assert.Equal(2, processor.Calls);
-        var updated = await ReadCacheManifest(root);
+        var updated = await TestManifest.ReadAsync(root);
         Assert.True(updated.IsValid());
         var changed = updated.Pages.Single(page => page.RoutePath == "/md/changing/");
         Assert.NotEqual(oldImage.RelativePath, Assert.Single(changed.AdditionalOutputs).RelativePath);
@@ -1375,7 +1375,7 @@ public sealed class IncrementalBuildTests : IDisposable
         builder.Services.AddSingleton<IImageProcessor, TrackingImageProcessor>();
         await using var site = builder.BuildSite();
         await site.PublishAsync("dist");
-        var page = (await ReadCacheManifest(root)).Pages.Single(page => page.RoutePath == "/md/stable/");
+        var page = (await TestManifest.ReadAsync(root)).Pages.Single(page => page.RoutePath == "/md/stable/");
         if (rootKind != "linked-root")
         {
             Assert.Null(page.ParametersHash);
@@ -1662,7 +1662,7 @@ public sealed class IncrementalBuildTests : IDisposable
         }
         await Build();
         var count = renders;
-        var manifest = await ReadCacheManifest(root);
+        var manifest = await TestManifest.ReadAsync(root);
         var output = Assert.Single(manifest.Pages.SelectMany(p => p.AdditionalOutputs));
         await File.WriteAllTextAsync(Path.Combine(root, ".kiji", "cache", "images", output.Hash), "broken");
         Directory.Delete(Path.Combine(root, "dist"), recursive: true);
@@ -1689,7 +1689,7 @@ public sealed class IncrementalBuildTests : IDisposable
             await app.PublishAsync("dist");
         }
         await Build();
-        var output = Assert.Single((await ReadCacheManifest(root)).Pages.SelectMany(page => page.AdditionalOutputs));
+        var output = Assert.Single((await TestManifest.ReadAsync(root)).Pages.SelectMany(page => page.AdditionalOutputs));
         var path = Path.Combine(root, "dist", output.RelativePath);
         var original = File.ReadAllBytes(path);
         var changed = original.ToArray();
@@ -1709,7 +1709,7 @@ public sealed class IncrementalBuildTests : IDisposable
     {
         var root = CreateSiteRoot("parallel");
         await Task.WhenAll(BuildAsync(root), BuildAsync(root));
-        Assert.True((await ReadCacheManifest(root)).IsValid());
+        Assert.True((await TestManifest.ReadAsync(root)).IsValid());
         var scratch = CreateSiteRoot("parallel-scratch");
         await BuildAsync(scratch);
         DirectorySnapshot.Read(Path.Combine(scratch, "dist")).AssertMatches(Path.Combine(root, "dist"));
@@ -1723,7 +1723,7 @@ public sealed class IncrementalBuildTests : IDisposable
         Assert.False(Directory.Exists(output));
         await BuildAsync(root);
 
-        var manifest = await ReadCacheManifest(root);
+        var manifest = await TestManifest.ReadAsync(root);
         Assert.NotEmpty(manifest.Pages);
         foreach (var page in manifest.Pages)
         {
@@ -1737,16 +1737,6 @@ public sealed class IncrementalBuildTests : IDisposable
         Directory.CreateDirectory(Path.Combine(scratch, "dist"));
         await BuildAsync(scratch);
         DirectorySnapshot.Read(Path.Combine(scratch, "dist")).AssertMatches(output);
-    }
-
-    private static async Task<BuildManifest> ReadCacheManifest(string root)
-    {
-        var cache = Path.Combine(root, ".kiji", "cache");
-        var manifest = System.Text.Json.JsonSerializer.Deserialize(await File.ReadAllBytesAsync(Path.Combine(cache, "manifest.json")),
-            BuildManifestJsonContext.Default.BuildManifest)!;
-        var bytes = await File.ReadAllBytesAsync(Path.Combine(cache, manifest.HtmlFile));
-        foreach (var page in manifest.Pages) { page.Html = bytes.AsMemory(page.HtmlOffset, page.HtmlLength); }
-        return manifest;
     }
 
     private static void CopyTree(string source, string destination)

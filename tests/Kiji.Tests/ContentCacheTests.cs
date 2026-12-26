@@ -47,9 +47,7 @@ public sealed class ContentCacheTests : IDisposable
         await site.PublishAsync("dist");
         Assert.Equal(2, uncached);
         Assert.Equal(1, cached);
-        var manifest = System.Text.Json.JsonSerializer.Deserialize(
-            await File.ReadAllBytesAsync(Path.Combine(_root, ".kiji", "cache", "manifest.json")),
-            BuildManifestJsonContext.Default.BuildManifest)!;
+        var manifest = await TestManifest.ReadAsync(_root);
         Assert.Equal(0, manifest.Pages.Single(page => page.RoutePath == "/cache/one/").HtmlLength);
         Assert.True(manifest.Pages.Single(page => page.RoutePath == "/cache/two/").HtmlLength > 0);
     }

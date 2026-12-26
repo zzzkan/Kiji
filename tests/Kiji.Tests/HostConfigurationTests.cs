@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kiji.Images;
 using Kiji.Paths;
 using Kiji.Tests.TestSite;
@@ -109,8 +108,7 @@ public sealed class HostConfigurationTests : IDisposable
             var builder = CreateBuilder(environmentName: null, typeof(ConfigurationPage));
             await using var site = builder.BuildSite();
             await site.PublishAsync(Path.Combine(_root, "dist"));
-            var manifest = await File.ReadAllTextAsync(Path.Combine(_root, ".kiji", "cache", "manifest.json"));
-            return JsonSerializer.Deserialize(manifest, BuildManifestJsonContext.Default.BuildManifest)!.OptionsHash;
+            return (await TestManifest.ReadAsync(_root)).OptionsHash;
         }
 
         WriteSettings("appsettings.json", """{ "Site": { "Title": "same" } }""");

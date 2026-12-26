@@ -6,11 +6,12 @@ namespace Kiji.Images.Skia.Tests;
 
 public sealed class ImageConcurrencyTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-image-concurrency-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-image-concurrency-").FullName;
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 
     private async Task<string> Source(string name)
     {
-        Directory.CreateDirectory(_root);
         var path = Path.Combine(_root, name + ".png");
         using var image = new SKBitmap(32, 32);
         using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
@@ -169,10 +170,5 @@ public sealed class ImageConcurrencyTests : IDisposable
         Assert.Equal(2, attempts);
         Assert.True(File.Exists(Path.Combine(_root, "second", Assert.Single(result.Variants).FileName)));
         Assert.Empty(Directory.GetFiles(_root, "*.tmp", SearchOption.AllDirectories));
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) { Directory.Delete(_root, true); }
     }
 }

@@ -7,7 +7,7 @@ namespace Kiji.Images.Skia.Tests;
 
 public sealed class ImageProcessorTests : IDisposable
 {
-    private readonly string _testDir;
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-image-processor-").FullName;
     private readonly string _sourceDir;
     private readonly string _outputDir;
     private readonly string _cacheDir;
@@ -15,7 +15,6 @@ public sealed class ImageProcessorTests : IDisposable
 
     public ImageProcessorTests()
     {
-        _testDir = Path.Combine(Path.GetTempPath(), $"ImageProcessorTests_{Guid.NewGuid():N}");
         _sourceDir = Path.Combine(_testDir, "source");
         _outputDir = Path.Combine(_testDir, "output");
         _cacheDir = Path.Combine(_testDir, "cache");
@@ -23,13 +22,7 @@ public sealed class ImageProcessorTests : IDisposable
         Directory.CreateDirectory(_outputDir);
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Theory]
     [InlineData(200, 150, new[] { 200 })]

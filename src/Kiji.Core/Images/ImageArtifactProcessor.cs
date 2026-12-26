@@ -15,7 +15,7 @@ internal static class ImageArtifactProcessor
         var dependencies = PageRenderContext.Current?.Dependencies;
         dependencies?.AddFile(source, sourceHash);
         var identity = cacheDirectory is null && dependencies is null ? null : ImageProcessorIdentity.Get(processor);
-        dependencies?.AddValue("image-processor", identity);
+        dependencies?.AddValue(DependencyCatalog.ImageProcessorKey, identity);
         dependencies?.AddImageRequest(source, output);
         if (cacheDirectory is null || identity is null)
         {

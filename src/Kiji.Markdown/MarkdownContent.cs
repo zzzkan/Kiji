@@ -1,3 +1,4 @@
+using Kiji.Incremental;
 using Kiji.Rendering;
 
 namespace Kiji.Markdown;
@@ -21,7 +22,7 @@ public sealed class MarkdownContent<TFrontMatter>
         Func<MarkdownContent<TFrontMatter>, CancellationToken, Task<string>> renderAsync)
     {
         _source = source;
-        _frontMatterKey = sourceId + "#front-matter/" + id.ToUpperInvariant();
+        _frontMatterKey = DependencyCatalog.ItemKey(DependencyCatalog.FrontMatterSource(sourceId), id);
         _renderAsync = renderAsync;
         Id = id;
         SourcePath = sourcePath;

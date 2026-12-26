@@ -1,5 +1,6 @@
 using Kiji.Definition;
 using Kiji.Images;
+using Kiji.Incremental;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kiji.Hosting;
@@ -23,7 +24,7 @@ internal sealed class KijiServiceProviderFactory(SiteBuilderContext context) : I
         containerBuilder.AddSingleton(new KijiServiceProviderStamp(SiteServiceRegistration.CollectAssemblies(containerBuilder)));
         var provider = containerBuilder.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         context.Runtime.Attach(provider);
-        context.Runtime.Dependencies.Register("image-processor", () => ImageProcessorIdentity.Get(provider.GetRequiredService<IImageProcessor>()));
+        context.Runtime.Dependencies.Register(DependencyCatalog.ImageProcessorKey, () => ImageProcessorIdentity.Get(provider.GetRequiredService<IImageProcessor>()));
         return provider;
     }
 }

@@ -25,7 +25,7 @@ public sealed class ContentCollection<T> : IReadOnlyCollection<T>
         _sourceId = typeof(T).FullName + ":" + contentSetScope;
         runtime.Dependencies.Register(_sourceId, CollectionDigest);
         runtime.Dependencies.RegisterSource(_sourceId, key => Materialized.Index.GetValueOrDefault(key).Digest);
-        runtime.Dependencies.RegisterSource(_sourceId + "#front-matter", id => Materialized.Index.GetValueOrDefault(id).FrontMatterDigest);
+        runtime.Dependencies.RegisterSource(DependencyCatalog.FrontMatterSource(_sourceId), id => Materialized.Index.GetValueOrDefault(id).FrontMatterDigest);
     }
 
     /// <inheritdoc/>
@@ -51,7 +51,7 @@ public sealed class ContentCollection<T> : IReadOnlyCollection<T>
         }
 
         item = entry.Item;
-        PageRenderContext.Current?.Dependencies?.AddValue(_sourceId + "/" + id.ToUpperInvariant(), entry.Digest);
+        PageRenderContext.Current?.Dependencies?.AddValue(DependencyCatalog.ItemKey(_sourceId, id), entry.Digest);
         return true;
     }
 

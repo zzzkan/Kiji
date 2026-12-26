@@ -73,7 +73,7 @@ internal sealed class BuildDependencyRecorder
 
     internal IEnumerable<KeyValuePair<string, string>> FileInputs => _files;
     internal IEnumerable<BuildManifestDependency> Values => _values.OrderBy(p => p.Key, StringComparer.Ordinal)
-        .Select(p => new BuildManifestDependency("value", p.Key, p.Value.Hash));
+        .Select(p => new BuildManifestDependency(BuildManifestDependency.ValueKind, p.Key, p.Value.Hash));
     internal IEnumerable<BuildManifestImage> ImageRequests => _imageRequests ?? [];
     internal string[] Images => _images is null ? [] : [.. _images.Order(StringComparer.Ordinal)];
     internal string[] AdditionalOutputs => _outputs is null ? [] : [.. _outputs.Order(StringComparer.Ordinal)];

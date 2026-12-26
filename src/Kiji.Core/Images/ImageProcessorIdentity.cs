@@ -14,9 +14,9 @@ internal static class ImageProcessorIdentity
         var code = Code.GetValue(processor.GetType().Assembly, static assembly =>
         {
             var dependencies = CodeIdentity.Collect([assembly]);
-            return dependencies.Any(static input => input.EndsWith(":unavailable", StringComparison.Ordinal))
-                ? string.Empty
-                : BuildFingerprint.HashText(string.Join("\n", dependencies));
+            return CodeIdentity.IsComplete(dependencies)
+                ? BuildFingerprint.HashText(string.Join("\n", dependencies))
+                : string.Empty;
         });
         if (code.Length == 0) { return null; }
         return BuildFingerprint.HashText(code + ":" + settings);

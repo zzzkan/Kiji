@@ -121,7 +121,7 @@ internal sealed class IncrementalBuildPlanner(
             StringComparer.OrdinalIgnoreCase);
 
         if (oldManifest is null
-            || codeDependencies.Any(static input => input.EndsWith(":unavailable", StringComparison.Ordinal))
+            || !CodeIdentity.IsComplete(codeDependencies)
             || oldManifest.OptionsHash != optionsHash
             || !oldManifest.CodeDependencies.SequenceEqual(codeDependencies, StringComparer.Ordinal))
         {
@@ -173,11 +173,11 @@ internal sealed class IncrementalBuildPlanner(
 
                     break;
 
-                case "value":
+                case BuildManifestDependency.ValueKind:
                     if (catalog?.Resolve(dependency.Key) is not { } value || BuildFingerprint.HashText(value) != dependency.Fingerprint) { return false; }
                     break;
 
-                case "assets":
+                case BuildManifestDependency.AssetsKind:
                     if (dependency.Fingerprint != (assets ?? AssetResources.Empty).Fingerprint) { return false; }
                     break;
 
@@ -261,7 +261,7 @@ internal sealed class IncrementalBuildPlanner(
         dependencies.AddRange(recorder.Values);
         if (recorder.AssetsFingerprint is { } assetsFingerprint)
         {
-            dependencies.Add(new BuildManifestDependency("assets", "", assetsFingerprint));
+            dependencies.Add(new BuildManifestDependency(BuildManifestDependency.AssetsKind, "", assetsFingerprint));
         }
         var additionalOutputs = recorder.AdditionalOutputs.Select(path =>
             _imageOutputs.GetOrAdd(path, path => new Lazy<BuildManifestOutput>(() => new BuildManifestOutput(

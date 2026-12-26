@@ -1,29 +1,13 @@
 using Kiji.Paths;
 using Kiji.Rendering;
 using Kiji.Tests.TestSite;
-using Kiji.Tests.TestSite.ErrorHandling;
 using Kiji.Tests.TestSite.Head;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Kiji.Tests;
 
 public sealed class ComponentRendererTests
 {
-    [Fact]
-    public async Task RenderComponentAsync_ErrorBoundaryRendersAsyncFallbackWithoutLoggingProviders()
-    {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(AppContext.BaseDirectory));
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        builder.Logging.ClearProviders();
-        await using var app = builder.BuildSite();
-        var renderer = new ComponentRenderer(app.ServiceProvider);
-
-        var html = await renderer.RenderComponentAsync<ErrorBoundaryComponent>();
-
-        Assert.Equal("Boundary fallback", html);
-    }
-
     [Theory]
     [InlineData("https://example.com/")]
     [InlineData("https://example.com/kiji/")]

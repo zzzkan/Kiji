@@ -1,36 +1,27 @@
 using Kiji.Components;
-using Kiji.Paths;
 using Kiji.Rendering;
-using Kiji.Tests.TestSite;
+using Kiji.Testing;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Xunit;
 
-namespace Kiji.Tests;
+namespace Kiji.Core.Tests;
 
-public sealed class PageViewTests
+public sealed class KijiRootTests
 {
     [Fact]
     public async Task LayoutAttributeOnPage_OverridesDefaultLayout()
     {
-        await using var app = CreateApp();
-        var renderer = new ComponentRenderer(app.ServiceProvider);
-
-        var html = await renderer.RenderComponentAsync<KijiRoot>(
-            CreateRootParameters(typeof(PageWithAltLayout), defaultLayout: typeof(MainLayout)));
+        var html = await RenderAsync(typeof(PageWithAltLayout), defaultLayout: typeof(OuterLayout));
 
         Assert.Contains("alt-layout", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("site-header", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("outer-layout", html, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task NestedLayouts_RenderInsideParentLayout()
     {
-        await using var app = CreateApp();
-        var renderer = new ComponentRenderer(app.ServiceProvider);
-
-        var html = await renderer.RenderComponentAsync<KijiRoot>(
-            CreateRootParameters(typeof(PageWithNestedLayout), defaultLayout: null));
+        var html = await RenderAsync(typeof(PageWithNestedLayout));
 
         var outerIndex = html.IndexOf("outer-layout", StringComparison.Ordinal);
         var innerIndex = html.IndexOf("inner-layout", StringComparison.Ordinal);
@@ -41,45 +32,24 @@ public sealed class PageViewTests
     [Fact]
     public async Task CircularLayoutChain_ThrowsInsteadOfLooping()
     {
-        await using var app = CreateApp();
-        var renderer = new ComponentRenderer(app.ServiceProvider);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            renderer.RenderComponentAsync<KijiRoot>(
-                CreateRootParameters(typeof(PageWithCircularLayout), defaultLayout: null)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => RenderAsync(typeof(PageWithCircularLayout)));
     }
 
     [Fact]
     public async Task PageWithoutLayoutOrHead_RendersOnlyItsBody()
     {
-        await using var app = CreateApp();
-        var renderer = new ComponentRenderer(app.ServiceProvider);
-
-        var html = await renderer.RenderComponentAsync<KijiRoot>(
-            CreateRootParameters(typeof(PlainPage), defaultLayout: null));
-
-        Assert.Contains("<head></head>", html, StringComparison.Ordinal);
-        Assert.Contains("plain-page", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("site-header", html, StringComparison.Ordinal);
+        Assert.Contains("<head></head><body><p class=\"plain-page\">plain</p></body>",
+            await RenderAsync(typeof(PlainPage)), StringComparison.Ordinal);
     }
 
-    private static TestSiteHost CreateApp()
+    private static async Task<string> RenderAsync(Type page, Type? defaultLayout = null)
     {
-        var siteInfo = TestArticleContents.CreateSiteInfo();
-
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(AppContext.BaseDirectory));
-        builder.UseSiteInfo(siteInfo);
-        return builder.BuildSite();
-    }
-
-    private static Dictionary<string, object?> CreateRootParameters(Type pageType, Type? defaultLayout)
-    {
-        return new Dictionary<string, object?>
+        await using var services = ComponentRendering.CreateServices();
+        return await new ComponentRenderer(services).RenderComponentAsync<KijiRoot>(new()
         {
-            [nameof(KijiRoot.PageType)] = pageType,
-            [nameof(KijiRoot.PageParameters)] = new Dictionary<string, object?>(),
+            [nameof(KijiRoot.PageType)] = page,
             [nameof(KijiRoot.DefaultLayout)] = defaultLayout,
-        };
+        });
     }
 
     private sealed class AltLayout : LayoutComponentBase

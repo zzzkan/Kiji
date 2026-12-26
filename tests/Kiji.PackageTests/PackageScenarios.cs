@@ -444,12 +444,7 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     public Task Watch_ReloadsChanges_AndShowsCompilationErrors(string sdk)
     {
         Assert.SkipWhen(OperatingSystem.IsMacOS(), "dotnet watch stalls GitHub's macOS runners; see the README.");
-        return WatchScenarioAsync(sdk);
-    }
-
-    private Task WatchScenarioAsync(string sdk) => fixture.ScenarioAsync(async () =>
-    {
-        await fixture.WatchAsync(async client =>
+        return fixture.ScenarioAsync(() => fixture.WatchAsync(async client =>
         {
             var html = await client.GetStringAsync("/kiji/");
             Assert.Contains("/kiji/_kiji/livereload.js", html, StringComparison.Ordinal);
@@ -503,8 +498,8 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
                 else { cleared = message == "[]"; }
             }
             Assert.Contains("Fixed Razor", await client.GetStringAsync("/kiji/"), StringComparison.Ordinal);
-        });
-    }, sdk, nameof(Watch_ReloadsChanges_AndShowsCompilationErrors));
+        }), sdk);
+    }
 
     [Fact]
     public async Task Cleanup_WaitsForFileLockRelease()

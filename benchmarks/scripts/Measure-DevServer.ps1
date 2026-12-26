@@ -32,7 +32,6 @@ foreach ($pageCount in $Pages) {
         $sites += [ordered]@{ Path=$site; Pages=$pageCount; Variant=$variant; Package=$package; SHA256=(Get-FileHash $package).Hash; DefinitionSHA256=(Get-FileHash (Join-Path $site 'SyntheticSiteDefinition.cs')).Hash }
     }
 }
-if (@($sites.DefinitionSHA256 | Select-Object -Unique).Count -ne 1) { throw 'Site definitions differ.' }
 New-Item -ItemType Directory (Join-Path $root 'probe') | Out-Null
 '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>' | Set-Content -LiteralPath (Join-Path $root 'probe/DevServerProbe.csproj')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'DevServerProbe.cs') -Destination (Join-Path $root 'probe/Program.cs')

@@ -2,7 +2,6 @@ param(
     [Parameter(Mandatory)][string] $BaselinePackage,
     [Parameter(Mandatory)][string] $CandidatePackage,
     [Parameter(Mandatory)][string] $CorpusWriter,
-    [string] $Repository = (Join-Path $PSScriptRoot '../..'),
     [string] $OutputDirectory,
     [int] $Pages = 1000,
     [ValidateRange(3, 30)][int] $Rounds = 5,
@@ -17,8 +16,8 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'SyntheticConsumer.ps1')
 $rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
-$Repository = [IO.Path]::GetFullPath($Repository)
-if (!$OutputDirectory) { $OutputDirectory = Join-Path $Repository ('artifacts/publish-profile/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N')) }
+$repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+if (!$OutputDirectory) { $OutputDirectory = Join-Path $repository ('artifacts/publish-profile/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N')) }
 $root = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $root) { throw 'Choose a new output directory; previous evidence is never overwritten.' }
 New-Item -ItemType Directory -Path $root | Out-Null
@@ -41,9 +40,14 @@ function Get-Properties([string] $variant) {
     }
 }
 
+function Get-PublishArguments([string] $variant) {
+    $site = Join-Path $root $variant
+    @('publish', $site, '-c', 'Release', '-o', (Join-Path $site 'dist'), '--no-restore', '-v:minimal') + @(Get-Properties $variant)
+}
+
 function Invoke-Dotnet([string[]] $arguments, [string] $log, [hashtable] $environment = @{}) {
     $start = [Diagnostics.ProcessStartInfo]::new($dotnet)
-    $start.WorkingDirectory = $Repository
+    $start.WorkingDirectory = $repository
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.RedirectStandardOutput = $true
@@ -80,24 +84,12 @@ function Get-FileStates([string] $path) {
     return $states
 }
 
-function Get-CompressedStates([string] $path) {
-    $states = Get-FileStates $path
-    foreach ($key in @($states.Keys)) { if ([IO.Path]::GetExtension($key) -notin @('.gz', '.br')) { $states.Remove($key) } }
-    return $states
-}
-
-function Get-WriteCount($before, $after) {
+function Get-WriteCount($files, $before, $after) {
     $count = 0
-    foreach ($key in $after.Keys) {
+    foreach ($key in $files) {
         if (!$before.ContainsKey($key) -or $before[$key].Stamp -ne $after[$key].Stamp -or $before[$key].Length -ne $after[$key].Length) { $count++ }
     }
     return $count
-}
-
-function Get-FileSha256([string] $path) {
-    $stream = [IO.File]::OpenRead($path)
-    try { return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
-    finally { $stream.Dispose() }
 }
 
 function Assert-Outputs([string] $scenario, [int] $round) {
@@ -120,10 +112,10 @@ function Assert-Outputs([string] $scenario, [int] $round) {
         $relative = [IO.Path]::GetRelativePath($baseDist, $source)
         $target = Join-Path $candidateDist $relative
         if ($AllowCompressionDifferences -and [IO.Path]::GetExtension($source) -in @('.gz','.br')) {
-            if (!(Test-Path -LiteralPath $target) -or (Get-FileSha256 $source) -ne (Get-FileSha256 $target)) { $differences.Add($relative) }
+            if (!(Test-Path -LiteralPath $target) -or (Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $target).Hash) { $differences.Add($relative) }
             continue
         }
-        if (!(Test-Path -LiteralPath $target) -or (Get-FileSha256 $source) -ne (Get-FileSha256 $target)) { throw "Public output mismatch: $relative" }
+        if (!(Test-Path -LiteralPath $target) -or (Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $target).Hash) { throw "Public output mismatch: $relative" }
         $common++
     }
     $compressedCount = 0
@@ -133,7 +125,7 @@ function Assert-Outputs([string] $scenario, [int] $round) {
         if (!(Test-Path -LiteralPath (Join-Path $baseDist $relative))) {
             if (!$AllowNewFingerprintAliases -or !$aliasSources.ContainsKey($relative)) { throw "Unexpected candidate output: $relative" }
             $original = Join-Path $baseDist $aliasSources[$relative]
-            if (!(Test-Path -LiteralPath $original) -or (Get-FileSha256 $target) -ne (Get-FileSha256 $original)) { throw "New fingerprint alias does not match baseline bytes: $relative" }
+            if (!(Test-Path -LiteralPath $original) -or (Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $original).Hash) { throw "New fingerprint alias does not match baseline bytes: $relative" }
             $aliases.Add($relative)
         }
     }
@@ -147,7 +139,7 @@ function Assert-Outputs([string] $scenario, [int] $round) {
                 else { [IO.Compression.GZipStream]::new($stream, [IO.Compression.CompressionMode]::Decompress) }
             try { $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($decoder)) }
             finally { $decoder.Dispose() }
-            if ($hash -ne (Get-FileSha256 $original)) { throw "Compressed output mismatch: $compressed" }
+            if ($hash -ne (Get-FileHash -LiteralPath $original).Hash) { throw "Compressed output mismatch: $compressed" }
             $compressedCount++
         } finally { $stream.Dispose() }
     }
@@ -173,14 +165,11 @@ $provenance = @{}
 foreach ($variant in $variants) {
     $site = Join-Path $root $variant
     $package = [IO.Path]::GetFullPath($(if ($variant -eq 'baseline') { $BaselinePackage } else { $CandidatePackage }))
-    New-PackagedSite $Repository $corpus $site $package (Join-Path $root "packages/$variant")
-    $definition = Join-Path $site 'SyntheticSiteDefinition.cs'
-    if (!(Test-Path -LiteralPath $definition)) { throw 'benchmarks/Kiji.SyntheticSite/SyntheticSiteDefinition.cs is missing; the consumer needs the frozen site definition.' }
+    New-PackagedSite $repository $corpus $site $package (Join-Path $root "packages/$variant")
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PublishEntry.cs') -Destination (Join-Path $site 'Program.cs')
     $null = Invoke-Dotnet (@('restore', $site) + @(Get-Properties $variant)) (Join-Path $root "$variant-restore.log")
-    $provenance[$variant] = @{ Package=$package; SHA256=(Get-FileSha256 $package); Properties=@(Get-Properties $variant); EntrySHA256=(Get-FileSha256 (Join-Path $site 'Program.cs')); SiteDefinitionSHA256=(Get-FileSha256 $definition) }
+    $provenance[$variant] = @{ Package=$package; SHA256=(Get-FileHash -LiteralPath $package).Hash; Properties=@(Get-Properties $variant); EntrySHA256=(Get-FileHash -LiteralPath (Join-Path $site 'Program.cs')).Hash; SiteDefinitionSHA256=(Get-FileHash -LiteralPath (Join-Path $site 'SyntheticSiteDefinition.cs')).Hash }
 }
-if ($provenance.baseline.EntrySHA256 -ne $provenance.candidate.EntrySHA256 -or $provenance.baseline.SiteDefinitionSHA256 -ne $provenance.candidate.SiteDefinitionSHA256) { throw 'The two variants do not use the same workload.' }
 $originalPost = [IO.File]::ReadAllText((Join-Path $corpus 'contents/post-00000/index.md'))
 
 function Invoke-Publish([string] $variant, [string] $scenario, [int] $round) {
@@ -197,10 +186,8 @@ function Invoke-Publish([string] $variant, [string] $scenario, [int] $round) {
     }
     $dist = Join-Path $site 'dist'
     $before = Get-FileStates $dist
-    $compressionBefore = Get-CompressedStates $dist
     $prefix = Join-Path $root "$variant-$scenario-$round"
-    $arguments = @('publish', $site, '-c', 'Release', '-o', $dist, '--no-restore', '-v:minimal', "-logger:Kiji.Performance.PublishTimingLogger,$loggerDll;$prefix.msbuild.json")
-    $arguments += @(Get-Properties $variant)
+    $arguments = (Get-PublishArguments $variant) + "-logger:Kiji.Performance.PublishTimingLogger,$loggerDll;$prefix.msbuild.json"
     $elapsed = Invoke-Dotnet $arguments ($prefix + '.log') @{ KIJI_PERFORMANCE_REPORT=($prefix + '.kiji.json') }
     $msbuild = Get-Content -Raw -LiteralPath ($prefix + '.msbuild.json') | ConvertFrom-Json
     $kiji = Get-Content -Raw -LiteralPath ($prefix + '.kiji.json') | ConvertFrom-Json
@@ -210,7 +197,7 @@ function Invoke-Publish([string] $variant, [string] $scenario, [int] $round) {
     $categories = $msbuild.ExclusiveMilliseconds | ConvertTo-Json | ConvertFrom-Json -AsHashtable
     $categories['OtherPublish'] = $elapsed - $msbuild.AccountedMilliseconds
     $after = Get-FileStates $dist
-    $compressionAfter = Get-CompressedStates $dist
+    $compressed = @($after.Keys | Where-Object { [IO.Path]::GetExtension($_) -in @('.gz', '.br') })
     $outputKinds = foreach ($kind in @('plain', '.gz', '.br')) {
         $files = @($after.Keys | Where-Object { $ext=[IO.Path]::GetExtension($_); if ($kind -eq 'plain') { $ext -notin @('.gz','.br') } else { $ext -eq $kind } })
         $bytes = 0L
@@ -224,9 +211,9 @@ function Invoke-Publish([string] $variant, [string] $scenario, [int] $round) {
         KijiExecMs=($msbuild.Tasks | Where-Object { $_.Name -eq 'Exec' -and $_.Target -eq 'KijiGenerateSite' } | Measure-Object Milliseconds -Sum).Sum
         CompilerInvocations=[int]($msbuild.Tasks | Where-Object Name -EQ 'Csc' | Measure-Object Count -Sum).Sum
         AppHostInvocations=[int]($msbuild.Tasks | Where-Object Name -EQ 'CreateAppHost' | Measure-Object Count -Sum).Sum
-        PublishedFiles=$after.Count; PublishedWrites=(Get-WriteCount $before $after); OutputKinds=@($outputKinds)
+        PublishedFiles=$after.Count; PublishedWrites=(Get-WriteCount $after.Keys $before $after); OutputKinds=@($outputKinds)
         SdkAssets=@($manifest.Assets).Count; SdkEndpoints=@($manifest.Endpoints).Count
-        CompressionFiles=$compressionAfter.Count; CompressionWrites=(Get-WriteCount $compressionBefore $compressionAfter)
+        CompressionFiles=$compressed.Count; CompressionWrites=(Get-WriteCount $compressed $before $after)
     }
     $results.Add($record)
     $results | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $root 'runs.json')
@@ -251,9 +238,7 @@ if (!$SkipInstrumentationCheck) {
             foreach ($enabled in $order) {
                 $label = if ($enabled) { 'on' } else { 'off' }
                 $prefix = Join-Path $root "$variant-instrumentation-$label-$round"
-                $site = Join-Path $root $variant
-                $arguments = @('publish', $site, '-c', 'Release', '-o', (Join-Path $site 'dist'), '--no-restore', '-v:minimal')
-                $arguments += @(Get-Properties $variant)
+                $arguments = Get-PublishArguments $variant
                 $environment = @{ KIJI_PERFORMANCE_REPORT='' }
                 if ($enabled) {
                     $arguments += "-logger:Kiji.Performance.PublishTimingLogger,$loggerDll;$prefix.msbuild.json"

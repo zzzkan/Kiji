@@ -16,12 +16,12 @@ internal static class AnalyzerRun
             .Select(path => MetadataReference.CreateFromFile(path)),
     ];
 
-    public static CSharpCompilation Compile(string assemblyName, IEnumerable<(string Path, string Source)> files, IEnumerable<MetadataReference>? references = null)
+    public static CSharpCompilation Compile(string assemblyName, string source, params MetadataReference[] references)
     {
         var compilation = CSharpCompilation.Create(
             assemblyName,
-            files.Select(file => CSharpSyntaxTree.ParseText(file.Source, CSharpParseOptions.Default.WithDocumentationMode(DocumentationMode.Diagnose), file.Path)),
-            Framework.AddRange(references ?? []),
+            [CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithDocumentationMode(DocumentationMode.Diagnose), $"{assemblyName}.cs")],
+            Framework.AddRange(references),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var errors = compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToList();
         Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
@@ -36,5 +36,5 @@ internal static class AnalyzerRun
     }
 
     public static Task<IReadOnlyList<Diagnostic>> DiagnosticsAsync(DiagnosticAnalyzer analyzer, string source, IReadOnlyDictionary<string, string>? buildProperties = null) =>
-        DiagnosticsAsync(analyzer, Compile("Sample", [("Sample.cs", source)]), buildProperties);
+        DiagnosticsAsync(analyzer, Compile("Sample", source), buildProperties);
 }

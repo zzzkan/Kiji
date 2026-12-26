@@ -35,11 +35,11 @@ public sealed class NamespaceOwnershipAnalyzerTests
     private static PortableExecutableReference Library(string name, string source)
     {
         using var image = new MemoryStream();
-        var result = AnalyzerRun.Compile(name, [($"{name}.cs", source)]).Emit(image, cancellationToken: TestContext.Current.CancellationToken);
+        var result = AnalyzerRun.Compile(name, source).Emit(image, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(result.Success);
         return MetadataReference.CreateFromImage(image.ToArray());
     }
 
     private static Task<IReadOnlyList<Diagnostic>> PackageDiagnosticsAsync(string source, params MetadataReference[] libraries) =>
-        AnalyzerRun.DiagnosticsAsync(new NamespaceOwnershipAnalyzer(), AnalyzerRun.Compile("Kiji", [("Kiji.cs", source)], libraries), PublicApi);
+        AnalyzerRun.DiagnosticsAsync(new NamespaceOwnershipAnalyzer(), AnalyzerRun.Compile("Kiji", source, libraries), PublicApi);
 }

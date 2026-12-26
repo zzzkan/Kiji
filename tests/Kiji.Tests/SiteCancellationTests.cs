@@ -159,8 +159,7 @@ public sealed class SiteCancellationTests : IDisposable
         TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(_root, "wwwroot"));
         builder.Services.AddSingleton<IImageProcessor>(_ => processor);
         builder.AddMarkdownContent<FrontMatter>();
-        builder.AddPageParameters<MarkdownPostTestPage>(provider => provider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(post => new { Slug = "post", ContentKey = post.Id }));
+        builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
         return builder.BuildSite();
     }
 

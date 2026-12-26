@@ -1,3 +1,4 @@
+using Kiji.Markdown;
 using Kiji.Tests.TestSite;
 using Kiji.Tests.TestSite.Pages;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +15,12 @@ internal static class TestArticleContents
     public static SiteInfo CreateSiteInfoWithBasePath()
     {
         return CreateSiteInfo(new Uri("https://example.com/kiji/"));
+    }
+
+    public static IEnumerable<object> MarkdownPages(IServiceProvider services)
+    {
+        return services.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
+            .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id });
     }
 
     private static SiteInfo CreateSiteInfo(Uri baseUrl)

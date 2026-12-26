@@ -6,7 +6,6 @@ using Kiji.Sitemaps;
 using Kiji.Tests.TestSite;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Kiji.Tests;
@@ -120,17 +119,13 @@ public sealed class IncrementalEquivalenceTests : IDisposable
         builder.AddMarkdownContent<FrontMatter>();
         builder.RegisterContent<Post>(static _ => []);
         TestArticleContents.MapSite(builder);
-        builder.AddPageParameters<MarkdownPostTestPage>(static services => Posts(services));
-        builder.AddPageParameters<RelatedPostsTestPage>(static services => Posts(services));
+        builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
+        builder.AddPageParameters<RelatedPostsTestPage>(TestArticleContents.MarkdownPages);
         builder.AddSitemap();
 
         await using var app = builder.BuildSite();
         await app.PublishAsync(Path.Combine(root, "dist"));
     }
-
-    private static IEnumerable<object> Posts(IServiceProvider services) => services
-        .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-        .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id });
 
     private sealed class EditableSite
     {

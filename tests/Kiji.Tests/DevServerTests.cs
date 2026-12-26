@@ -4,7 +4,6 @@ using System.Text;
 using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Tests.TestSite;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -614,9 +613,7 @@ public sealed class DevServerTests : IAsyncDisposable
         builder.AddMarkdownContent<FrontMatter>(options => options.Directory = SourcePath(posts));
         builder.AddMarkdownContent<FrontMatter, ScopedNote>(ScopedNote.Create,
             options => options.Directory = SourcePath(notes));
-        builder.AddPageParameters<MarkdownPostTestPage>(services => services
-            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(post => new { Slug = "post", ContentKey = post.Id }));
+        builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
         builder.AddPageParameters<ScopedNotesIndexPage>(_ => [new { Kind = "all" }]);
         _app = builder.BuildSite();
         using var logs = new StringWriter();

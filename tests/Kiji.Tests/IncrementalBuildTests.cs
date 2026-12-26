@@ -560,9 +560,7 @@ public sealed class IncrementalBuildTests : IDisposable
         var log = new ContentRenderLog();
         var builder = CreateBuilder(root);
         builder.Services.AddSingleton(log);
-        builder.AddPageParameters<ItemLookupTestPage>(static services => services
-            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
+        builder.AddPageParameters<ItemLookupTestPage>(TestArticleContents.MarkdownPages);
         await using var site = builder.BuildSite();
         await site.PublishAsync("dist");
 
@@ -1074,12 +1072,8 @@ public sealed class IncrementalBuildTests : IDisposable
         builder.AddPageParameters<PostPage>(static services => services.GetRequiredService<ContentCollection<Post>>()
             .Select(static post => new { post.Slug, ContentKey = post.Id }));
 
-        builder.AddPageParameters<MarkdownPostTestPage>(static services => services
-            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
-        builder.AddPageParameters<RelatedPostsTestPage>(static services => services
-            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
+        builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
+        builder.AddPageParameters<RelatedPostsTestPage>(TestArticleContents.MarkdownPages);
 
         await using var app = builder.BuildSite();
         await app.PublishAsync(Path.Combine(root, "dist"));
@@ -1101,9 +1095,7 @@ public sealed class IncrementalBuildTests : IDisposable
         builder.UseNotFoundPage<NotFoundPage>();
         builder.AddPageParameters<PostPage>(static services => services.GetRequiredService<ContentCollection<Post>>()
             .Select(static post => new { post.Slug, ContentKey = post.Id }));
-        builder.AddPageParameters<MarkdownPostTestPage>(static services => services
-            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
+        builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
         builder.AddPageParameters<ScopedNotesIndexPage>(static _ => [new { Kind = "all" }]);
 
         await using var app = builder.BuildSite();
@@ -1940,9 +1932,7 @@ public sealed class IncrementalBuildTests : IDisposable
         builder.AddMarkdownContent<FrontMatter>(options => options.Directory = directory);
         builder.RegisterContent<Post>(static _ => []);
         TestArticleContents.MapSite(builder);
-        builder.AddPageParameters<MarkdownPostTestPage>(static services => services
-            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
+        builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
 
         return builder;
     }

@@ -9,21 +9,14 @@ namespace Kiji.Tests;
 
 public sealed class MarkdownContentSourceTests : IDisposable
 {
-    private readonly string _testDir;
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-markdown-content-source-").FullName;
 
     public MarkdownContentSourceTests()
     {
-        _testDir = Path.Combine(Path.GetTempPath(), $"MarkdownContentSourceTests_{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(_testDir, "content"));
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Fact]
     public async Task OptionsReadingTheirOwnContent_FailsClearlyAndCanRetry()

@@ -7,7 +7,7 @@ namespace Kiji.Tests;
 
 public sealed class FixedPageParametersTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"KijiFixedParameters-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-fixed-parameters-").FullName;
 
     [Fact]
     public async Task FixedPage_UsesDefaultsUntilParametersAreSupplied()
@@ -37,8 +37,5 @@ public sealed class FixedPageParametersTests : IDisposable
         Assert.False(File.Exists(output));
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 }

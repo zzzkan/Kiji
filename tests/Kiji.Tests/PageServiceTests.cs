@@ -11,7 +11,7 @@ namespace Kiji.Tests;
 
 public sealed class PageServiceTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-services-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-services-").FullName;
 
     [Fact]
     public async Task Renders_ShareWithinPage_IsolateConcurrentPages_AndDispose()
@@ -201,11 +201,5 @@ public sealed class PageServiceTests : IDisposable
         return builder;
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root))
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 }

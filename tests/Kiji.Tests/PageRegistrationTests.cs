@@ -210,7 +210,7 @@ public sealed class PageRegistrationTests
     [Fact]
     public async Task NotFound_OutputCollisionIsRejected()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"KijiNotFound_{Guid.NewGuid():N}");
+        var root = Directory.CreateTempSubdirectory("kiji-not-found-").FullName;
         try
         {
             Directory.CreateDirectory(Path.Combine(root, "wwwroot"));
@@ -223,10 +223,7 @@ public sealed class PageRegistrationTests
         }
         finally
         {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
+            Directory.Delete(root, recursive: true);
         }
     }
 
@@ -253,7 +250,7 @@ public sealed class PageRegistrationTests
     [InlineData(true)]
     public async Task DirectPageAssembly_ParticipatesInPublishedFingerprint(bool notFound)
     {
-        var root = Path.Combine(Path.GetTempPath(), $"KijiRegistration_{Guid.NewGuid():N}");
+        var root = Directory.CreateTempSubdirectory("kiji-registration-").FullName;
         try
         {
             var builder = CreateBuilder(new SiteExecutionPaths(root));
@@ -276,10 +273,7 @@ public sealed class PageRegistrationTests
         }
         finally
         {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
+            Directory.Delete(root, recursive: true);
         }
     }
 

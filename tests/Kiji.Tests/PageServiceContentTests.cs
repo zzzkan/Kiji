@@ -7,7 +7,7 @@ namespace Kiji.Tests;
 
 public sealed class PageServiceContentTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-related-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-related-").FullName;
 
     [Theory]
     [InlineData("edit")]
@@ -108,11 +108,5 @@ public sealed class PageServiceContentTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "content", $"{key}.md"), $"---\ntitle: {key}\ntags: [{tag}]\n---\nBody.\n");
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root))
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 }

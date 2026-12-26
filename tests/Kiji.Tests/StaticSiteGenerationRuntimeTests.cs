@@ -13,13 +13,12 @@ namespace Kiji.Tests;
 
 public sealed class StaticSiteGenerationRuntimeTests : IDisposable
 {
-    private readonly string _testDir;
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-static-site-generation-runtime-").FullName;
     private readonly string _contentsDir;
     private readonly string _outputDir;
 
     public StaticSiteGenerationRuntimeTests()
     {
-        _testDir = Path.Combine(Path.GetTempPath(), $"StaticSiteGenerationRuntimeTests_{Guid.NewGuid():N}");
         _contentsDir = Path.Combine(_testDir, "content");
         _outputDir = Path.Combine(_testDir, "output");
 
@@ -27,13 +26,7 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         Directory.CreateDirectory(_outputDir);
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Theory]
     [InlineData(false)]

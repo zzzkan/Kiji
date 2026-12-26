@@ -7,7 +7,7 @@ namespace Kiji.Tests;
 
 public sealed class SiteCancellationTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-cancellation-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-cancellation-").FullName;
 
     [Fact]
     public async Task RunAsync_CancelsMarkdownProcessor_PreservesSuccessfulCache_AndCanRecover()

@@ -12,7 +12,7 @@ namespace Kiji.Tests;
 
 public sealed class RunAsyncTests : IDisposable
 {
-    private readonly string _testDir = Path.Combine(Path.GetTempPath(), $"kiji-run-{Guid.NewGuid():N}");
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-run-").FullName;
     private string OutputDir => Path.Combine(_testDir, "publish");
 
     public RunAsyncTests()
@@ -21,10 +21,7 @@ public sealed class RunAsyncTests : IDisposable
         File.WriteAllText(Path.Combine(_testDir, "static", "keep.css"), "body{}");
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir)) { Directory.Delete(_testDir, recursive: true); }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Fact]
     public async Task Publish_StartsAfterUserHostedServicesStart()

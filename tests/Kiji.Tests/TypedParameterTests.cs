@@ -9,12 +9,9 @@ namespace Kiji.Tests;
 
 public sealed class TypedParameterTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-typed-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-typed-").FullName;
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 
     [Theory]
     [InlineData(null, null)]

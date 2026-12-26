@@ -13,14 +13,13 @@ namespace Kiji.Tests;
 
 public sealed class MarkdownProcessorTests : IDisposable
 {
-    private readonly string _testDir;
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-markdown-processor-").FullName;
     private readonly string _testFilesDir;
     private readonly string _outputDir;
     private readonly string _cacheDir;
 
     public MarkdownProcessorTests()
     {
-        _testDir = Path.Combine(Path.GetTempPath(), $"MarkdownProcessorTests_{Guid.NewGuid():N}");
         _testFilesDir = Path.Combine(_testDir, "files");
         _outputDir = Path.Combine(_testDir, "output");
         _cacheDir = Path.Combine(_testDir, "cache");
@@ -28,13 +27,7 @@ public sealed class MarkdownProcessorTests : IDisposable
         Directory.CreateDirectory(_outputDir);
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Fact]
     public async Task SequentialDocuments_ResetFirstImageLoadingAndShareImageUrls()

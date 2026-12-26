@@ -6,23 +6,16 @@ namespace Kiji.Markdown.Tests;
 
 public sealed class MarkdownContentsBuilderTests : IDisposable
 {
-    private readonly string _testDir;
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-markdown-contents-builder-").FullName;
     private readonly string _contentsDir;
 
     public MarkdownContentsBuilderTests()
     {
-        _testDir = Path.Combine(Path.GetTempPath(), $"MarkdownContentsBuilderTests_{Guid.NewGuid():N}");
         _contentsDir = Path.Combine(_testDir, "content");
         Directory.CreateDirectory(_contentsDir);
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Fact]
     public async Task ProcessAsync_SinglePost_ReturnsFrontMatterAndExplicitRenderOutput()

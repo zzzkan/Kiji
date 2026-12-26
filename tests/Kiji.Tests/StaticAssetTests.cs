@@ -9,12 +9,9 @@ namespace Kiji.Tests;
 public sealed class StaticAssetTests : IDisposable
 {
     private static readonly string[] PageKinds = ["assets", "plain", "importmap", "custom"];
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-assets-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-assets-").FullName;
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 
     [Theory]
     [InlineData("app.css")]

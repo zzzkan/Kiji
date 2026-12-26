@@ -12,7 +12,7 @@ namespace Kiji.Tests;
 
 public sealed class DevServerTests : IAsyncDisposable
 {
-    private readonly string _testDir;
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-dev-server-").FullName;
     private readonly string _contentsDir;
     private readonly string _staticDir;
     private TestSiteHost? _app;
@@ -20,7 +20,6 @@ public sealed class DevServerTests : IAsyncDisposable
 
     public DevServerTests()
     {
-        _testDir = Path.Combine(Path.GetTempPath(), $"DevServerTests_{Guid.NewGuid():N}");
         _contentsDir = Path.Combine(_testDir, "content");
         _staticDir = Path.Combine(_testDir, "wwwroot");
         Directory.CreateDirectory(_contentsDir);
@@ -34,10 +33,7 @@ public sealed class DevServerTests : IAsyncDisposable
             await _app.DisposeAsync();
         }
 
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
+        Directory.Delete(_testDir, recursive: true);
     }
 
     [Theory]

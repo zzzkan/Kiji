@@ -8,24 +8,17 @@ namespace Kiji.Tests;
 
 public sealed class SiteArtifactTests : IDisposable
 {
-    private readonly string _testDir;
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-site-artifact-").FullName;
     private readonly string _outputDir;
 
     public SiteArtifactTests()
     {
-        _testDir = Path.Combine(Path.GetTempPath(), $"SiteArtifactTests_{Guid.NewGuid():N}");
         _outputDir = Path.Combine(_testDir, "stage", "output");
 
         Directory.CreateDirectory(_outputDir);
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     private sealed class RecordingArtifact(string outputRelativePath)
     {

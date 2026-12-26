@@ -18,17 +18,11 @@ public sealed class IncrementalEquivalenceTests : IDisposable
     private static readonly string[] Words = ["kiji", "razor", "static", "page", "cache", "build", "html", "markdown"];
     private static readonly Uri[] BaseUrls = [new("https://example.com/"), new("https://example.org/")];
 
-    private readonly string _testDir = Path.Combine(Path.GetTempPath(), $"IncrementalEquivalenceTests_{Guid.NewGuid():N}");
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-incremental-equivalence-").FullName;
 
     public static TheoryData<int> Seeds => [.. Enumerable.Range(1, 16)];
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Theory]
     [MemberData(nameof(Seeds))]

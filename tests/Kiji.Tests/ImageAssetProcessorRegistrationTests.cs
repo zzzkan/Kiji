@@ -10,7 +10,7 @@ namespace Kiji.Tests;
 
 public sealed class ImageAssetProcessorRegistrationTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-image-service-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-image-service-").FullName;
 
     [Theory]
     [InlineData(false)]
@@ -88,11 +88,5 @@ public sealed class ImageAssetProcessorRegistrationTests : IDisposable
         return builder;
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root))
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 }

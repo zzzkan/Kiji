@@ -11,7 +11,7 @@ namespace Kiji.Tests;
 
 public sealed class AppConfigurationTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"KijiConfiguration-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-configuration-").FullName;
 
     [Fact]
     public async Task Build_ResolvesLastAssignedSiteInfo()
@@ -105,11 +105,5 @@ public sealed class AppConfigurationTests : IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root))
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 }

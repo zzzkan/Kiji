@@ -5,12 +5,11 @@ namespace Kiji.Core.Tests;
 
 public sealed class ImageArtifactProcessorTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-image-artifact-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-image-artifact-").FullName;
 
     [Fact]
     public async Task UncachedVariant_WithANameNearTheFileSystemLimit_IsPublished()
     {
-        Directory.CreateDirectory(_root);
         var source = Path.Combine(_root, "photo.png");
         await File.WriteAllBytesAsync(source, [1]);
         var output = Path.Combine(_root, "dev-site");
@@ -25,10 +24,7 @@ public sealed class ImageArtifactProcessorTests : IDisposable
         Assert.Single(Directory.GetFiles(output, "*", SearchOption.AllDirectories));
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 
     private sealed class NamedVariantProcessor(string name) : IImageProcessor
     {

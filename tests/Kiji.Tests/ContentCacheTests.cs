@@ -8,7 +8,7 @@ namespace Kiji.Tests;
 
 public sealed class ContentCacheTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "kiji-content-cache-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-content-cache-").FullName;
 
     [Fact]
     public async Task CustomDataDigests_InvalidateOnlyReaders()
@@ -54,7 +54,6 @@ public sealed class ContentCacheTests : IDisposable
 
     private TestSiteHost CreateSite(Func<IReadOnlyList<(string Id, CacheItem Item, string? Digest)>> load)
     {
-        Directory.CreateDirectory(_root);
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root));
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
         builder.RegisterContent<CacheItem>(_ => load());
@@ -63,8 +62,5 @@ public sealed class ContentCacheTests : IDisposable
         return builder.BuildSite();
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 }

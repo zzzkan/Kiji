@@ -10,17 +10,9 @@ namespace Kiji.Tests;
 
 public sealed class HostConfigurationTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-configuration-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-configuration-").FullName;
 
-    public HostConfigurationTests()
-    {
-        Directory.CreateDirectory(_root);
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 
     [Fact]
     public void RelativeJson_ResolvesAgainstTheProjectDirectory()

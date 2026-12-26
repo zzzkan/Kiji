@@ -276,31 +276,20 @@ public sealed class DevServerTests : IAsyncDisposable
         Assert.Equal("body{}", await served.Client.GetStringAsync("/new.css"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Serve_RequiresManifest_AndAcceptsEmptyAssets(bool missing)
+    [Fact]
+    public async Task Serve_WithoutAssetManifest_Throws()
+    {
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => ServeAsync(
+            configureAssets: static builder => File.Delete(builder.GetSitePaths().AssetManifestBasePath! + ".staticwebassets.runtime.json")));
+        Assert.Contains("is missing", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Serve_WithEmptyAssetManifest_ServesPagesWithoutWatchingAssets()
     {
         using var logs = new StringWriter();
-        Task<ServedSite> Start()
-        {
-            return ServeAsync(logs, configureAssets: builder =>
-            {
-                var prefix = builder.GetSitePaths().AssetManifestBasePath!;
-                var path = prefix + ".staticwebassets.runtime.json";
-                if (missing) { File.Delete(path); }
-                else { TestSiteAssets.WriteManifest(path, [], []); }
-            });
-        }
-
-        if (missing)
-        {
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(Start);
-            Assert.Contains("is missing", error.Message, StringComparison.Ordinal);
-            return;
-        }
-
-        await using var served = await Start();
+        await using var served = await ServeAsync(logs, configureAssets: static builder => TestSiteAssets.WriteManifest(
+            builder.GetSitePaths().AssetManifestBasePath! + ".staticwebassets.runtime.json", [], []));
         var html = await served.Client.GetStringAsync("/");
         Assert.Contains("<title>Home - zzzkan.me</title>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Watching static assets.", logs.ToString(), StringComparison.Ordinal);

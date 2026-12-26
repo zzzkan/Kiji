@@ -9,7 +9,7 @@ namespace Kiji.SyntheticSite.Harness;
 
 public static class BuildRunner
 {
-    public static async Task<RunResult> RunOnceAsync(string root, int run, bool collectPhases = false)
+    public static async Task<RunResult> RunOnceAsync(string root, int run, bool collectPhases)
     {
         GC.Collect();
         GC.WaitForPendingFinalizers();

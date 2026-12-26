@@ -155,9 +155,7 @@ internal sealed class IncrementalBuildPlanner(
     private async Task<bool> CanSkipAsync(PageRenderRequest request, BuildManifestPage oldPage, bool outputDirectoryExists, CancellationToken cancellationToken)
     {
         var parametersHash = BuildFingerprint.HashParameters(request.ComponentType, request.Parameters, resolveContentItem);
-        if (parametersHash is null || oldPage.ParametersHash is null
-            || !string.Equals(oldPage.RoutePath, request.RoutePath, StringComparison.Ordinal)
-            || !string.Equals(oldPage.ParametersHash, parametersHash, StringComparison.Ordinal))
+        if (parametersHash is null || oldPage.ParametersHash != parametersHash || oldPage.RoutePath != request.RoutePath)
         {
             return false;
         }
@@ -283,7 +281,7 @@ internal sealed class IncrementalBuildPlanner(
             Stamp = page.Stamp,
             Images = recorder.Images,
             ImageRequests = parametersHash is null ? [] : [.. recorder.ImageRequests.Select(image => new BuildManifestImage(
-                ToDependencyKey(image.Source), Path.GetRelativePath(options.OutputDirectory, image.OutputDirectory).Replace(Path.DirectorySeparatorChar, '/')))],
+                ContentPath.GetRelativePath(_rootPath, image.Source)!, Path.GetRelativePath(options.OutputDirectory, image.OutputDirectory).Replace(Path.DirectorySeparatorChar, '/')))],
         };
     }
 
@@ -798,16 +796,8 @@ internal sealed class IncrementalBuildPlanner(
             hashRegistry).Value;
     }
 
-    private string ToDependencyKey(string absolutePath)
-    {
-        var fullPath = Path.GetFullPath(absolutePath);
-        return ContentPath.GetRelativePath(_rootPath, fullPath) ?? fullPath;
-    }
-
     private string ResolveDependencyPath(string key)
     {
-        return Path.IsPathFullyQualified(key)
-            ? key
-            : Path.Combine(_rootPath, key.Replace('/', Path.DirectorySeparatorChar));
+        return Path.Combine(_rootPath, key.Replace('/', Path.DirectorySeparatorChar));
     }
 }

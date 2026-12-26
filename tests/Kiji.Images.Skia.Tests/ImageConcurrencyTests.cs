@@ -18,6 +18,11 @@ public sealed class ImageConcurrencyTests : IDisposable
         return path;
     }
 
+    private Task<ProcessedImageInfo> ProcessAsync(IImageProcessor processor, string source, string output, bool cached = true,
+        CancellationToken cancellationToken = default) =>
+        ImageArtifactProcessor.ProcessAsync(processor, source, Path.Combine(_root, output),
+            cached ? Path.Combine(_root, "cache", "images") : null, Path.Combine(_root, "work"), cancellationToken);
+
     [Fact]
     public async Task SharedImageGeneratesOnceForConcurrentReferrers()
     {
@@ -29,10 +34,9 @@ public sealed class ImageConcurrencyTests : IDisposable
         {
             BeforeEncodeAsync = async (_, ct) => { Interlocked.Increment(ref count); entered.TrySetResult(); await release.Task.WaitAsync(ct); },
         };
-        var first = ImageArtifactProcessor.ProcessAsync(processor, source, Path.Combine(_root, "shared"), Path.Combine(_root, "cache"), Path.Combine(_root, "work"), default);
+        var first = ProcessAsync(processor, source, "shared");
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var others = Enumerable.Range(0, 12).Select(_ => ImageArtifactProcessor.ProcessAsync(processor, source,
-            Path.Combine(_root, "shared"), Path.Combine(_root, "cache"), Path.Combine(_root, "work"), default)).ToArray();
+        var others = Enumerable.Range(0, 12).Select(_ => ProcessAsync(processor, source, "shared")).ToArray();
         release.SetResult();
         var info = await first;
         var results = await Task.WhenAll(others);
@@ -57,8 +61,8 @@ public sealed class ImageConcurrencyTests : IDisposable
             },
         };
         var output = Path.Combine(_root, "shared");
-        var first = ImageArtifactProcessor.ProcessAsync(processor, source, output, null, Path.Combine(_root, "work"), default);
-        var second = ImageArtifactProcessor.ProcessAsync(processor, source, output, null, Path.Combine(_root, "work"), default);
+        var first = ProcessAsync(processor, source, "shared", cached: false);
+        var second = ProcessAsync(processor, source, "shared", cached: false);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.False(Directory.Exists(output));
         release.SetResult();
@@ -79,14 +83,13 @@ public sealed class ImageConcurrencyTests : IDisposable
         var source = await Source("repeated");
         var processor = new RepeatedVariantImageProcessor();
         var output = Path.Combine(_root, "out");
-        var cache = cached ? Path.Combine(_root, "cache", "images") : null;
-        var info = await ImageArtifactProcessor.ProcessAsync(processor, source, output, cache, Path.Combine(_root, "work"), default);
+        var info = await ProcessAsync(processor, source, "out", cached);
         Assert.Equal(2, info.Variants.Count);
         Assert.Equal(info.Variants[0].FileName, info.Variants[1].FileName);
         Assert.DoesNotContain('\\', info.Variants[0].FileName);
         Assert.Single(Directory.GetFiles(output, "*", SearchOption.AllDirectories));
         Directory.Delete(output, recursive: true);
-        var restored = await ImageArtifactProcessor.ProcessAsync(processor, source, output, cache, Path.Combine(_root, "work"), default);
+        var restored = await ProcessAsync(processor, source, "out", cached);
         Assert.Equal(info.Variants, restored.Variants);
         Assert.Single(Directory.GetFiles(output, "*", SearchOption.AllDirectories));
     }
@@ -107,10 +110,7 @@ public sealed class ImageConcurrencyTests : IDisposable
                 await both.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
             },
         };
-        await Task.WhenAll(ImageArtifactProcessor.ProcessAsync(processor, a, Path.Combine(_root, "out"),
-                Path.Combine(_root, "cache", "images"), Path.Combine(_root, "work"), default),
-            ImageArtifactProcessor.ProcessAsync(processor, b, Path.Combine(_root, "out"),
-                Path.Combine(_root, "cache", "images"), Path.Combine(_root, "work"), default));
+        await Task.WhenAll(ProcessAsync(processor, a, "out"), ProcessAsync(processor, b, "out"));
         Assert.Equal(2, count);
     }
 
@@ -160,10 +160,9 @@ public sealed class ImageConcurrencyTests : IDisposable
                 }
             },
         };
-        var first = ImageArtifactProcessor.ProcessAsync(processor, source, Path.Combine(_root, "first"),
-            Path.Combine(_root, "cache"), Path.Combine(_root, "work"), canceled.Token);
+        var first = ProcessAsync(processor, source, "first", cancellationToken: canceled.Token);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var second = ImageArtifactProcessor.ProcessAsync(processor, source, Path.Combine(_root, "second"), Path.Combine(_root, "cache"), Path.Combine(_root, "work"), default);
+        var second = ProcessAsync(processor, source, "second");
         canceled.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
         var result = await second.WaitAsync(TimeSpan.FromSeconds(10));

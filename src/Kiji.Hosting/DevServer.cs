@@ -85,8 +85,9 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         builder.Configuration["DisableStaticAssetNotFoundRuntimeFallback"] = "true";
         builder.Configuration["EnableStaticAssetsDevelopmentCaching"] = "false";
         builder.Configuration["EnableStaticAssetsDevelopmentIntegrity"] = "false";
+        var pathBase = PathString.FromUriComponent(app.SiteInfo.BaseUrl.AbsolutePath.TrimEnd('/'));
         builder.Services.AddSingleton<Microsoft.AspNetCore.Diagnostics.IDeveloperPageExceptionFilter>(
-            new LiveReloadExceptionPageFilter(PathString.FromUriComponent(app.SiteInfo.BaseUrl.AbsolutePath.TrimEnd('/'))));
+            new LiveReloadExceptionPageFilter(pathBase));
 
         if (string.IsNullOrEmpty(builder.Configuration["urls"]))
         {
@@ -98,7 +99,7 @@ internal sealed class DevServer(SiteEngine app, WebApplicationBuilder webBuilder
         _serverStopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, web.Lifetime.ApplicationStopping);
         _sharedRenders = new SharedRenderLifetime(_serverStopping.Token, CancellationToken.None);
 
-        web.UseSiteBasePath(app.SiteInfo.BaseUrl.AbsolutePath);
+        web.UseSiteBasePath(pathBase);
         web.UseRouting();
 
         web.UseWebSockets();

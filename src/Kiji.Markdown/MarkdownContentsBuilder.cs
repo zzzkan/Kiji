@@ -14,10 +14,8 @@ internal sealed class MarkdownContentsBuilder<TFrontMatter>(
     ContentFileRegistry files,
     Func<FileInfo, bool>? filter)
 {
-    private static readonly string MarkdownPattern = FileSystemName.TranslateWin32Expression("*.md");
-
-    private static readonly bool IgnoreCase = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-        || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS();
+    private static readonly StringComparison ExtensionComparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+        || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     public IReadOnlyList<MarkdownContent<TFrontMatter>> Build()
     {
@@ -28,42 +26,22 @@ internal sealed class MarkdownContentsBuilder<TFrontMatter>(
 
         var markdownFiles = FindMarkdownFiles(new DirectoryInfo(contentsDirectory));
 
-        var included = filter is null ? null : Array.ConvertAll(markdownFiles, file => filter(file));
-        var items = new MarkdownContent<TFrontMatter>[markdownFiles.Length];
-        var errors = new Exception?[markdownFiles.Length];
+        var selected = filter is null ? markdownFiles : Array.FindAll(markdownFiles, file => filter(file));
+        var items = new MarkdownContent<TFrontMatter>[selected.Length];
         using var deserializers = new ThreadLocal<IDeserializer>(createDeserializer);
-
-        Parallel.For(0, markdownFiles.Length, index =>
+        ForEachIndex(selected.Length, index =>
         {
-            try
-            {
-                var fileInfo = markdownFiles[index];
-                if (included?[index] == false)
-                {
-                    return;
-                }
-
-                var source = sourceCache.GetOrRead(fileInfo, deserializers.Value!);
-                var id = Path.GetRelativePath(contentsDirectory, fileInfo.FullName).Replace('\\', '/');
-                items[index] = new MarkdownContent<TFrontMatter>(sourceId, id, fileInfo.FullName, source, renderAsync);
-                files.Record(fileInfo, source.ContentHash);
-            }
-            catch (Exception exception)
-            {
-                errors[index] = exception;
-            }
+            var file = selected[index];
+            var source = sourceCache.GetOrRead(file, deserializers.Value!);
+            var id = Path.GetRelativePath(contentsDirectory, file.FullName).Replace('\\', '/');
+            items[index] = new MarkdownContent<TFrontMatter>(sourceId, id, file.FullName, source, renderAsync);
+            files.Record(file, source.ContentHash);
         });
-
-        var firstError = Array.Find(errors, static error => error is not null);
-        if (firstError is not null)
-        {
-            ExceptionDispatchInfo.Capture(firstError).Throw();
-        }
 
         var ids = new Dictionary<string, MarkdownContent<TFrontMatter>>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in items)
         {
-            if (item is not null && !ids.TryAdd(item.Id, item))
+            if (!ids.TryAdd(item.Id, item))
             {
                 throw new InvalidOperationException(
                     $"Markdown files '{ids[item.Id].SourcePath}' and '{item.SourcePath}' share the content ID '{item.Id}'. "
@@ -73,9 +51,7 @@ internal sealed class MarkdownContentsBuilder<TFrontMatter>(
 
         sourceCache.Prune(markdownFiles.Select(static file => file.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase));
 
-        return filter is null
-            ? items
-            : [.. items.Where(static item => item is not null)];
+        return items;
     }
 
     private static FileInfo[] FindMarkdownFiles(DirectoryInfo root)
@@ -83,29 +59,27 @@ internal sealed class MarkdownContentsBuilder<TFrontMatter>(
         var subdirectories = root.EnumerateDirectories().ToArray();
         var found = new FileInfo[subdirectories.Length + 1][];
         found[0] = [.. EnumerateMarkdownFiles(root.FullName, recurse: false)];
-        var errors = new Exception?[subdirectories.Length];
-        Parallel.For(0, subdirectories.Length, index =>
+        ForEachIndex(subdirectories.Length, index =>
         {
-            try
-            {
-                RejectLink(subdirectories[index]);
-                found[index + 1] = [.. EnumerateMarkdownFiles(subdirectories[index].FullName, recurse: true)];
-            }
-            catch (Exception exception)
-            {
-                errors[index] = exception;
-            }
+            RejectLink(subdirectories[index]);
+            found[index + 1] = [.. EnumerateMarkdownFiles(subdirectories[index].FullName, recurse: true)];
         });
-
-        var firstError = Array.Find(errors, static error => error is not null);
-        if (firstError is not null)
-        {
-            ExceptionDispatchInfo.Capture(firstError).Throw();
-        }
 
         return [.. found.SelectMany(static group => group)
             .OrderBy(static file => file.FullName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static file => file.FullName, StringComparer.Ordinal)];
+    }
+
+    private static void ForEachIndex(int count, Action<int> body)
+    {
+        var errors = new Exception?[count];
+        Parallel.For(0, count, index =>
+        {
+            try { body(index); }
+            catch (Exception exception) { errors[index] = exception; }
+        });
+
+        if (Array.Find(errors, static error => error is not null) is { } first) { ExceptionDispatchInfo.Throw(first); }
     }
 
     private static FileSystemEnumerable<FileInfo> EnumerateMarkdownFiles(string directory, bool recurse)
@@ -118,12 +92,11 @@ internal sealed class MarkdownContentsBuilder<TFrontMatter>(
                 RecurseSubdirectories = recurse,
                 AttributesToSkip = 0,
                 IgnoreInaccessible = false,
-                MatchType = MatchType.Win32,
             })
         {
             ShouldIncludePredicate = static (ref entry) =>
             {
-                if (entry.IsDirectory || !FileSystemName.MatchesWin32Expression(MarkdownPattern, entry.FileName, IgnoreCase))
+                if (entry.IsDirectory || !entry.FileName.EndsWith(".md", ExtensionComparison))
                 {
                     return false;
                 }

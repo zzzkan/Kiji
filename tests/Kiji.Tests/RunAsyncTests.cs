@@ -157,16 +157,17 @@ public sealed class RunAsyncTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData(42)]
-    [InlineData(true)]
-    public void InvalidOutputMetadata_DoesNotSelectPublishMode(object? value)
+    [InlineData(null, typeof(SiteServeService))]
+    [InlineData(42, typeof(SiteServeService))]
+    [InlineData(true, typeof(SiteServeService))]
+    [InlineData("dist", typeof(SitePublishService))]
+    public void OutputMetadata_SelectsPublishModeOnlyForAPath(object? value, Type expectedService)
     {
         var metadata = SiteRuntimeMetadata.Read(name => name == "Kiji.OutputPath" ? value : null);
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir), metadata);
         using var host = builder.Build();
 
-        Assert.False(host.Services.GetRequiredService<SiteRunSettings>().Publishing);
+        Assert.IsType(expectedService, Assert.Single(host.Services.GetServices<IHostedService>()));
     }
 
     [Theory]

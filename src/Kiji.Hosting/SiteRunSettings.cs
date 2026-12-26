@@ -5,26 +5,21 @@ using Microsoft.Extensions.Hosting;
 
 namespace Kiji.Hosting;
 
-internal sealed record SiteRunSettings(string? OutputPath, string EnvironmentName)
+internal sealed record SiteRunSettings(bool Publishing, string EnvironmentName)
 {
     private const string EnvironmentNameVariable = "DOTNET_ENVIRONMENT";
 
-    internal bool Publishing => OutputPath is not null;
-
     [SuppressMessage("ApiDesign", "RS0030", Justification = "Reads only --environment, as WebApplicationBuilder does.")]
     internal static SiteRunSettings FromExecutionContext(IConfiguration hostConfiguration,
-        SiteRuntimeMetadata runtimeMetadata, string[]? args = null)
+        SiteRuntimeMetadata runtimeMetadata, string[] args)
     {
-        ArgumentNullException.ThrowIfNull(hostConfiguration);
-        ArgumentNullException.ThrowIfNull(runtimeMetadata);
-        var outputPath = runtimeMetadata.OutputPath;
-        var publishing = !string.IsNullOrWhiteSpace(outputPath);
+        var publishing = !string.IsNullOrWhiteSpace(runtimeMetadata.OutputPath);
         var environmentName = hostConfiguration[EnvironmentNameVariable];
         if (!publishing && string.IsNullOrWhiteSpace(environmentName))
         {
             environmentName = hostConfiguration["ASPNETCORE_ENVIRONMENT"];
         }
-        if (!publishing && args is { Length: > 0 })
+        if (!publishing && args.Length > 0)
         {
             using var commandLine = new ConfigurationManager();
             commandLine.AddCommandLine(args);
@@ -32,7 +27,7 @@ internal sealed record SiteRunSettings(string? OutputPath, string EnvironmentNam
         }
 
         return new SiteRunSettings(
-            publishing ? outputPath : null,
+            publishing,
             !string.IsNullOrWhiteSpace(environmentName) ? environmentName
                 : publishing ? Environments.Production : Environments.Development);
     }

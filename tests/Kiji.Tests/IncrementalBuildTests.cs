@@ -50,7 +50,7 @@ public sealed class IncrementalBuildTests : IDisposable
         await WritePostAsync(scratch, "changing", "Changed", "New body.");
         await using var clean = CreateArticleBuilder(scratch, new ContentRenderLog()).BuildSite();
         await clean.PublishAsync("dist");
-        AssertDirectoriesIdentical(Path.Combine(scratch, "dist"), Path.Combine(root, "dist"));
+        DirectorySnapshot.Read(Path.Combine(scratch, "dist")).AssertMatches(Path.Combine(root, "dist"));
     }
 
     [Fact]
@@ -295,7 +295,7 @@ public sealed class IncrementalBuildTests : IDisposable
         await WritePostAsync(scratch, "changing", title, "Edited body.");
         await using var clean = Create(scratch, new ContentRenderLog()).BuildSite();
         await clean.PublishAsync("dist");
-        AssertDirectoriesIdentical(Path.Combine(scratch, "dist"), Path.Combine(root, "dist"));
+        DirectorySnapshot.Read(Path.Combine(scratch, "dist")).AssertMatches(Path.Combine(root, "dist"));
     }
 
     [Theory]
@@ -326,7 +326,7 @@ public sealed class IncrementalBuildTests : IDisposable
         await WritePostAsync(scratch, "changing", "Changing Post", "Edited body.");
         await using var clean = Create(scratch, new ContentRenderLog()).BuildSite();
         await clean.PublishAsync("dist");
-        AssertDirectoriesIdentical(Path.Combine(scratch, "dist"), Path.Combine(root, "dist"));
+        DirectorySnapshot.Read(Path.Combine(scratch, "dist")).AssertMatches(Path.Combine(root, "dist"));
     }
 
     [Fact]
@@ -400,7 +400,7 @@ public sealed class IncrementalBuildTests : IDisposable
         var scratch = CreateSiteRoot("scratch");
         await WritePostAsync(scratch, "changing", "Changed", "Freshly loaded content.");
         await BuildAsync(scratch);
-        AssertDirectoriesIdentical(Path.Combine(scratch, "dist"), Path.Combine(root, "dist"));
+        DirectorySnapshot.Read(Path.Combine(scratch, "dist")).AssertMatches(Path.Combine(root, "dist"));
     }
 
     [Theory]
@@ -463,7 +463,7 @@ public sealed class IncrementalBuildTests : IDisposable
 
         var scratch = CreateSiteRoot("page-info-scratch");
         await BuildWithBasePath(scratch);
-        AssertDirectoriesIdentical(Path.Combine(scratch, "dist"), Path.Combine(root, "dist"));
+        DirectorySnapshot.Read(Path.Combine(scratch, "dist")).AssertMatches(Path.Combine(root, "dist"));
 
         async Task BuildWithBasePath(string siteRoot)
         {
@@ -507,7 +507,7 @@ public sealed class IncrementalBuildTests : IDisposable
         await BuildAsync(root, RecordRender);
         var manifestPath = Path.Combine(root, ".kiji", "cache", "manifest.json");
         var original = await File.ReadAllTextAsync(manifestPath);
-        var expected = SnapshotDirectory(Path.Combine(root, "dist"));
+        var expected = DirectorySnapshot.Read(Path.Combine(root, "dist"));
 
         foreach (var damage in new[] { "old-schema", "old-code-identity", "invalid-json", "null-pages", "null-page", "duplicate-page", "missing-dependencies", "empty-parameter-hash", "outside-output", "null-bundle", "outside-bundle" })
         {
@@ -534,12 +534,7 @@ public sealed class IncrementalBuildTests : IDisposable
             Assert.True(renders > previousRenders, damage);
             var rebuilt = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(manifestPath))!;
             Assert.Equal(BuildManifest.CurrentSchemaVersion, rebuilt["SchemaVersion"]!.GetValue<int>());
-            var actual = SnapshotDirectory(Path.Combine(root, "dist"));
-            Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), actual.Keys.Order(StringComparer.Ordinal));
-            foreach (var (path, entry) in expected)
-            {
-                Assert.Equal(entry.Bytes, actual[path].Bytes);
-            }
+            expected.AssertMatches(Path.Combine(root, "dist"));
         }
     }
 
@@ -587,7 +582,7 @@ public sealed class IncrementalBuildTests : IDisposable
         await BuildAsync(root, RecordRender);
 
         var distDir = Path.Combine(root, "dist");
-        var before = SnapshotDirectory(distDir);
+        var before = DirectorySnapshot.Read(distDir);
         var initialRenders = renders;
         Assert.True(initialRenders > 0);
         var stray = Path.Combine(distDir, "manually-added.txt");
@@ -605,16 +600,10 @@ public sealed class IncrementalBuildTests : IDisposable
         Assert.Equal(initialRenders, renders);
         Assert.False(File.Exists(stray));
         Assert.False(Directory.Exists(strayTree));
-        var after = SnapshotDirectory(distDir);
-        Assert.Equal(before.Keys.Order(StringComparer.OrdinalIgnoreCase), after.Keys.Order(StringComparer.OrdinalIgnoreCase));
-        foreach (var (path, (bytes, lastWrite)) in before)
+        before.AssertMatches(distDir);
+        foreach (var (path, entry) in before.Files.Where(static file => file.Key.EndsWith("index.html", StringComparison.OrdinalIgnoreCase)))
         {
-            Assert.Equal(bytes, after[path].Bytes);
-
-            if (path.EndsWith("index.html", StringComparison.OrdinalIgnoreCase))
-            {
-                Assert.Equal(lastWrite, after[path].LastWriteTimeUtc);
-            }
+            Assert.Equal(entry.LastWriteTimeUtc, File.GetLastWriteTimeUtc(Path.Combine(distDir, path)));
         }
     }
 
@@ -892,7 +881,7 @@ public sealed class IncrementalBuildTests : IDisposable
         await WritePostAsync(scratchRoot, "changing", "Changing Reloaded", "Updated body text.");
         await BuildAsync(scratchRoot);
 
-        AssertDirectoriesIdentical(Path.Combine(scratchRoot, "dist"), Path.Combine(incrementalRoot, "dist"));
+        DirectorySnapshot.Read(Path.Combine(scratchRoot, "dist")).AssertMatches(Path.Combine(incrementalRoot, "dist"));
     }
 
     [Fact]
@@ -1147,7 +1136,7 @@ public sealed class IncrementalBuildTests : IDisposable
         var count = renders;
         await BuildAsync(moved, Record);
         Assert.Equal(count, renders);
-        AssertDirectoriesIdentical(Path.Combine(original, "dist"), Path.Combine(moved, "dist"));
+        DirectorySnapshot.Read(Path.Combine(original, "dist")).AssertMatches(Path.Combine(moved, "dist"));
     }
 
     [Fact]
@@ -1166,7 +1155,7 @@ public sealed class IncrementalBuildTests : IDisposable
         var renders = 0;
         await BuildAsync(moved, () => Interlocked.Increment(ref renders));
         Assert.Equal(0, renders);
-        AssertDirectoriesIdentical(Path.Combine(original, "dist"), Path.Combine(moved, "dist"));
+        DirectorySnapshot.Read(Path.Combine(original, "dist")).AssertMatches(Path.Combine(moved, "dist"));
     }
 
     [Fact]
@@ -1258,7 +1247,7 @@ public sealed class IncrementalBuildTests : IDisposable
         Assert.Equal(count * 2, renders);
         var clean = CreateSiteRoot("clean-bundle");
         await BuildAsync(clean);
-        AssertDirectoriesIdentical(Path.Combine(clean, "dist"), Path.Combine(root, "dist"));
+        DirectorySnapshot.Read(Path.Combine(clean, "dist")).AssertMatches(Path.Combine(root, "dist"));
     }
 
     [Fact]
@@ -1353,27 +1342,23 @@ public sealed class IncrementalBuildTests : IDisposable
         }
         await site.PublishAsync("dist");
         Assert.Equal(initialRenders, renders);
-        var initialOutput = SnapshotDirectory(Path.Combine(root, "dist"));
+        var initialOutput = DirectorySnapshot.Read(Path.Combine(root, "dist"));
         var damaged = pages[0].AdditionalOutputs[0];
         await File.WriteAllTextAsync(Path.Combine(root, ".kiji", "cache", "images", damaged.Hash), "broken");
         Directory.Delete(Path.Combine(root, "dist"), recursive: true);
         await site.PublishAsync("dist");
         Assert.Equal(initialRenders, renders);
-        var restored = SnapshotDirectory(Path.Combine(root, "dist"));
-        Assert.Equal(initialOutput.Keys.Order(), restored.Keys.Order());
-        foreach (var (path, entry) in initialOutput) { Assert.Equal(entry.Bytes, restored[path].Bytes); }
+        initialOutput.AssertMatches(Path.Combine(root, "dist"));
 
         WriteImage(SkiaSharp.SKColors.Blue);
         await site.PublishAsync("dist");
         Assert.Equal(initialRenders + 2, renders);
         Assert.All(oldPaths, path => Assert.False(File.Exists(path)));
         Assert.Equal(4, Directory.GetFiles(Path.Combine(root, "dist"), "*.webp", SearchOption.AllDirectories).Length);
-        var updated = SnapshotDirectory(Path.Combine(root, "dist"));
+        var updated = DirectorySnapshot.Read(Path.Combine(root, "dist"));
         Directory.Delete(Path.Combine(root, ".kiji", "cache"), recursive: true);
         await site.PublishAsync("dist");
-        var clean = SnapshotDirectory(Path.Combine(root, "dist"));
-        Assert.Equal(updated.Keys.Order(), clean.Keys.Order());
-        foreach (var (path, entry) in updated) { Assert.Equal(entry.Bytes, clean[path].Bytes); }
+        updated.AssertMatches(Path.Combine(root, "dist"));
 
         File.Delete(Path.Combine(root, "content", "a", "first.md"));
         await site.PublishAsync("dist");
@@ -1417,13 +1402,11 @@ public sealed class IncrementalBuildTests : IDisposable
         Assert.Equal(firstRenders + 1, renders);
         page = (await ReadCacheManifest(root)).Pages.Single(page => page.RoutePath == "/md/stable/");
         Assert.Equal(2, page.AdditionalOutputs.Count);
-        var expected = SnapshotDirectory(Path.Combine(root, "dist"));
+        var expected = DirectorySnapshot.Read(Path.Combine(root, "dist"));
         Directory.Delete(Path.Combine(root, ".kiji", "cache"), recursive: true);
         Directory.Delete(Path.Combine(root, "dist"), recursive: true);
         await site.PublishAsync("dist");
-        var clean = SnapshotDirectory(Path.Combine(root, "dist"));
-        Assert.Equal(expected.Keys.Order(), clean.Keys.Order());
-        foreach (var (path, entry) in expected) { Assert.Equal(entry.Bytes, clean[path].Bytes); }
+        expected.AssertMatches(Path.Combine(root, "dist"));
 
         static void WriteImage(string path, SkiaSharp.SKColor color)
         {
@@ -1554,13 +1537,11 @@ public sealed class IncrementalBuildTests : IDisposable
         builder.Services.AddSingleton<IImageProcessor, TrackingImageProcessor>();
         await using var site = builder.BuildSite();
         await site.PublishAsync("dist");
-        var expected = SnapshotDirectory(Path.Combine(root, "dist"));
+        var expected = DirectorySnapshot.Read(Path.Combine(root, "dist"));
         await site.PublishAsync("dist");
         Directory.Delete(Path.Combine(root, "dist"), recursive: true);
         await site.PublishAsync("dist");
-        var restored = SnapshotDirectory(Path.Combine(root, "dist"));
-        Assert.Equal(expected.Keys.Order(), restored.Keys.Order());
-        foreach (var (path, entry) in expected) { Assert.Equal(entry.Bytes, restored[path].Bytes); }
+        expected.AssertMatches(Path.Combine(root, "dist"));
     }
 
     [Theory]
@@ -1592,7 +1573,7 @@ public sealed class IncrementalBuildTests : IDisposable
                 var first = await client.GetStringAsync(basePath + "md/stable/");
                 var expectedCount = count;
                 Assert.Equal(3, expectedCount);
-                var stamps = SnapshotDirectory(Path.Combine(root, ".kiji", "dev-site", "_images"));
+                var stamps = DirectorySnapshot.Read(Path.Combine(root, ".kiji", "dev-site", "_images"));
                 await server.ReloadAfterCodeUpdateAsync();
                 Assert.Equal(first, await client.GetStringAsync(basePath + "md/stable/"));
                 Assert.Equal(expectedCount, count);
@@ -1607,7 +1588,7 @@ public sealed class IncrementalBuildTests : IDisposable
                 Assert.Equal(ImageSource(first), ImageSource(saved));
                 Assert.Equal(expectedCount, count);
                 await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, null, timeout.Token);
-                foreach (var (path, entry) in stamps)
+                foreach (var (path, entry) in stamps.Files)
                 { Assert.Equal(entry.LastWriteTimeUtc, File.GetLastWriteTimeUtc(Path.Combine(root, ".kiji", "dev-site", "_images", path))); }
                 await web.StopAsync();
             }
@@ -1703,7 +1684,7 @@ public sealed class IncrementalBuildTests : IDisposable
         var publishingBuilder = CreateBuilder(root, directory: directory);
         publishingBuilder.UseSiteInfo(info);
         await using (var publishing = publishingBuilder.BuildSite()) { await publishing.PublishAsync("dist"); }
-        var before = SnapshotDirectory(Path.Combine(root, ".kiji", "cache"));
+        var before = DirectorySnapshot.Read(Path.Combine(root, ".kiji", "cache"));
         var builder = CreateBuilder(root, directory: directory, serve: true);
         builder.UseSiteInfo(info);
         await using var app = builder.BuildSite();
@@ -1776,12 +1757,10 @@ public sealed class IncrementalBuildTests : IDisposable
             await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, null, timeout.Token);
             await web.StopAsync();
         }
-        var after = SnapshotDirectory(Path.Combine(root, ".kiji", "cache"));
-        Assert.Equal(before.Keys.Order(), after.Keys.Order());
-        foreach (var (path, entry) in before)
+        before.AssertMatches(Path.Combine(root, ".kiji", "cache"));
+        foreach (var (path, entry) in before.Files)
         {
-            Assert.Equal(entry.Bytes, after[path].Bytes);
-            Assert.Equal(entry.LastWriteTimeUtc, after[path].LastWriteTimeUtc);
+            Assert.Equal(entry.LastWriteTimeUtc, File.GetLastWriteTimeUtc(Path.Combine(root, ".kiji", "cache", path)));
         }
 
         void WriteImage(SkiaSharp.SKColor color)
@@ -1861,7 +1840,7 @@ public sealed class IncrementalBuildTests : IDisposable
         Assert.True((await ReadCacheManifest(root)).IsValid());
         var scratch = CreateSiteRoot("parallel-scratch");
         await BuildAsync(scratch);
-        AssertDirectoriesIdentical(Path.Combine(scratch, "dist"), Path.Combine(root, "dist"));
+        DirectorySnapshot.Read(Path.Combine(scratch, "dist")).AssertMatches(Path.Combine(root, "dist"));
     }
 
     [Fact]
@@ -1885,7 +1864,7 @@ public sealed class IncrementalBuildTests : IDisposable
         var scratch = CreateSiteRoot("new-output-listed");
         Directory.CreateDirectory(Path.Combine(scratch, "dist"));
         await BuildAsync(scratch);
-        AssertDirectoriesIdentical(Path.Combine(scratch, "dist"), output);
+        DirectorySnapshot.Read(Path.Combine(scratch, "dist")).AssertMatches(output);
     }
 
     private static async Task<BuildManifest> ReadCacheManifest(string root)
@@ -1970,27 +1949,4 @@ public sealed class IncrementalBuildTests : IDisposable
 
     private static string ImageSource(string html) =>
         System.Text.RegularExpressions.Regex.Match(html, "src=\"([^\"]+)\"").Groups[1].Value;
-
-    private static Dictionary<string, (byte[] Bytes, DateTime LastWriteTimeUtc)> SnapshotDirectory(string directory)
-    {
-        return Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).ToDictionary(
-            file => Path.GetRelativePath(directory, file),
-            file => (File.ReadAllBytes(file), File.GetLastWriteTimeUtc(file)),
-            StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static void AssertDirectoriesIdentical(string expectedDir, string actualDir)
-    {
-        var expected = SnapshotDirectory(expectedDir);
-        var actual = SnapshotDirectory(actualDir);
-
-        Assert.Equal(
-            expected.Keys.Order(StringComparer.OrdinalIgnoreCase),
-            actual.Keys.Order(StringComparer.OrdinalIgnoreCase));
-
-        foreach (var (path, (bytes, _)) in expected)
-        {
-            Assert.True(bytes.AsSpan().SequenceEqual(actual[path].Bytes), $"Output file '{path}' differs from the from-scratch build.");
-        }
-    }
 }

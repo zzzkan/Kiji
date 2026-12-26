@@ -47,7 +47,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
             var scratch = Path.Combine(_testDir, $"scratch-{step}");
             site.CopySourcesTo(scratch);
             await BuildAsync(scratch, site.BaseUrl);
-            var difference = FirstDifference(Path.Combine(scratch, "dist"), Path.Combine(site.Root, "dist"));
+            var difference = DirectorySnapshot.Read(Path.Combine(scratch, "dist")).FirstDifference(Path.Combine(site.Root, "dist"));
             Assert.True(difference is null,
                 $"Seed {seed}, step {step}: the incremental output differs from a from-scratch build at {difference}. Edits so far:"
                 + Environment.NewLine + string.Join(Environment.NewLine, edits));
@@ -131,31 +131,6 @@ public sealed class IncrementalEquivalenceTests : IDisposable
     private static IEnumerable<object> Posts(IServiceProvider services) => services
         .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
         .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id });
-
-    private static string? FirstDifference(string expectedDirectory, string actualDirectory)
-    {
-        var expected = Files(expectedDirectory);
-        var actual = Files(actualDirectory);
-        var missing = expected.Except(actual, StringComparer.Ordinal).FirstOrDefault();
-        if (missing is not null)
-        {
-            return $"{missing} (missing)";
-        }
-
-        var extra = actual.Except(expected, StringComparer.Ordinal).FirstOrDefault();
-        if (extra is not null)
-        {
-            return $"{extra} (not produced by a from-scratch build)";
-        }
-
-        return expected.FirstOrDefault(path => !File.ReadAllBytes(Path.Combine(expectedDirectory, path))
-            .AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(actualDirectory, path))));
-    }
-
-    private static string[] Files(string directory) =>
-        [.. Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
-            .Select(path => Path.GetRelativePath(directory, path).Replace('\\', '/'))
-            .Order(StringComparer.Ordinal)];
 
     private sealed class EditableSite
     {
@@ -385,8 +360,8 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
         private string PickOutputFile()
         {
-            var files = Files(Dist);
-            return files[_random.Next(files.Length)];
+            var files = DirectorySnapshot.Read(Dist).Files.Keys;
+            return files.ElementAt(_random.Next(files.Count));
         }
 
         private string PostPath(string slug) => Path.Combine(Root, "content", $"{slug}.md");

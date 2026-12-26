@@ -32,8 +32,10 @@ public sealed class IncrementalBuildTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task CollectionItemParameters_ReuseAndTrackTheItemWithoutReadingItsSource()
+    [Theory]
+    [InlineData("Changed", "Original body.")]
+    [InlineData("Changing Post", "Edited body.")]
+    public async Task CollectionItemParameters_ReuseAndTrackTheItemWithoutReadingItsSource(string title, string body)
     {
         var root = CreateSiteRoot("item-parameters");
         var log = new ContentRenderLog();
@@ -42,13 +44,13 @@ public sealed class IncrementalBuildTests : IDisposable
         await site.PublishAsync("dist");
         Assert.Equal(1, log.Counts["stable"]);
         Assert.Equal(1, log.Counts["changing"]);
-        await WritePostAsync(root, "changing", "Changed", "New body.");
+        await WritePostAsync(root, "changing", title, body);
         await site.PublishAsync("dist");
         Assert.Equal(1, log.Counts["stable"]);
         Assert.Equal(2, log.Counts["changing"]);
 
         var scratch = CreateSiteRoot("item-parameters-full");
-        await WritePostAsync(scratch, "changing", "Changed", "New body.");
+        await WritePostAsync(scratch, "changing", title, body);
         await using var clean = CreateArticleBuilder(scratch, new ContentRenderLog()).BuildSite();
         await clean.PublishAsync("dist");
         DirectorySnapshot.Read(Path.Combine(scratch, "dist")).AssertMatches(Path.Combine(root, "dist"));
@@ -381,21 +383,6 @@ public sealed class IncrementalBuildTests : IDisposable
         await Assert.ThrowsAsync<FileNotFoundException>(Sync);
     }
 
-    [Fact]
-    public async Task ReusingAppForSameOutput_ReloadsContentAndMatchesFreshBuild()
-    {
-        var root = CreateSiteRoot("reused");
-        await using var app = CreateBuilder(root).BuildSite();
-        await app.PublishAsync(Path.Combine(root, "dist"));
-        await WritePostAsync(root, "changing", "Changed", "Freshly loaded content.");
-        await app.PublishAsync(Path.Combine(root, "dist"));
-
-        var scratch = CreateSiteRoot("scratch");
-        await WritePostAsync(scratch, "changing", "Changed", "Freshly loaded content.");
-        await BuildAsync(scratch);
-        DirectorySnapshot.Read(Path.Combine(scratch, "dist")).AssertMatches(Path.Combine(root, "dist"));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -527,21 +514,6 @@ public sealed class IncrementalBuildTests : IDisposable
             Assert.Equal(BuildManifest.CurrentSchemaVersion, rebuilt["SchemaVersion"]!.GetValue<int>());
             expected.AssertMatches(Path.Combine(root, "dist"));
         }
-    }
-
-    [Fact]
-    public async Task ItemParameter_BodyEdit_RerendersOnlyThePageReceivingTheItem()
-    {
-        var root = CreateSiteRoot("item-parameter-body");
-        var log = new ContentRenderLog();
-        await using var site = CreateArticleBuilder(root, log).BuildSite();
-        await site.PublishAsync("dist");
-
-        await WritePostAsync(root, "changing", "Changing Post", "Edited body.");
-        await site.PublishAsync("dist");
-
-        Assert.Equal(2, log.Counts["changing"]);
-        Assert.Equal(1, log.Counts["stable"]);
     }
 
     [Fact]
@@ -1069,6 +1041,7 @@ public sealed class IncrementalBuildTests : IDisposable
         void Record() { Interlocked.Increment(ref renders); }
         await BuildAsync(original, Record);
         CopyTree(Path.Combine(original, ".kiji"), Path.Combine(moved, ".kiji"));
+        Directory.Delete(Path.Combine(original, "content"), recursive: true);
         var count = renders;
         await BuildAsync(moved, Record);
         Assert.Equal(count, renders);

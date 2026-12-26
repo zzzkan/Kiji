@@ -120,7 +120,7 @@ public sealed class DevServerTests : IAsyncDisposable
         Assert.Contains("<h1>Hello World</h1>", blogHtml, StringComparison.Ordinal);
         Assert.Contains("href=\"https://example.com/blog/hello-world/\"", blogHtml, StringComparison.Ordinal);
 
-        foreach (var path in new[] { "/Blog/", "/no-such-page/", "/missing.html", "/not-found/" })
+        foreach (var path in new[] { "/Blog/", "/Blog/Hello-World/", "/no-such-page/", "/missing.html", "/not-found/" })
         {
             using var missing = await served.Client.GetAsync(path);
             Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
@@ -459,17 +459,6 @@ public sealed class DevServerTests : IAsyncDisposable
         var text = await response.Content.ReadAsStringAsync();
         Assert.Contains("broken.md", text, StringComparison.Ordinal);
         Assert.DoesNotContain("<script", text, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Serve_PageRoutesAreCaseSensitiveLikeStaticHosts()
-    {
-        await using var served = await ServeAsync();
-        using var page = await served.Client.GetAsync("/blog/hello-world/");
-        using var otherCase = await served.Client.GetAsync("/Blog/Hello-World/");
-
-        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, otherCase.StatusCode);
     }
 
     [Fact]

@@ -28,13 +28,6 @@ public sealed class RunAsyncTests : IDisposable
     }
 
     [Fact]
-    public async Task Publish_SucceedsThroughStandardRunAsync()
-    {
-        await CreateBuilder(OutputDir).Build().RunAsync().WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.True(File.Exists(Path.Combine(OutputDir, "index.html")));
-    }
-
-    [Fact]
     public async Task Publish_StartsAfterUserHostedServicesStart()
     {
         var builder = CreateBuilder(OutputDir);

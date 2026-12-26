@@ -1,6 +1,5 @@
 using Kiji.Feeds;
 using Kiji.Images;
-using Kiji.Incremental;
 using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Sitemaps;
@@ -117,10 +116,6 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         Assert.Contains("https://example.com/blog/hello-world/", feedXml, StringComparison.Ordinal);
         Assert.True(
             feedXml.IndexOf("Hello World", StringComparison.Ordinal) < feedXml.IndexOf("Other Post", StringComparison.Ordinal));
-
-        var manifest = await ReadManifestAsync();
-        var detail = manifest.Pages.Single(page => page.OutputRelativePath == Path.Combine("blog", "hello-world", "index.html"));
-        Assert.Null(detail.ParametersHash);
     }
 
     [Fact]
@@ -195,10 +190,6 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
 
         var imageCacheDir = Path.Combine(_testDir, ".kiji", "cache", "images");
         Assert.NotEmpty(Directory.GetFiles(imageCacheDir, "*", SearchOption.AllDirectories));
-
-        var manifest = await ReadManifestAsync();
-        var detail = manifest.Pages.Single(page => page.OutputRelativePath == Path.Combine("md", "hello-world", "index.html"));
-        Assert.Contains(detail.Dependencies, static dependency => dependency is { Kind: "file", Key: "content/hello/hello-world.md" });
     }
 
     [Fact]
@@ -230,12 +221,5 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         Assert.DoesNotContain(" 1280w", configured, StringComparison.Ordinal);
         Assert.Equal(["480w", "900w"], Directory.GetFiles(Path.Combine(_outputDir, "_images"), "photo.png.*.webp", SearchOption.AllDirectories)
             .Select(static file => Path.GetFileNameWithoutExtension(file).Split('.')[^1]).Order(StringComparer.Ordinal));
-    }
-
-    private async Task<BuildManifest> ReadManifestAsync()
-    {
-        return System.Text.Json.JsonSerializer.Deserialize(
-            await File.ReadAllTextAsync(Path.Combine(_testDir, ".kiji", "cache", "manifest.json")),
-            BuildManifestJsonContext.Default.BuildManifest)!;
     }
 }

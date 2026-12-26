@@ -53,8 +53,7 @@
 
     private bool IsDocs => Page.Url.AbsolutePath.StartsWith(Site.ResolveUrl("docs/").AbsolutePath, StringComparison.Ordinal);
 
-    private string DocsPath =>
-        Site.ResolveUrl($"docs/{Articles.MinBy(static article => article.Order)?.Slug}/").AbsolutePath;
+    private string DocsPath => Articles.MinBy(static article => article.Order)!.UrlPath(Site);
 
     private static string GetKijiVersion()
     {

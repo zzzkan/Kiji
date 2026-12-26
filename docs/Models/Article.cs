@@ -40,6 +40,8 @@ public sealed class Article
 
     public string SourcePath => _content.Id;
 
+    public string UrlPath(SiteInfo site) => site.ResolveUrl($"docs/{Slug}/").AbsolutePath;
+
     public ValueTask<string> RenderAsync(CancellationToken cancellationToken = default) =>
         _content.RenderAsync(cancellationToken);
 }

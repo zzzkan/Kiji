@@ -15,14 +15,14 @@
         <nav class="article-navigation" aria-label="Documentation pages">
             @if (Previous is not null)
             {
-                <a class="previous" href="@Site.ResolveUrl($"docs/{Previous.Slug}/").AbsolutePath" rel="prev">
+                <a class="previous" href="@Previous.UrlPath(Site)" rel="prev">
                     <span class="direction">Previous</span>
                     <span class="title">@Previous.Title</span>
                 </a>
             }
             @if (Next is not null)
             {
-                <a class="next" href="@Site.ResolveUrl($"docs/{Next.Slug}/").AbsolutePath" rel="next">
+                <a class="next" href="@Next.UrlPath(Site)" rel="next">
                     <span class="direction">Next</span>
                     <span class="title">@Next.Title</span>
                 </a>

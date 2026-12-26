@@ -1,4 +1,5 @@
 using Kiji.Definition;
+using Kiji.Incremental;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -94,12 +95,12 @@ public static class MarkdownHostBuilderExtensions
                     contentOptions.FileFilter)
                     .Build();
 
-                var items = new (string Id, TModel Item, string? Digest, string? ProjectionDigest, string? FrontMatterDigest)[sources.Count];
+                var items = new ContentEntry<TModel>[sources.Count];
                 for (var i = 0; i < sources.Count; i++)
                 {
                     var source = sources[i];
                     var item = select(source);
-                    items[i] = (source.Id, item, source.ContentHash,
+                    items[i] = new ContentEntry<TModel>(source.Id, item, source.ContentHash,
                         source.WasRendered ? source.ContentHash : source.FrontMatterDigest, source.FrontMatterDigest);
                 }
 

@@ -59,7 +59,7 @@ public sealed class ContentCacheTests : IDisposable
         Directory.CreateDirectory(_root);
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root));
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        builder.RegisterContent<CacheItem>(_ => load(), "data");
+        builder.RegisterContent<CacheItem>(_ => load());
         builder.AddPageParameters<CacheItemPage>(services => services.GetRequiredService<ContentCollection<CacheItem>>()
             .Select((_, index) => new { Id = index == 0 ? "one" : "two" }));
         return builder.BuildSite();

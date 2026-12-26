@@ -1,5 +1,6 @@
 using System.Reflection;
 using Kiji.Definition;
+using Kiji.Incremental;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -26,27 +27,15 @@ public static class StaticSiteHostBuilderExtensions
 
     internal static HostApplicationBuilder RegisterContent<T>(
         this HostApplicationBuilder builder,
-        Func<IServiceProvider, IReadOnlyList<(string Id, T Item, string? Digest)>> loader,
-        string contentSetScope = "",
-        string? directory = null,
-        string? serviceKey = null)
-        where T : class
-        => builder.RegisterContent<T>((services, _) => [.. loader(services)
-            .Select(static entry => (entry.Id, entry.Item, entry.Digest, entry.Digest, (string?)null))],
-            contentSetScope, directory, serviceKey);
-
-    internal static HostApplicationBuilder RegisterContent<T>(
-        this HostApplicationBuilder builder,
-        Func<IServiceProvider, string, IReadOnlyList<(string Id, T Item, string? Digest, string? ProjectionDigest, string? FrontMatterDigest)>> loader,
-        string contentSetScope = "",
+        Func<IServiceProvider, string, IReadOnlyList<ContentEntry<T>>> loader,
         string? directory = null,
         string? serviceKey = null)
         where T : class
     {
         var context = SiteBuilderContext.Get(builder);
         var scope = directory is null
-            ? contentSetScope
-            : Path.GetRelativePath(Path.GetFullPath(context.Paths.ProjectDirectory), context.Paths.ResolveAgainstRoot(directory)).Replace('\\', '/');
+            ? ""
+            : Path.GetRelativePath(context.Paths.ProjectDirectory, context.Paths.ResolveAgainstRoot(directory)).Replace('\\', '/');
         if (serviceKey is not null) { scope = $"{serviceKey.Length}:{serviceKey}:{scope}"; }
         var descriptor = context.Runtime.Register(serviceKey, () => new ContentCollection<T>(context.Runtime, loader, scope));
         builder.Services.Add(descriptor);

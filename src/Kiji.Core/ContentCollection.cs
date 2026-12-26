@@ -13,12 +13,12 @@ public sealed class ContentCollection<T> : IReadOnlyCollection<T>
 {
     private readonly string _sourceId;
     private readonly ContentRuntime _runtime;
-    private readonly Func<IServiceProvider, string, IReadOnlyList<(string Id, T Item, string? Digest, string? ProjectionDigest, string? FrontMatterDigest)>> _load;
+    private readonly Func<IServiceProvider, string, IReadOnlyList<ContentEntry<T>>> _load;
 
     internal ContentCollection(
         ContentRuntime runtime,
-        Func<IServiceProvider, string, IReadOnlyList<(string Id, T Item, string? Digest, string? ProjectionDigest, string? FrontMatterDigest)>> load,
-        string contentSetScope = "")
+        Func<IServiceProvider, string, IReadOnlyList<ContentEntry<T>>> load,
+        string contentSetScope)
     {
         _runtime = runtime;
         _load = load;
@@ -51,11 +51,7 @@ public sealed class ContentCollection<T> : IReadOnlyCollection<T>
         }
 
         item = entry.Item;
-        var dependencies = PageRenderContext.Current?.Dependencies;
-        if (dependencies is not null)
-        {
-            dependencies.AddValue(_sourceId + "/" + id.ToUpperInvariant(), entry.Digest);
-        }
+        PageRenderContext.Current?.Dependencies?.AddValue(_sourceId + "/" + id.ToUpperInvariant(), entry.Digest);
         return true;
     }
 
@@ -101,57 +97,47 @@ public sealed class ContentCollection<T> : IReadOnlyCollection<T>
     {
         var page = PageRenderContext.Current;
         PageRenderContext.SetCurrent(null);
-        IReadOnlyList<(string Id, T Item, string? Digest, string? ProjectionDigest, string? FrontMatterDigest)> loaded;
+        IReadOnlyList<ContentEntry<T>> loaded;
         try { loaded = _load(services, _sourceId); }
         finally { PageRenderContext.SetCurrent(page); }
 
-        var index = new Dictionary<string, (T Item, string? Digest, string? FrontMatterDigest)>(loaded.Count, StringComparer.OrdinalIgnoreCase);
-        var entries = new T[loaded.Count];
-        var projections = new (string Id, string? Digest)[loaded.Count];
-        for (var i = 0; i < loaded.Count; i++)
+        var index = new Dictionary<string, ContentEntry<T>>(loaded.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in loaded)
         {
-            var (id, item, digest, projectionDigest, frontMatterDigest) = loaded[i];
-            if (string.IsNullOrWhiteSpace(id))
+            if (string.IsNullOrWhiteSpace(entry.Id))
             {
                 throw new InvalidOperationException(
                     $"The internal content loader for '{typeof(T).Name}' produced an empty ID.");
             }
 
-            if (!index.TryAdd(id, (item, digest, frontMatterDigest)))
+            if (!index.TryAdd(entry.Id, entry))
             {
                 throw new InvalidOperationException(
-                    $"The internal content loader for '{typeof(T).Name}' produced duplicate ID '{id}'.");
+                    $"The internal content loader for '{typeof(T).Name}' produced duplicate ID '{entry.Id}'.");
             }
 
-            _runtime.RegisterItem(item, _sourceId, id, digest);
-            entries[i] = item;
-            projections[i] = (id, projectionDigest);
+            _runtime.RegisterItem(entry.Item, _sourceId, entry.Id, entry.Digest);
         }
 
-        return new MaterializedContent(
-            entries,
-            index,
-            projections);
+        return new MaterializedContent(loaded, index);
     }
 
-    private sealed class MaterializedContent(
-        IReadOnlyList<T> entries,
-        Dictionary<string, (T Item, string? Digest, string? FrontMatterDigest)> index,
-        IReadOnlyList<(string Id, string? Digest)> projections)
+    private sealed class MaterializedContent(IReadOnlyList<ContentEntry<T>> loaded, Dictionary<string, ContentEntry<T>> index)
     {
         public Lazy<string?> CollectionDigest { get; } = new(() =>
         {
             var builder = new StringBuilder();
-            foreach (var (id, entryDigest) in projections)
+            foreach (var entry in loaded)
             {
-                if (entryDigest is not { } digest) { return null; }
-                BuildFingerprint.AppendPart(builder, id);
+                if (entry.ProjectionDigest is not { } digest) { return null; }
+                BuildFingerprint.AppendPart(builder, entry.Id);
                 BuildFingerprint.AppendPart(builder, digest);
             }
             return BuildFingerprint.HashText(builder.ToString());
         });
-        public IReadOnlyList<T> Entries { get; } = entries;
 
-        public Dictionary<string, (T Item, string? Digest, string? FrontMatterDigest)> Index { get; } = index;
+        public IReadOnlyList<T> Entries { get; } = [.. loaded.Select(static entry => entry.Item)];
+
+        public Dictionary<string, ContentEntry<T>> Index { get; } = index;
     }
 }

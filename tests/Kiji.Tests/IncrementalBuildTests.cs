@@ -7,7 +7,6 @@ using Kiji.Sitemaps;
 using Kiji.StaticAssets;
 using Kiji.Tests.TestSite;
 using Kiji.Tests.TestSite.ErrorHandling;
-using Kiji.Tests.TestSite.Pages;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -1007,8 +1006,8 @@ public sealed class IncrementalBuildTests : IDisposable
         Directory.CreateDirectory(Path.Combine(root, "content", notesDirectory));
         Directory.CreateDirectory(Path.Combine(root, "static"));
 
-        await WriteMarkdownAsync(root, Path.Combine("posts", "first"), "First Post", "Post body.");
-        await WriteMarkdownAsync(root, Path.Combine(notesDirectory, "alpha"), "Alpha Note", "Note body.");
+        await WritePostAsync(root, Path.Combine("posts", "first"), "First Post", "Post body.");
+        await WritePostAsync(root, Path.Combine(notesDirectory, "alpha"), "Alpha Note", "Note body.");
 
         await BuildScopedAsync(root, notesDirectory);
 
@@ -1020,7 +1019,7 @@ public sealed class IncrementalBuildTests : IDisposable
             await File.ReadAllTextAsync(manifestPath), BuildManifestJsonContext.Default.BuildManifest)!;
         var notesOutput = Path.GetRelativePath(Path.Combine(root, "dist"), notesIndex);
 
-        await WriteMarkdownAsync(root, Path.Combine("posts", "first"), "First Post", "Edited post body.");
+        await WritePostAsync(root, Path.Combine("posts", "first"), "First Post", "Edited post body.");
         await BuildScopedAsync(root, notesDirectory);
 
         Assert.Contains("Edited post body.", await File.ReadAllTextAsync(postPage), StringComparison.Ordinal);
@@ -1031,7 +1030,7 @@ public sealed class IncrementalBuildTests : IDisposable
             before.Pages.Single(page => page.OutputRelativePath == notesOutput).Dependencies,
             after.Pages.Single(page => page.OutputRelativePath == notesOutput).Dependencies);
 
-        await WriteMarkdownAsync(root, Path.Combine(notesDirectory, "beta"), "Beta Note", "Second note.");
+        await WritePostAsync(root, Path.Combine(notesDirectory, "beta"), "Beta Note", "Second note.");
         await BuildScopedAsync(root, notesDirectory);
 
         Assert.Contains("beta: Beta Note", await File.ReadAllTextAsync(notesIndex), StringComparison.Ordinal);
@@ -1059,61 +1058,20 @@ public sealed class IncrementalBuildTests : IDisposable
 
     private static async Task BuildRelatedAsync(string root)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")));
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(builder.GetSitePaths().ProjectDirectory, "static"));
-
-        builder.AddMarkdownContent<FrontMatter>();
-        builder.RegisterContent<Post>(static _ => []);
-        builder.UseDefaultLayout<MainLayout>();
-        TestArticleContents.MapTestAssemblyPages(builder);
-        builder.UseNotFoundPage<NotFoundPage>();
-
-        builder.AddPageParameters<PostPage>(static services => services.GetRequiredService<ContentCollection<Post>>()
-            .Select(static post => new { post.Slug, ContentKey = post.Id }));
-
-        builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
+        var builder = CreateBuilder(root);
         builder.AddPageParameters<RelatedPostsTestPage>(TestArticleContents.MarkdownPages);
-
         await using var app = builder.BuildSite();
-        await app.PublishAsync(Path.Combine(root, "dist"));
+        await app.PublishAsync("dist");
     }
 
     private static async Task BuildScopedAsync(string root, string notesDirectory)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")));
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(builder.GetSitePaths().ProjectDirectory, "static"));
-
-        builder.AddMarkdownContent<FrontMatter>(static options => options.Directory = "content/posts");
-        builder.AddMarkdownContent<FrontMatter, ScopedNote>(
-            select: ScopedNote.Create,
-            configure: options => options.Directory = Path.Combine("content", notesDirectory));
-        builder.RegisterContent<Post>(static _ => []);
-        builder.UseDefaultLayout<MainLayout>();
-        TestArticleContents.MapTestAssemblyPages(builder);
-        builder.UseNotFoundPage<NotFoundPage>();
-        builder.AddPageParameters<PostPage>(static services => services.GetRequiredService<ContentCollection<Post>>()
-            .Select(static post => new { post.Slug, ContentKey = post.Id }));
-        builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
+        var builder = CreateBuilder(root, directory: "content/posts");
+        builder.AddMarkdownContent<FrontMatter, ScopedNote>(ScopedNote.Create,
+            options => options.Directory = Path.Combine("content", notesDirectory));
         builder.AddPageParameters<ScopedNotesIndexPage>(static _ => [new { Kind = "all" }]);
-
         await using var app = builder.BuildSite();
-        await app.PublishAsync(Path.Combine(root, "dist"));
-    }
-
-    private static async Task WriteMarkdownAsync(string root, string relativePath, string title, string body)
-    {
-        await File.WriteAllTextAsync(
-            Path.Combine(root, "content", $"{relativePath}.md"),
-            $"""
-            ---
-            title: {title}
-            createdAt: 2026-03-18
-            ---
-
-            {body}
-            """);
+        await app.PublishAsync("dist");
     }
 
     [Fact]

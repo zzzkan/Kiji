@@ -38,7 +38,7 @@ public sealed class FeedsTests
         [
             new FeedItem("Hello & <World>", "First <post> & more", new DateTimeOffset(2026, 3, 18, 9, 30, 0, TimeSpan.FromMinutes(330)), "blog/hello/"),
             new FeedItem("Later", "Second", new DateTimeOffset(2026, 4, 1, 0, 0, 0, TimeSpan.Zero), "blog/later/"),
-        ]);
+        ], "feed.xml");
 
         var document = XDocument.Parse(await WriteFeedAsync(artifact, CreateContext(siteName: "Example & <Site>", baseUrl: "https://example.com/kiji/", pages: ["blog/hello/", "blog/later/"])));
 
@@ -65,7 +65,7 @@ public sealed class FeedsTests
     {
         var description = new string('x', 4096);
         var artifact = new RssFeedArtifact(_ => Enumerable.Range(0, 500)
-            .Select(i => new FeedItem($"Post {i}", description, DateTimeOffset.UnixEpoch, $"blog/{i}/")));
+            .Select(i => new FeedItem($"Post {i}", description, DateTimeOffset.UnixEpoch, $"blog/{i}/")), "feed.xml");
 
         using var output = new WriteSizeRecordingStream();
         await artifact.WriteAsync(output, CreateContext(pages: [.. Enumerable.Range(0, 500).Select(static i => $"blog/{i}/")]), CancellationToken.None);
@@ -98,7 +98,7 @@ public sealed class FeedsTests
         var artifact = new RssFeedArtifact(static _ =>
         [
             new FeedItem("Home", "Site home", DateTimeOffset.UnixEpoch, ""),
-        ]);
+        ], "feed.xml");
         var document = XDocument.Parse(await WriteFeedAsync(artifact, CreateContext(baseUrl: "https://example.com/kiji/", pages: [""])));
 
         var item = Assert.Single(document.Root!.Element("channel")!.Elements("item"));
@@ -114,7 +114,7 @@ public sealed class FeedsTests
     public async Task FeedItem_AcceptsWhatResolveUrlAccepts(string path, string expectedPath)
     {
         var item = new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, path);
-        var artifact = new RssFeedArtifact(_ => [item]);
+        var artifact = new RssFeedArtifact(_ => [item], "feed.xml");
         var context = CreateContext(baseUrl: "https://example.com/kiji/", pages: ["", "blog/post/"]);
 
         var document = XDocument.Parse(await WriteFeedAsync(artifact, context));
@@ -157,7 +157,7 @@ public sealed class FeedsTests
     public async Task WriteAsync_KeepsWhitespaceControlsAndSupplementaryCharacters()
     {
         var text = "Line one\n\tLine two 😀";
-        var artifact = new RssFeedArtifact(_ => [new FeedItem(text, text, DateTimeOffset.UnixEpoch, "blog/post/")]);
+        var artifact = new RssFeedArtifact(_ => [new FeedItem(text, text, DateTimeOffset.UnixEpoch, "blog/post/")], "feed.xml");
 
         var document = XDocument.Parse(await WriteFeedAsync(artifact, CreateContext(pages: ["blog/post/"])));
 
@@ -171,7 +171,7 @@ public sealed class FeedsTests
     [InlineData("Posts/Hello/", "posts/hello/")]
     public async Task WriteAsync_LinksToGeneratedPage_InAnySpelling(string itemPath, string pagePath)
     {
-        var artifact = new RssFeedArtifact(_ => [new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, itemPath)]);
+        var artifact = new RssFeedArtifact(_ => [new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, itemPath)], "feed.xml");
 
         var document = XDocument.Parse(await WriteFeedAsync(artifact, CreateContext(pages: [pagePath])));
 
@@ -183,7 +183,7 @@ public sealed class FeedsTests
     [InlineData("posts/hello")]
     public async Task WriteAsync_RejectsItemWithoutGeneratedPage(string itemPath)
     {
-        var artifact = new RssFeedArtifact(_ => [new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, itemPath)]);
+        var artifact = new RssFeedArtifact(_ => [new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, itemPath)], "feed.xml");
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
             () => WriteFeedAsync(artifact, CreateContext(pages: ["", "posts/hello/"])));

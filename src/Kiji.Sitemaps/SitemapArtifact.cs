@@ -8,14 +8,9 @@ internal sealed class SitemapArtifact
 
     private readonly List<string> _excludedPaths = [];
 
-    public SitemapArtifact(IEnumerable<string>? excludedPaths = null)
+    public SitemapArtifact(IEnumerable<string>? excludedPaths)
     {
-        if (excludedPaths is null)
-        {
-            return;
-        }
-
-        foreach (var path in excludedPaths)
+        foreach (var path in excludedPaths ?? [])
         {
             string pagePath;
             try
@@ -38,9 +33,6 @@ internal sealed class SitemapArtifact
 
     public async Task WriteAsync(Stream output, SiteOutputContext context, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(output);
-        ArgumentNullException.ThrowIfNull(context);
-
         cancellationToken.ThrowIfCancellationRequested();
 
         var site = context.Site;
@@ -54,7 +46,6 @@ internal sealed class SitemapArtifact
 
         using var xml = new ChunkedXmlOutput(output);
         var writer = xml.Writer;
-        writer.WriteStartDocument();
         writer.WriteStartElement(prefix: null, "urlset", SitemapNamespace);
 
         foreach (var (_, url) in pages)

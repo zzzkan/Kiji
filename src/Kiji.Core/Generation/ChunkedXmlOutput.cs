@@ -20,6 +20,7 @@ internal sealed class ChunkedXmlOutput : IDisposable
     {
         _output = output;
         Writer = XmlWriter.Create(_buffer, Settings);
+        Writer.WriteStartDocument();
     }
 
     public XmlWriter Writer { get; }

@@ -5,21 +5,17 @@ namespace Kiji.Feeds;
 
 internal sealed class RssFeedArtifact(
     Func<IServiceProvider, IEnumerable<FeedItem>> items,
-    string outputRelativePath = "feed.xml")
+    string outputRelativePath)
 {
     private const string AtomNamespace = "http://www.w3.org/2005/Atom";
 
     public async Task WriteAsync(Stream output, SiteOutputContext context, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(output);
-        ArgumentNullException.ThrowIfNull(context);
-
         cancellationToken.ThrowIfCancellationRequested();
 
         var site = context.Site;
         using var xml = new ChunkedXmlOutput(output);
         var writer = xml.Writer;
-        writer.WriteStartDocument();
         writer.WriteStartElement(prefix: null, "rss", ns: null);
         writer.WriteAttributeString(prefix: null, "version", ns: null, "2.0");
         writer.WriteAttributeString("xmlns", "atom", ns: null, AtomNamespace);
@@ -44,21 +40,19 @@ internal sealed class RssFeedArtifact(
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var pagePathEnd = item.RelativePath.AsSpan().IndexOfAny('?', '#');
-            var pagePath = pagePathEnd < 0 ? item.RelativePath : item.RelativePath[..pagePathEnd];
-            if (!pageUrls.Contains(site.ResolveUrl(pagePath).AbsoluteUri))
+            var itemUrl = site.ResolveUrl(item.RelativePath);
+            if (!pageUrls.Contains(itemUrl.GetLeftPart(UriPartial.Path)))
             {
                 throw new InvalidOperationException(
                     $"Feed '{outputRelativePath}' has an item linking to '{item.RelativePath}', which is not a generated page.");
             }
 
-            var itemUrl = site.ResolveUrl(item.RelativePath).AbsoluteUri;
             var pubDate = item.PublishedAt.UtcDateTime.ToString("r", CultureInfo.InvariantCulture);
 
             writer.WriteStartElement(prefix: null, "item", ns: null);
             writer.WriteElementString(prefix: null, "title", ns: null, item.Title);
-            writer.WriteElementString(prefix: null, "link", ns: null, itemUrl);
-            writer.WriteElementString(prefix: null, "guid", ns: null, itemUrl);
+            writer.WriteElementString(prefix: null, "link", ns: null, itemUrl.AbsoluteUri);
+            writer.WriteElementString(prefix: null, "guid", ns: null, itemUrl.AbsoluteUri);
             writer.WriteElementString(prefix: null, "pubDate", ns: null, pubDate);
             writer.WriteElementString(prefix: null, "description", ns: null, item.Description);
             writer.WriteEndElement();

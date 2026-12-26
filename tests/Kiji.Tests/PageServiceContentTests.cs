@@ -18,27 +18,27 @@ public sealed class PageServiceContentTests : IDisposable
     {
         WritePost("first", "shared");
         WritePost("second", "shared");
-        var probe = new RelatedProbe();
-        await using var app = CreateApp(probe);
+        var log = new ContentRenderLog();
+        await using var app = CreateApp(log);
         var output = Path.Combine(_root, "dist");
         await app.PublishAsync(output);
-        Assert.Equal(2, probe.Calls);
+        Assert.Equal(2, log.Counts.Values.Sum());
         Assert.Contains("related:second", File.ReadAllText(Path.Combine(output, "service-related", "first", "index.html")), StringComparison.Ordinal);
         var stamp = File.GetLastWriteTimeUtc(Path.Combine(output, "service-related", "first", "index.html"));
         await app.PublishAsync(output);
-        Assert.Equal(2, probe.Calls);
+        Assert.Equal(2, log.Counts.Values.Sum());
         Assert.Equal(stamp, File.GetLastWriteTimeUtc(Path.Combine(output, "service-related", "first", "index.html")));
 
         Change(change);
         await app.PublishAsync(output);
         var incremental = ReadHtml(output);
-        Assert.True(probe.Calls > 2);
+        Assert.True(log.Counts.Values.Sum() > 2);
         Assert.Contains(change == "add" ? "related:second,third" : "related:</p>",
             incremental[Path.Combine("service-related", "first", "index.html")], StringComparison.Ordinal);
 
         File.Delete(Path.Combine(_root, ".kiji", "cache", "manifest.json"));
         var full = Path.Combine(_root, "full");
-        await using var fullApp = CreateApp(new RelatedProbe(), output: "full");
+        await using var fullApp = CreateApp(new ContentRenderLog(), output: "full");
         await fullApp.PublishAsync(full);
         var expected = ReadHtml(full);
         Assert.Equal(expected.Keys.Order(), incremental.Keys.Order());
@@ -53,7 +53,7 @@ public sealed class PageServiceContentTests : IDisposable
     {
         WritePost("first", "shared");
         WritePost("second", "shared");
-        await using var app = CreateApp(new RelatedProbe(), output: null);
+        await using var app = CreateApp(new ContentRenderLog(), output: null);
         var (server, web) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
         await using (server)
         {
@@ -88,8 +88,8 @@ public sealed class PageServiceContentTests : IDisposable
     {
         WritePost("first", "shared");
         WritePost("second", "shared");
-        var includeTags = true;
-        await using var app = CreateApp(new RelatedProbe(), () => includeTags, output: null);
+        var enabled = true;
+        await using var app = CreateApp(new ContentRenderLog(), () => enabled, output: null);
         var (server, web) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
         await using (server)
         {
@@ -97,7 +97,7 @@ public sealed class PageServiceContentTests : IDisposable
             {
                 using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
                 Assert.Contains("related:second", await client.GetStringAsync("/service-related/first/"), StringComparison.Ordinal);
-                includeTags = false;
+                enabled = false;
                 await server.ReloadAfterCodeUpdateAsync();
                 Assert.Contains("related:</p>", await client.GetStringAsync("/service-related/first/"), StringComparison.Ordinal);
             }
@@ -105,15 +105,14 @@ public sealed class PageServiceContentTests : IDisposable
         }
     }
 
-    private TestSiteHost CreateApp(RelatedProbe probe, Func<bool>? includeTags = null, string? output = "dist")
+    private TestSiteHost CreateApp(ContentRenderLog log, Func<bool>? enabled = null, string? output = "dist")
     {
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root, Path.Combine(_root, "obj", "site")), outputPath: output);
         builder.UseSiteInfo(new SiteInfo { Name = "Related", BaseUrl = new Uri("https://example.test/") });
         TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(_root, "wwwroot"));
         builder.AddMarkdownContent<FrontMatter>();
-        builder.Services.AddScoped<IReadOnlyList<RelatedTag>>(provider => includeTags?.Invoke() == false ? []
-            : RelatedTag.Collect(provider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>(), probe));
-        builder.Services.AddScoped<RelatedPosts>();
+        builder.Services.AddScoped(provider => new RelatedPosts(
+            provider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>(), log, enabled?.Invoke() ?? true));
         builder.AddPageParameters<RelatedPage>(provider => provider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
             .Select(post => new
             {

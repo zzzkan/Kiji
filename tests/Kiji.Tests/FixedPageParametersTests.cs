@@ -12,7 +12,7 @@ public sealed class FixedPageParametersTests : IDisposable
     [Fact]
     public async Task FixedPage_UsesDefaultsUntilParametersAreSupplied()
     {
-        var log = new FixedParameterLog();
+        var log = new ContentRenderLog();
         var output = Path.Combine(_root, "dist", "fixed-parameters", "index.html");
         async Task PublishAsync(IEnumerable<object>? parameters = null)
         {
@@ -26,11 +26,11 @@ public sealed class FixedPageParametersTests : IDisposable
 
         await PublishAsync();
         await PublishAsync();
-        Assert.Equal(1, log.Count);
+        Assert.Equal(1, log.Counts["Default title"]);
         Assert.Contains("Default title|7|", await File.ReadAllTextAsync(output), StringComparison.Ordinal);
 
         await PublishAsync([new { Title = "Supplied" }]);
-        Assert.Equal(2, log.Count);
+        Assert.Equal(1, log.Counts["Supplied"]);
         Assert.Contains("Supplied|7|", await File.ReadAllTextAsync(output), StringComparison.Ordinal);
 
         await PublishAsync([]);

@@ -13,7 +13,7 @@ public sealed class RelatedPage : ComponentBase
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         builder.OpenElement(0, "p");
-        builder.AddContent(1, $"related:{string.Join(',', Related.GetKeys(ContentKey))}");
+        builder.AddContent(1, $"related:{string.Join(',', Related.GetSlugs(ContentKey))}");
         builder.CloseElement();
     }
 }

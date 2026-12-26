@@ -32,14 +32,7 @@ internal sealed class ArtifactCache(string root)
     {
         var path = BlobPath(hash);
         if (_stored.ContainsKey(path) || File.Exists(path)) { return; }
-        lock (Gates[hash[0] % Gates.Length])
-        {
-            if (BuildFingerprint.HashFile(path) != hash && Store(source) != hash)
-            {
-                throw new IOException("An output changed during the build.");
-            }
-            _stored.TryAdd(path, 0);
-        }
+        if (Store(source) != hash) { throw new IOException("An output changed during the build."); }
     }
 
     internal bool Restore(string hash, string output)
@@ -80,15 +73,7 @@ internal sealed class ArtifactCache(string root)
         var directory = Path.Combine(root, "images");
         if (!Directory.Exists(directory)) { return; }
         var live = references.ToHashSet(StringComparer.Ordinal);
-        var fullDirectory = Path.GetFullPath(directory);
-        foreach (var child in Directory.EnumerateDirectories(fullDirectory))
-        {
-            if (!Path.GetFullPath(child).StartsWith(fullDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new IOException("Cache cleanup escaped its root.");
-            }
-            Directory.Delete(child, recursive: true);
-        }
+        foreach (var child in Directory.EnumerateDirectories(directory)) { Directory.Delete(child, recursive: true); }
         foreach (var path in Directory.EnumerateFiles(directory))
         {
             if (!live.Contains(Path.GetFileName(path))) { File.Delete(path); }

@@ -9,22 +9,21 @@ public sealed class Article
 
     public Article(MarkdownContent<FrontMatter> content)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(content.Id, nameof(content.Id));
         ArgumentException.ThrowIfNullOrWhiteSpace(content.FrontMatter.Title, nameof(content.FrontMatter.Title));
         ArgumentException.ThrowIfNullOrWhiteSpace(content.FrontMatter.Description, nameof(content.FrontMatter.Description));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(content.FrontMatter.Order, nameof(content.FrontMatter.Order));
         ArgumentException.ThrowIfNullOrWhiteSpace(content.FrontMatter.Section, nameof(content.FrontMatter.Section));
 
-        var slug = string.Equals(Path.GetFileName(content.Id), "index.md", StringComparison.OrdinalIgnoreCase)
-            ? Path.GetFileName(Path.GetDirectoryName(content.Id))
+        var name = string.Equals(Path.GetFileName(content.Id), "index.md", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetFileName(Path.GetDirectoryName(content.Id)!)
             : Path.GetFileNameWithoutExtension(content.Id);
-        if (string.IsNullOrWhiteSpace(slug))
+        Slug = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        if (Slug.Length == 0)
         {
             throw new InvalidOperationException($"Cannot determine a slug for '{content.Id}'.");
         }
 
         _content = content;
-        Slug = NormalizeSlug(slug);
     }
 
     public string Slug { get; }
@@ -43,19 +42,4 @@ public sealed class Article
 
     public ValueTask<string> RenderAsync(CancellationToken cancellationToken = default) =>
         _content.RenderAsync(cancellationToken);
-
-    private static string NormalizeSlug(string value)
-    {
-        var trimmed = value.Trim().Trim('/', '\\');
-        if (trimmed.Length == 0 || trimmed.Contains('/') || trimmed.Contains('\\'))
-        {
-            throw new InvalidOperationException($"Slug '{value}' must be a non-empty single route segment.");
-        }
-
-        var normalized = Regex.Replace(trimmed.ToLowerInvariant(), @"[^a-z0-9\-]", "-");
-        normalized = Regex.Replace(normalized, "-+", "-").Trim('-');
-        return normalized.Length > 0
-            ? normalized
-            : throw new InvalidOperationException($"Slug '{value}' cannot be normalized to an empty value.");
-    }
 }

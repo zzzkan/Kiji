@@ -33,7 +33,7 @@ public sealed partial class GuidanceTests
     public void ReferencedTestsAndChecksExist()
     {
         var types = TypeSources();
-        var checks = DeclaredChecks();
+        var checks = RepositoryChecks.Declared().Select(check => check.Code).ToHashSet(StringComparer.Ordinal);
         var failures = new List<string>();
         foreach (var file in GuidanceFiles())
         {
@@ -136,10 +136,6 @@ public sealed partial class GuidanceTests
         return sources;
     }
 
-    private static HashSet<string> DeclaredChecks() =>
-        [.. RepositoryFiles.List("*.targets").Concat(RepositoryFiles.List("*.csproj")).Concat(RepositoryFiles.List("tools/Kiji.Analyzers/*.cs"))
-            .SelectMany(path => CheckDeclaration().Matches(RepositoryFiles.ReadText(path)).Select(match => match.Groups[1].Value))];
-
     [GeneratedRegex(@"(?<![\w./-])(?:src|tests|docs|benchmarks|specs|tools|\.agents|\.claude|\.github)/[\w./-]*\w", RegexOptions.CultureInvariant)]
     private static partial Regex RepositoryPath();
 
@@ -151,9 +147,6 @@ public sealed partial class GuidanceTests
 
     [GeneratedRegex(@"\bclass\s+([A-Z]\w*)", RegexOptions.CultureInvariant)]
     private static partial Regex ClassDeclaration();
-
-    [GeneratedRegex(@"(?:Code=""|id: "")(KR\d{4})""", RegexOptions.CultureInvariant)]
-    private static partial Regex CheckDeclaration();
 
     [GeneratedRegex(@"\A---\n(.*?)\n---\n", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
     private static partial Regex FrontMatter();

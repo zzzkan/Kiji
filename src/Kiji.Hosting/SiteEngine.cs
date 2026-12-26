@@ -100,7 +100,7 @@ internal sealed class SiteEngine
         var assets = assetManifest.Assets;
         var renderer = GetRenderer();
 
-        var reservedPaths = CreateReservedArtifactPaths(options, snapshot, assets);
+        var reservedPaths = ReservePageAndStaticFilePaths(options, snapshot, assets);
         var artifactPaths = ReserveArtifactPaths(options, reservedPaths);
         phases.Mark(BuildPhaseTimer.Snapshot);
 
@@ -509,7 +509,7 @@ internal sealed class SiteEngine
         }
     }
 
-    private static Dictionary<string, string> CreateReservedArtifactPaths(ResolvedSitePaths options, SiteSnapshot snapshot, IReadOnlyList<StaticAsset> assets)
+    private static Dictionary<string, string> ReservePageAndStaticFilePaths(ResolvedSitePaths options, SiteSnapshot snapshot, IReadOnlyList<StaticAsset> assets)
     {
         var reservedPaths = snapshot.Pages.ToDictionary(
             page => PathContainment.ResolveUnderRoot(
@@ -526,12 +526,11 @@ internal sealed class SiteEngine
                 options.OutputDirectory,
                 relativePath,
                 "Static file output path");
-            if (reservedPaths.TryGetValue(outputPath, out var existing) && existing == "a generated page output path")
+            if (!reservedPaths.TryAdd(outputPath, "a static file output path"))
             {
                 throw new InvalidOperationException(
                     $"Static file '{relativePath}' collides with a generated page output path. Rename the static file or change the page route.");
             }
-            reservedPaths[outputPath] = "a static file output path";
         }
 
         return reservedPaths;

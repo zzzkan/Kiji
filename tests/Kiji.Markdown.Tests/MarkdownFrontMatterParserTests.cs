@@ -5,14 +5,46 @@ namespace Kiji.Markdown.Tests;
 
 public sealed class MarkdownFrontMatterParserTests
 {
+    private static (T FrontMatter, string Body) Parse<T>(string markdown) =>
+        MarkdownFrontMatterParser.ParseContentAndBody<T>(markdown, new MarkdownOptions().CreateDeserializer());
+
+    [Theory]
+    [InlineData("---\ntitle: Test\n---\n# Body\n", "title: Test", "# Body\n")]
+    [InlineData("---  \r\ntitle: Test\r\n---  \r\n\r\nBody\r\n", "title: Test", "Body\r\n")]
+    [InlineData("---\ntitle: a---b\n----\nnote: text\n---\nIntro\n\n---\nOutro", "title: a---b\n----\nnote: text", "Intro\n\n---\nOutro")]
+    [InlineData("---\n\n---\nBody", "", "Body")]
+    [InlineData("---\n---\nBody", "", "Body")]
+    [InlineData("---\r\n---\r\nBody", "", "Body")]
+    [InlineData("---\n---", "", "")]
+    [InlineData("# Body", null, null)]
+    [InlineData("----\ntitle: Test\n---\nBody", null, null)]
+    [InlineData("---title: Test\n---\nBody", null, null)]
+    [InlineData("---\ntitle: Test\n---", "title: Test", "")]
+    public void ExtractsDelimitedYamlAndPreservesBody(string content, string? expectedYaml, string? expectedBody)
+    {
+        var extracted = MarkdownFrontMatterParser.ExtractFrontMatter(content, out var yaml, out var body);
+        Assert.Equal(expectedYaml is not null, extracted);
+        if (extracted)
+        {
+            Assert.Equal(expectedYaml, content[yaml]);
+            Assert.Equal(expectedBody, content[body]);
+        }
+    }
+
+    [Fact]
+    public void Parse_LeadingBlankLineInFrontMatter_Deserializes()
+    {
+        var (frontMatter, _) = Parse<FrontMatter>("---\n\ntitle: Blank Lead\ncreatedAt: 2024-01-15\n---\nBody\n");
+        Assert.Equal("Blank Lead", frontMatter.Title);
+    }
+
     [Theory]
     [InlineData("---")]
     [InlineData("---\ntitle: Hello")]
     [InlineData("---\r\ntitle: Hello\r\n----\r\nBody")]
     public void Parse_UnclosedFrontMatter_Fails(string markdown)
     {
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            MarkdownFrontMatterParser.ParseContentAndBody<FrontMatter>(markdown, new MarkdownOptions().CreateDeserializer()));
+        var error = Assert.Throws<InvalidOperationException>(() => Parse<FrontMatter>(markdown));
         Assert.Contains("closing '---'", error.Message);
     }
 
@@ -21,8 +53,7 @@ public sealed class MarkdownFrontMatterParserTests
     [InlineData(" \t\r\n\r\n---\r\ntitle: Hello")]
     public void Parse_FrontMatterAfterBlankLines_Fails(string markdown)
     {
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            MarkdownFrontMatterParser.ParseContentAndBody<FrontMatter>(markdown, new MarkdownOptions().CreateDeserializer()));
+        var error = Assert.Throws<InvalidOperationException>(() => Parse<FrontMatter>(markdown));
         Assert.Contains("first line", error.Message);
     }
 
@@ -32,8 +63,7 @@ public sealed class MarkdownFrontMatterParserTests
     [InlineData("\n# Heading\n\n---\nBody")]
     public void Parse_OrdinaryMarkdown_PreservesBody(string markdown)
     {
-        var (frontMatter, body) = MarkdownFrontMatterParser.ParseContentAndBody<FrontMatter>(
-            markdown, new MarkdownOptions().CreateDeserializer());
+        var (frontMatter, body) = Parse<FrontMatter>(markdown);
         Assert.Null(frontMatter.Title);
         Assert.Equal(markdown, body);
     }
@@ -44,17 +74,14 @@ public sealed class MarkdownFrontMatterParserTests
     public void Parse_IncompleteDates_FailForBothDateTypes(string value)
     {
         var markdown = $"---\ndate: \"{value}\"\n---\n";
-        var deserializer = new MarkdownOptions().CreateDeserializer();
-        Assert.Throws<YamlDotNet.Core.YamlException>(() =>
-            MarkdownFrontMatterParser.ParseContentAndBody<Dictionary<string, DateTimeOffset>>(markdown, deserializer));
-        Assert.Throws<YamlDotNet.Core.YamlException>(() =>
-            MarkdownFrontMatterParser.ParseContentAndBody<Dictionary<string, DateTime?>>(markdown, deserializer));
+        Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<Dictionary<string, DateTimeOffset>>(markdown));
+        Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<Dictionary<string, DateTime?>>(markdown));
     }
 
     [Fact]
     public void Parse_RequestedFrontMatterType_ParsesYaml()
     {
-        var (frontMatter, body) = MarkdownFrontMatterParser.ParseContentAndBody<FrontMatter>(
+        var (frontMatter, body) = Parse<FrontMatter>(
             """
             ---
             title: Test Post
@@ -66,7 +93,7 @@ public sealed class MarkdownFrontMatterParserTests
             ---
 
             Body.
-            """, new MarkdownOptions().CreateDeserializer());
+            """);
 
         Assert.Equal("Test Post", frontMatter.Title);
         Assert.Equal("A sample post", frontMatter.Description);
@@ -81,8 +108,7 @@ public sealed class MarkdownFrontMatterParserTests
     [InlineData("---\n# draft\n---\n# Body")]
     public void Parse_OptionalFrontMatter_UsesModelDefaults(string markdown)
     {
-        var (frontMatter, body) = MarkdownFrontMatterParser.ParseContentAndBody<FrontMatter>(markdown,
-            new MarkdownOptions().CreateDeserializer());
+        var (frontMatter, body) = Parse<FrontMatter>(markdown);
         Assert.Null(frontMatter.Title);
         Assert.Equal("# Body", body);
     }
@@ -90,27 +116,21 @@ public sealed class MarkdownFrontMatterParserTests
     [Fact]
     public void Parse_KeyCasingIsAcceptedAndUnknownKeysFail()
     {
-        var deserializer = new MarkdownOptions().CreateDeserializer();
-        var (frontMatter, _) = MarkdownFrontMatterParser.ParseContentAndBody<FrontMatter>(
-            "---\nTitle: Post\nTags: [a, b]\n---\nBody", deserializer);
+        var (frontMatter, _) = Parse<FrontMatter>("---\nTitle: Post\nTags: [a, b]\n---\nBody");
         Assert.Equal("Post", frontMatter.Title);
         Assert.Equal(["a", "b"], frontMatter.Tags);
-        var error = Assert.Throws<YamlDotNet.Core.YamlException>(() =>
-            MarkdownFrontMatterParser.ParseContentAndBody<FrontMatter>("---\ncreated_at: 2024-01-15\n---\nBody", deserializer));
+        var error = Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<FrontMatter>("---\ncreated_at: 2024-01-15\n---\nBody"));
         Assert.Contains("created_at", error.Message);
     }
 
     [Fact]
     public void Parse_DatesWithoutOffsetsAreUtc()
     {
-        var deserializer = new MarkdownOptions().CreateDeserializer();
-        var (offsets, _) = MarkdownFrontMatterParser.ParseContentAndBody<Dictionary<string, DateTimeOffset?>>(
-            "---\nlocal: 2024-01-15T12:30:00\nexplicit: 2024-01-15T12:30:00+09:00\nempty: null\n---\n", deserializer);
+        var (offsets, _) = Parse<Dictionary<string, DateTimeOffset?>>("---\nlocal: 2024-01-15T12:30:00\nexplicit: 2024-01-15T12:30:00+09:00\nempty: null\n---\n");
         Assert.Equal(TimeSpan.Zero, offsets["local"]!.Value.Offset);
         Assert.Equal(TimeSpan.FromHours(9), offsets["explicit"]!.Value.Offset);
         Assert.Null(offsets["empty"]);
-        var (dates, _) = MarkdownFrontMatterParser.ParseContentAndBody<Dictionary<string, DateTime>>(
-            "---\ndate: 2024-01-15\n---\n", deserializer);
+        var (dates, _) = Parse<Dictionary<string, DateTime>>("---\ndate: 2024-01-15\n---\n");
         Assert.Equal(DateTimeKind.Utc, dates["date"].Kind);
         Assert.Equal(new DateTime(2024, 1, 15), dates["date"]);
     }

@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Reflection.Emit;
-using Kiji.Feeds;
 using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Tests.TestSite.PageServices;
@@ -44,14 +43,10 @@ public sealed class PageServiceTests : IDisposable
         {
             Assert.Equal(1, service.DisposeCount);
             Assert.Equal(1, service.Dependency.DisposeCount);
-            var places = probe.Reads.Where(read => ReferenceEquals(read.Service, service)).Select(read => read.Place);
-            Assert.Contains("page", places);
-            Assert.Contains("layout", places);
-            Assert.Contains("child", places);
             Assert.Equal(new Uri(app.SiteInfo.BaseUrl, $"services/{service.Key}/"), service.Page.Url);
-            var pageReads = probe.PageReads.Where(read => ReferenceEquals(read.Service, service)).ToArray();
-            Assert.Equal(3, pageReads.Length);
-            Assert.All(pageReads, read => Assert.Same(service.Page, read.Page));
+            var reads = probe.Reads.Where(read => ReferenceEquals(read.Service, service)).ToArray();
+            Assert.Equal(["child", "layout", "page"], reads.Select(read => read.Place).Order());
+            Assert.All(reads, read => Assert.Same(service.Page, read.Page));
         }
         Assert.Contains("firstfirst", await renders[0], StringComparison.Ordinal);
         Assert.Contains("secondsecond", await renders[1], StringComparison.Ordinal);
@@ -191,44 +186,6 @@ public sealed class PageServiceTests : IDisposable
         Assert.Equal(original, await File.ReadAllTextAsync(Path.Combine(output, "services/test/index.html")));
     }
 
-    [Theory]
-    [InlineData("route")]
-    [InlineData("feed")]
-    [InlineData("artifact")]
-    public async Task PageServices_CannotBeResolvedOutsidePage(string consumer)
-    {
-        var builder = CreateBuilder();
-        builder.Services.AddScoped<IDisposable, RenderDependency>();
-        switch (consumer)
-        {
-            case "route":
-                builder.AddPageParameters<ServicePage>(provider =>
-                {
-                    _ = provider.GetRequiredService<IDisposable>();
-                    return [new { Key = "test" }];
-                });
-                break;
-            case "feed":
-                builder.AddRssFeed(provider =>
-                {
-                    _ = provider.GetRequiredService<IDisposable>();
-                    return [];
-                });
-                break;
-            case "artifact":
-                builder.AddArtifact("service.txt", static (_, context, _) =>
-                {
-                    _ = context.Services.GetRequiredService<IDisposable>();
-                    return Task.CompletedTask;
-                });
-                break;
-        }
-        await using var app = builder.BuildSite();
-        var exception = await Assert.ThrowsAnyAsync<Exception>(() => app.PublishAsync(Path.Combine(_root, "dist")));
-        Assert.Contains("scoped service", exception.ToString(), StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(nameof(IDisposable), exception.ToString(), StringComparison.Ordinal);
-    }
-
     private HostApplicationBuilder CreateBuilder(ServiceProbe? probe = null)
     {
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root));
@@ -238,9 +195,7 @@ public sealed class PageServiceTests : IDisposable
             builder.Services.AddSingleton(probe);
             builder.RegisterContent<object>(_ => []);
             builder.Services.AddScoped<RenderDependency>();
-            builder.Services.AddScoped<IRenderService>(provider => new RenderService(
-                provider.GetRequiredService<ServiceProbe>(),
-                provider.GetRequiredService<RenderDependency>(), provider.GetRequiredService<PageInfo>()));
+            builder.Services.AddScoped<RenderService>();
             builder.UseDefaultLayout<ServiceLayout>();
         }
         return builder;

@@ -98,9 +98,6 @@
 
   <ItemGroup Condition="'$(_KijiIsSiteApp)' == 'true'">
     <RuntimeHostConfigurationOption Include="Kiji.ProjectDirectory" Value="$(MSBuildProjectDirectory)" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(_KijiIsSiteApp)' == 'true'">
     <ProjectCapability Include="AspNetCore" />
   </ItemGroup>
 

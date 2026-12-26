@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Components.Rendering;
 
 namespace Kiji.Benchmarks;
 
-[Route("/bench/")]
 public sealed class BenchPage : ComponentBase
 {
     private static readonly string ArticleHtml = string.Join(

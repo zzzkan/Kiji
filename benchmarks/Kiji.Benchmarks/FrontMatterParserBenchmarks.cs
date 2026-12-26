@@ -1,5 +1,6 @@
 using BenchmarkDotNet.Attributes;
 using Kiji.Markdown;
+using Kiji.SyntheticSite;
 
 namespace Kiji.Benchmarks;
 
@@ -27,8 +28,8 @@ public class FrontMatterParserBenchmarks
     }
 
     [Benchmark]
-    public (BenchFrontMatter FrontMatter, string Body) ParseContentAndBody()
+    public (PostFrontMatter FrontMatter, string Body) ParseContentAndBody()
     {
-        return MarkdownFrontMatterParser.ParseContentAndBody<BenchFrontMatter>(_content, _deserializer);
+        return MarkdownFrontMatterParser.ParseContentAndBody<PostFrontMatter>(_content, _deserializer);
     }
 }

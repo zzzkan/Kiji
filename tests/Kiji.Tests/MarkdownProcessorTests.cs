@@ -40,11 +40,9 @@ public sealed class MarkdownProcessorTests : IDisposable
     public async Task SequentialDocuments_ResetFirstImageLoadingAndShareImageUrls()
     {
         var processor = CreateProcessor();
-        var first = CreateMarkdownFile("first.md", "![First](a.png)\n\n![Second](a.png)");
-        var second = CreateMarkdownFile("second.md", "![Next](a.png)");
         await CreateTestImageAsync(Path.Combine(_testFilesDir, "a.png"), 32, 32);
-        var firstHtml = await WithPageContextAsync("/first/", () => ProcessFileAsync(processor, first));
-        var secondHtml = await WithPageContextAsync("/second/", () => ProcessFileAsync(processor, second));
+        var firstHtml = await RenderAsync("first.md", "![First](a.png)\n\n![Second](a.png)", processor);
+        var secondHtml = await RenderAsync("second.md", "![Next](a.png)", processor);
         Assert.Contains("loading=\"eager\"", firstHtml, StringComparison.Ordinal);
         Assert.Contains("loading=\"lazy\"", firstHtml, StringComparison.Ordinal);
         Assert.Contains("sizes=\"auto, ", firstHtml, StringComparison.Ordinal);
@@ -59,13 +57,10 @@ public sealed class MarkdownProcessorTests : IDisposable
     [Fact]
     public async Task ProcessAsync_ReferencedImage_MaterializedIntoSharedOutputWithRootRelativeUrl()
     {
-        var mdPath = CreateMarkdownFile("with-image.md", "![Used](used.png)");
         await CreateTestImageAsync(Path.Combine(_testFilesDir, "used.png"), 1200, 800);
         await CreateTestImageAsync(Path.Combine(_testFilesDir, "unused.png"), 800, 600);
 
-        var htmlContent = await WithPageContextAsync(
-            "/blog/with-image/",
-            () => ProcessFileAsync(CreateProcessor(), mdPath));
+        var htmlContent = await RenderAsync("with-image.md", "![Used](used.png)");
 
         var generatedFiles = Directory.GetFiles(Path.Combine(_outputDir, "_images"), "*.webp", SearchOption.AllDirectories)
             .Select(Path.GetFileName)
@@ -81,9 +76,8 @@ public sealed class MarkdownProcessorTests : IDisposable
     [Fact]
     public async Task ProcessAsync_EncodedImageWithQueryAndFragment_IsBundled()
     {
-        var mdPath = CreateMarkdownFile("encoded.md", "![Photo](my%20photo.png?v=1#preview)");
         await CreateTestImageAsync(Path.Combine(_testFilesDir, "my photo.png"), 100, 60);
-        var html = await WithPageContextAsync("/encoded/", () => ProcessFileAsync(CreateProcessor(), mdPath));
+        var html = await RenderAsync("encoded.md", "![Photo](my%20photo.png?v=1#preview)");
         Assert.StartsWith("/_images/", ImageSource(html), StringComparison.Ordinal);
         Assert.Contains("/my%20photo.png.", html, StringComparison.Ordinal);
         Assert.Contains("srcset=\"/_images/", html, StringComparison.Ordinal);
@@ -93,13 +87,11 @@ public sealed class MarkdownProcessorTests : IDisposable
     [Fact]
     public async Task ProcessAsync_MissingImage_ThrowsWithFileAndUrl()
     {
-        var mdPath = CreateMarkdownFile("broken.md", "![Missing](missing.png)");
-
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => WithPageContextAsync("/p/", () => ProcessFileAsync(CreateProcessor(), mdPath)));
+            () => RenderAsync("broken.md", "![Missing](missing.png)"));
 
         Assert.Contains("missing.png", exception.Message, StringComparison.Ordinal);
-        Assert.Contains(mdPath, exception.Message, StringComparison.Ordinal);
+        Assert.Contains(Path.Combine(_testFilesDir, "broken.md"), exception.Message, StringComparison.Ordinal);
         Assert.Contains(Path.Combine(_testFilesDir, "missing.png"), exception.Message, StringComparison.Ordinal);
     }
 
@@ -110,14 +102,12 @@ public sealed class MarkdownProcessorTests : IDisposable
     [InlineData("/%E6%97%A5%E6%9C%AC/", true)]
     public async Task SeparateArticleDirectories_ShareParentImageAndHonorBasePath(string basePath, bool tracked)
     {
-        var first = CreateMarkdownFile("a/index.md", "![Photo](../shared/my%20photo.png)");
-        var second = CreateMarkdownFile("b/index.md", "![Photo](../shared/./my%20photo.png?version=1#preview)");
         Directory.CreateDirectory(Path.Combine(_testFilesDir, "shared"));
         await CreateTestImageAsync(Path.Combine(_testFilesDir, "shared", "my photo.png"), 1200, 800);
         var processor = CreateProcessor(new SiteInfo { Name = "Images", BaseUrl = new Uri("https://example.com" + basePath) });
         var results = await Task.WhenAll(
-            WithPageContextAsync("/a/", () => ProcessFileAsync(processor, first), tracked),
-            WithPageContextAsync("/b/", () => ProcessFileAsync(processor, second), tracked));
+            RenderAsync("a/index.md", "![Photo](../shared/my%20photo.png)", processor, tracked),
+            RenderAsync("b/index.md", "![Photo](../shared/./my%20photo.png?version=1#preview)", processor, tracked));
         Assert.Equal(results[0], results[1]);
         Assert.StartsWith(basePath + "_images/", ImageSource(results[0]), StringComparison.Ordinal);
         var variants = Directory.GetFiles(_outputDir, "*.webp", SearchOption.AllDirectories);
@@ -131,14 +121,14 @@ public sealed class MarkdownProcessorTests : IDisposable
     [Fact]
     public async Task SameNamedSources_CustomProcessorOutputsDoNotCollide()
     {
-        var first = CreateMarkdownFile("a/index.md", "![Photo](photo.png)");
-        var second = CreateMarkdownFile("b/index.md", "![Photo](photo.png)");
+        Directory.CreateDirectory(Path.Combine(_testFilesDir, "a"));
+        Directory.CreateDirectory(Path.Combine(_testFilesDir, "b"));
         await File.WriteAllBytesAsync(Path.Combine(_testFilesDir, "a", "photo.png"), [1]);
         await File.WriteAllBytesAsync(Path.Combine(_testFilesDir, "b", "photo.png"), [2]);
         var processor = CreateProcessor(imageProcessor: new TestSite.PageServices.VaryingImageProcessor());
         var results = await Task.WhenAll(
-            WithPageContextAsync("/a/", () => ProcessFileAsync(processor, first)),
-            WithPageContextAsync("/b/", () => ProcessFileAsync(processor, second)));
+            RenderAsync("a/index.md", "![Photo](photo.png)", processor),
+            RenderAsync("b/index.md", "![Photo](photo.png)", processor));
         Assert.NotEqual(ImageSource(results[0]), ImageSource(results[1]));
         Assert.Equal(2, Directory.GetFiles(_outputDir, "image.svg", SearchOption.AllDirectories).Length);
     }
@@ -152,9 +142,8 @@ public sealed class MarkdownProcessorTests : IDisposable
     public async Task ImagesOutsideWatchedProjectRoots_FailBeforePublishing(string url)
     {
         await File.WriteAllBytesAsync(Path.Combine(_testDir, "unwatched.png"), [1, 2, 3]);
-        var markdown = CreateMarkdownFile("invalid.md", $"![Invalid]({url})");
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            WithPageContextAsync("/invalid/", () => ProcessFileAsync(CreateProcessor(), markdown)));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => RenderAsync("invalid.md", $"![Invalid]({url})"));
         Assert.Contains("invalid.md", exception.Message, StringComparison.Ordinal);
         Assert.Empty(Directory.GetFiles(_outputDir, "*", SearchOption.AllDirectories));
     }
@@ -171,9 +160,8 @@ public sealed class MarkdownProcessorTests : IDisposable
         var link = Path.Combine(_testFilesDir, directoryLink ? "linked" : "linked.png");
         if (directoryLink) { Directory.CreateSymbolicLink(link, outside); }
         else { File.CreateSymbolicLink(link, Path.Combine(outside, "photo.png")); }
-        var markdown = CreateMarkdownFile("linked.md", $"![Link]({(directoryLink ? "linked/photo.png" : "linked.png")})");
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            WithPageContextAsync("/links/", () => ProcessFileAsync(CreateProcessor(), markdown)));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => RenderAsync("linked.md", $"![Link]({(directoryLink ? "linked/photo.png" : "linked.png")})"));
         Assert.Contains("symbolic links", exception.Message, StringComparison.Ordinal);
         Assert.Empty(Directory.GetFiles(_outputDir, "*", SearchOption.AllDirectories));
     }
@@ -191,9 +179,8 @@ public sealed class MarkdownProcessorTests : IDisposable
         var image = Path.Combine(shared, "photo.png");
         await CreateTestImageAsync(image, 32, 32);
         await CreateTestImageAsync(Path.Combine(outside, "photo.png"), 32, 32);
-        var markdown = CreateMarkdownFile("cached.md", "![Photo](shared/photo.png)");
         var processor = CreateProcessor();
-        await WithPageContextAsync("/cached/", () => ProcessFileAsync(processor, markdown));
+        await RenderAsync("cached.md", "![Photo](shared/photo.png)", processor);
 
         if (directoryLink)
         {
@@ -206,8 +193,8 @@ public sealed class MarkdownProcessorTests : IDisposable
             File.CreateSymbolicLink(image, Path.Combine(outside, "photo.png"));
         }
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            WithPageContextAsync("/cached/", () => ProcessFileAsync(processor, markdown)));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => RenderAsync("cached.md", "![Photo](shared/photo.png)", processor));
         Assert.Contains("symbolic links", exception.Message, StringComparison.Ordinal);
     }
 
@@ -216,8 +203,7 @@ public sealed class MarkdownProcessorTests : IDisposable
     {
         await CreateTestImageAsync(Path.Combine(_testFilesDir, "Photo.png"), 32, 32);
         Assert.SkipUnless(File.Exists(Path.Combine(_testFilesDir, "photo.png")), "Requires a case-insensitive filesystem.");
-        var markdown = CreateMarkdownFile("cases.md", "![First](Photo.png)\n\n![Second](photo.png)");
-        var html = await WithPageContextAsync("/cases/", () => ProcessFileAsync(CreateProcessor(), markdown));
+        var html = await RenderAsync("cases.md", "![First](Photo.png)\n\n![Second](photo.png)");
         var urls = Regex.Matches(html, "src=\"([^\"]+)\"").Select(match => match.Groups[1].Value).ToArray();
         Assert.Equal(2, urls.Length);
         Assert.Equal(urls[0], urls[1]);
@@ -229,11 +215,9 @@ public sealed class MarkdownProcessorTests : IDisposable
     {
         await CreateTestImageAsync(Path.Combine(_testFilesDir, "first.png"), 32, 32);
         var processor = CreateProcessor();
-        await WithPageContextAsync("/first/", () => processor.ProcessBodyAsync(
-            Path.Combine(_testFilesDir, "first.md"), "![First](first.png)"));
+        await RenderAsync("first.md", "![First](first.png)", processor);
         await CreateTestImageAsync(Path.Combine(_testFilesDir, "added.png"), 32, 32);
-        var html = await WithPageContextAsync("/second/", () => processor.ProcessBodyAsync(
-            Path.Combine(_testFilesDir, "second.md"), "![Added](added.png)"));
+        var html = await RenderAsync("second.md", "![Added](added.png)", processor);
         Assert.Contains("added.png.", html, StringComparison.Ordinal);
     }
 
@@ -243,11 +227,9 @@ public sealed class MarkdownProcessorTests : IDisposable
         await CreateTestImageAsync(Path.Combine(_testFilesDir, "photo.png"), 32, 32);
         Assert.SkipWhen(File.Exists(Path.Combine(_testFilesDir, "Photo.png")), "Requires a case-sensitive filesystem.");
         var processor = CreateProcessor();
-        var first = await WithPageContextAsync("/first/", () => processor.ProcessBodyAsync(
-            Path.Combine(_testFilesDir, "first.md"), "![First](photo.png)"));
+        var first = await RenderAsync("first.md", "![First](photo.png)", processor);
         await CreateTestImageAsync(Path.Combine(_testFilesDir, "Photo.png"), 64, 64);
-        var second = await WithPageContextAsync("/second/", () => processor.ProcessBodyAsync(
-            Path.Combine(_testFilesDir, "second.md"), "![Second](Photo.png)"));
+        var second = await RenderAsync("second.md", "![Second](Photo.png)", processor);
         Assert.NotEqual(ImageSource(first), ImageSource(second));
         Assert.Contains("width=\"64\"", second, StringComparison.Ordinal);
     }
@@ -255,11 +237,10 @@ public sealed class MarkdownProcessorTests : IDisposable
     [Fact]
     public async Task InvalidImagePath_ReportsMarkdownAndReference()
     {
-        var markdown = CreateMarkdownFile("invalid-path.md", "![Invalid](a%00.png)");
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            WithPageContextAsync("/invalid/", () => ProcessFileAsync(CreateProcessor(), markdown)));
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => RenderAsync("invalid-path.md", "![Invalid](a%00.png)"));
         Assert.Contains("a%00.png", exception.Message, StringComparison.Ordinal);
-        Assert.Contains(markdown, exception.Message, StringComparison.Ordinal);
+        Assert.Contains(Path.Combine(_testFilesDir, "invalid-path.md"), exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -268,9 +249,7 @@ public sealed class MarkdownProcessorTests : IDisposable
         Assert.SkipUnless(OperatingSystem.IsWindows(), "NTFS supports unpaired UTF-16 surrogates.");
         var name = "photo\uD800.png";
         await CreateTestImageAsync(Path.Combine(_testFilesDir, name), 32, 32);
-        var processor = CreateProcessor();
-        var html = await WithPageContextAsync("/surrogate/", () => processor.ProcessBodyAsync(
-            Path.Combine(_testFilesDir, "surrogate.md"), $"![Photo]({name.ToUpperInvariant()})"));
+        var html = await RenderAsync("surrogate.md", $"![Photo]({name.ToUpperInvariant()})");
         Assert.Contains("photo%25d800.png.", html, StringComparison.Ordinal);
         Assert.Single(Directory.GetFiles(_outputDir, "*.webp", SearchOption.AllDirectories));
     }
@@ -282,8 +261,7 @@ public sealed class MarkdownProcessorTests : IDisposable
         var alias = "caf\u00e9.png";
         await CreateTestImageAsync(Path.Combine(_testFilesDir, diskName), 32, 32);
         Assert.SkipUnless(File.Exists(Path.Combine(_testFilesDir, alias)), "Requires a normalization-insensitive filesystem.");
-        var markdown = CreateMarkdownFile("unicode.md", $"![Photo]({alias})");
-        var html = await WithPageContextAsync("/unicode/", () => ProcessFileAsync(CreateProcessor(), markdown));
+        var html = await RenderAsync("unicode.md", $"![Photo]({alias})");
         Assert.Contains("caf%C3%A9.png.", html, StringComparison.Ordinal);
     }
 
@@ -303,8 +281,7 @@ public sealed class MarkdownProcessorTests : IDisposable
         await command.WaitForExitAsync();
         var shortName = Path.GetFileName(shortPath);
         Assert.SkipUnless(shortName.Contains('~') && File.Exists(shortPath), "8.3 names are disabled on this volume.");
-        var markdown = CreateMarkdownFile("short.md", $"![Photo]({shortName})");
-        var html = await WithPageContextAsync("/short/", () => ProcessFileAsync(CreateProcessor(), markdown));
+        var html = await RenderAsync("short.md", $"![Photo]({shortName})");
         Assert.StartsWith("/_images/", ImageSource(html), StringComparison.Ordinal);
     }
 
@@ -313,19 +290,17 @@ public sealed class MarkdownProcessorTests : IDisposable
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Colons are not ordinary Windows filename characters.");
         await CreateTestImageAsync(Path.Combine(_testFilesDir, "photo:one.png"), 32, 32);
-        var markdown = CreateMarkdownFile("colon.md", "![Photo](./photo:one.png)");
-        var html = await WithPageContextAsync("/colon/", () => ProcessFileAsync(CreateProcessor(), markdown));
+        var html = await RenderAsync("colon.md", "![Photo](./photo:one.png)");
         Assert.Contains("photo%253Aone.png.", html, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task ProcessAsync_ImageWithoutPageRenderContext_Throws()
     {
-        var mdPath = CreateMarkdownFile("no-context.md", "![Used](used.png)");
         await CreateTestImageAsync(Path.Combine(_testFilesDir, "used.png"), 320, 240);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => ProcessFileAsync(CreateProcessor(), mdPath));
+            () => CreateProcessor().ProcessBodyAsync(Path.Combine(_testFilesDir, "no-context.md"), "![Used](used.png)"));
 
         Assert.Contains("page render", exception.Message, StringComparison.Ordinal);
     }
@@ -340,40 +315,16 @@ public sealed class MarkdownProcessorTests : IDisposable
         }, site ?? TestArticleContents.CreateSiteInfo(), new ContentPath([_testFilesDir]), imageProcessor ?? new ImageProcessor(), new MarkdownOptions());
     }
 
-    private static Task<string> ProcessFileAsync(MarkdownProcessor processor, string path)
-    {
-        var body = MarkdownSourceReader.Read<FrontMatter>(new FileInfo(path), new MarkdownOptions().CreateDeserializer()).Body;
-        return processor.ProcessBodyAsync(path, body);
-    }
-
-    private string CreateMarkdownFile(string fileName, string body)
-    {
-        var content = $"""
-            ---
-            title: Test
-            createdAt: 2024-01-15
-            ---
-
-            {body}
-            """;
-
-        var path = Path.Combine(_testFilesDir, fileName);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, content);
-        return path;
-    }
-
-    private static async Task<T> WithPageContextAsync<T>(string routePath, Func<Task<T>> action, bool tracked = false)
+    private async Task<string> RenderAsync(string fileName, string body, MarkdownProcessor? processor = null, bool tracked = false)
     {
         PageRenderContext.SetCurrent(new PageRenderContext
         {
-            RoutePath = routePath,
+            RoutePath = "/post/",
             Dependencies = tracked ? new BuildDependencyRecorder() : null,
         });
-
         try
         {
-            return await action();
+            return await (processor ?? CreateProcessor()).ProcessBodyAsync(Path.Combine(_testFilesDir, fileName), body);
         }
         finally
         {

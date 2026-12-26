@@ -2,6 +2,11 @@ namespace Kiji.Paths;
 
 internal static class PathContainment
 {
+    internal static StringComparison Comparison { get; } =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    internal static StringComparer Comparer { get; } = StringComparer.FromComparison(Comparison);
+
     internal static string ResolveUnderRoot(string root, string relativePath, string description)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
@@ -14,9 +19,7 @@ internal static class PathContainment
 
         var normalizedRoot = Normalize(root);
         var fullPath = Path.GetFullPath(Path.Combine(normalizedRoot, relativePath));
-        if (string.Equals(normalizedRoot, fullPath,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
-            || !Contains(normalizedRoot, fullPath))
+        if (Comparer.Equals(normalizedRoot, fullPath) || !Contains(normalizedRoot, fullPath))
         {
             throw new InvalidOperationException(
                 $"{description} '{relativePath}' escapes the output directory.");
@@ -29,8 +32,7 @@ internal static class PathContainment
 
     internal static bool Contains(string parent, string child)
     {
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return string.Equals(parent, child, comparison)
-            || child.StartsWith(Path.EndsInDirectorySeparator(parent) ? parent : parent + Path.DirectorySeparatorChar, comparison);
+        return Comparer.Equals(parent, child)
+            || child.StartsWith(Path.EndsInDirectorySeparator(parent) ? parent : parent + Path.DirectorySeparatorChar, Comparison);
     }
 }

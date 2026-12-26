@@ -38,7 +38,7 @@ internal static class OutputPathValidator
     {
         var output = PathContainment.Normalize(outputPath);
         foreach (var input in inputPaths.Select(PathContainment.Normalize)
-            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
+            .Distinct(PathContainment.Comparer))
         {
             if (PathContainment.Contains(output, input) || PathContainment.Contains(input, output))
             {

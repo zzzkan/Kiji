@@ -127,7 +127,7 @@ internal sealed class DevServer(SiteEngine app, ResolvedSitePaths options, DevSe
                 web.MapStaticAssets(options.AssetEndpointsPath);
             }
             ServeFiles(web, builder.Environment.WebRootFileProvider);
-            foreach (var root in assets.ContentRoots.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
+            foreach (var root in assets.ContentRoots.Distinct(PathContainment.Comparer))
             {
                 var filter = new StaticAssetWatchFilter(root, assets);
                 inputs.Add(new WatchedPath(root, filter.AffectsAsset));

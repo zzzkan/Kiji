@@ -1,3 +1,5 @@
+using Kiji.Paths;
+
 namespace Kiji.Hosting;
 
 internal sealed class SourceWatcher(IReadOnlyList<WatchedPath> inputs, DevServerStatusReporter reporter,
@@ -5,7 +7,7 @@ internal sealed class SourceWatcher(IReadOnlyList<WatchedPath> inputs, DevServer
 {
     private const int DebounceMilliseconds = 250;
 
-    private readonly string _displayRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Directory.GetCurrentDirectory()));
+    private readonly string _displayRoot = PathContainment.Normalize(Directory.GetCurrentDirectory());
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly Dictionary<WatchedPath, (string Target, FileSystemWatcher Watcher)> _linkedWatchers = [];
     private readonly Lock _lock = new();
@@ -20,9 +22,9 @@ internal sealed class SourceWatcher(IReadOnlyList<WatchedPath> inputs, DevServer
         while (remaining.Count > 0)
         {
             var root = remaining[0].Root;
-            var covered = remaining.Where(entry => WatchedPath.Contains(root, entry.Root))
+            var covered = remaining.Where(entry => PathContainment.Contains(root, entry.Root))
                 .Select(static entry => entry.Input).ToArray();
-            remaining.RemoveAll(entry => WatchedPath.Contains(root, entry.Root));
+            remaining.RemoveAll(entry => PathContainment.Contains(root, entry.Root));
             if (!Directory.Exists(root)) { continue; }
             _watchers.Add(StartWatcher(root, covered));
         }
@@ -140,9 +142,8 @@ internal sealed class SourceWatcher(IReadOnlyList<WatchedPath> inputs, DevServer
 
     internal static List<WatchedChange> DeduplicateChanges(IEnumerable<WatchedChange> changes)
     {
-        var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         return [.. changes
-            .GroupBy(static change => change.FullPath, pathComparer)
+            .GroupBy(static change => change.FullPath, PathContainment.Comparer)
             .Select(static group => group.Last() with
             {
                 Source = group.Any(static change => change.Source is WatchedPathSource.Content)
@@ -168,7 +169,7 @@ internal sealed class SourceWatcher(IReadOnlyList<WatchedPath> inputs, DevServer
     internal static string GetDisplayPath(string fullPath, string displayRoot)
     {
         fullPath = Path.GetFullPath(fullPath);
-        displayRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(displayRoot));
+        displayRoot = PathContainment.Normalize(displayRoot);
         var relativePath = Path.GetRelativePath(displayRoot, fullPath);
         var parentPrefix = $"..{Path.DirectorySeparatorChar}";
         if (!Path.IsPathRooted(relativePath)

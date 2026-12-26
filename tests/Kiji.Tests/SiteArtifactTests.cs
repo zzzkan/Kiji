@@ -318,13 +318,8 @@ public sealed class SiteArtifactTests : IDisposable
 
         builder.RegisterContent<Post>(static _ =>
         [
-            ("hello-world.md", TestArticleContents.CreatePost(
-                "hello-world",
-                "Hello World",
-                "Hello world description",
-                new DateOnly(2026, 3, 18),
-                null,
-                "Testing"), null),
+            ("hello-world.md", new("hello-world", "Hello World", "Hello world description",
+                new(2026, 3, 18, 0, 0, 0, TimeSpan.Zero), "Testing"), null),
         ]);
         TestArticleContents.MapSite(builder);
         foreach (var artifact in artifacts)

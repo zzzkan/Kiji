@@ -73,21 +73,9 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
 
         IReadOnlyList<Post> items =
         [
-            TestArticleContents.CreatePost(
-                "hello-world",
-                "Hello World",
-                "Hello world description",
-                new DateOnly(2026, 3, 18),
-                new DateOnly(2026, 3, 19),
-                "C Sharp Basics",
-                "Testing"),
-            TestArticleContents.CreatePost(
-                "other-post",
-                "Other Post",
-                "Other post description",
-                new DateOnly(2026, 3, 17),
-                null,
-                "DotNet"),
+            new("hello-world", "Hello World", "Hello world description", new(2026, 3, 18, 0, 0, 0, TimeSpan.Zero),
+                "C Sharp Basics", "Testing"),
+            new("other-post", "Other Post", "Other post description", new(2026, 3, 17, 0, 0, 0, TimeSpan.Zero), "DotNet"),
         ];
         builder.RegisterContent<Post>(_ => [.. items.Select(post => (post.Id, post, Digest: (string?)null))]);
         TestArticleContents.MapSite(builder);

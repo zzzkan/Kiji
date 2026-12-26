@@ -686,13 +686,8 @@ public sealed class DevServerTests : IAsyncDisposable
         builder.AddMarkdownContent<FrontMatter, Post>(content =>
             {
                 Interlocked.Increment(ref _contentLoads);
-                return TestArticleContents.CreatePost(
-                        Path.GetFileNameWithoutExtension(content.Id),
-                        content.FrontMatter.Title!,
-                        "desc",
-                        new DateOnly(2026, 1, 1),
-                        null,
-                        "Testing");
+                return new Post(Path.GetFileNameWithoutExtension(content.Id), content.FrontMatter.Title!, "desc",
+                    new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), "Testing");
             }, options => options.Directory = contentsDir);
 
         TestArticleContents.MapSite(builder);

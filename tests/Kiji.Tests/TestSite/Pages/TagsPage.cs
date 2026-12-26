@@ -17,21 +17,11 @@ public sealed class TagsPage : ComponentBase
 
     protected override void OnParametersSet()
     {
-        var tag = Posts
-            .SelectMany(static post => post.Tags)
-            .Where(tag => string.Equals(tag.UrlSlug, TagSlug, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(static tag => tag.Name, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
-
-        _tagName = tag?.Name
-            ?? throw new KeyNotFoundException($"Tag '{TagSlug}' was not found.");
-        _posts =
-        [
-            .. Posts
-                .Where(post => post.Tags.Any(tagItem => string.Equals(tagItem.UrlSlug, TagSlug, StringComparison.OrdinalIgnoreCase)))
-                .OrderByDescending(static post => post.CreatedAt),
-        ];
+        _tagName = Posts.SelectMany(static post => post.Tags).First(HasSlug);
+        _posts = [.. Posts.Where(post => post.Tags.Any(HasSlug)).OrderByDescending(static post => post.CreatedAt)];
     }
+
+    private bool HasSlug(string tag) => Post.TagSlug(tag) == TagSlug;
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
@@ -45,18 +35,9 @@ public sealed class TagsPage : ComponentBase
         builder.AddContent(5, $"Tag: {_tagName}");
         builder.CloseElement();
 
-        if (_posts.Count > 0)
-        {
-            builder.OpenComponent<PostListComponent>(6);
-            builder.AddAttribute(7, nameof(PostListComponent.Posts), _posts);
-            builder.CloseComponent();
-        }
-        else
-        {
-            builder.OpenElement(8, "p");
-            builder.AddContent(9, "記事がありません。");
-            builder.CloseElement();
-        }
+        builder.OpenComponent<PostListComponent>(6);
+        builder.AddAttribute(7, nameof(PostListComponent.Posts), _posts);
+        builder.CloseComponent();
 
         builder.CloseElement();
     }

@@ -280,17 +280,11 @@ internal sealed class SiteEngine
 
         snapshotPhases.Mark(BuildPhaseTimer.Routes);
 
-        var plannedPages = StaticPagePlanner.PlanPages(
-            discovered,
-            pageParameters);
-
-        var requests = plannedPages
-            .Select(request => request with { RootParameters = CreateRootParameters(request) })
-            .ToList();
+        var plannedPages = StaticPagePlanner.PlanPages(discovered, pageParameters);
 
         snapshotPhases.Mark(BuildPhaseTimer.Planning);
 
-        return new SiteSnapshot(requests);
+        return new SiteSnapshot(plannedPages);
     }
 
     private IReadOnlyList<PageDiscovery.DiscoveredPage> FindParameterRoutes(Type componentType)
@@ -406,9 +400,7 @@ internal sealed class SiteEngine
         PageRenderContext.SetCurrent(CreatePageRenderContext(request, dependencies, sharedRenders, cancellationToken));
         try
         {
-            await renderer.RenderComponentToAsync<KijiRoot>(
-                output,
-                request.RootParameters ?? CreateRootParameters(request));
+            await renderer.RenderComponentToAsync<KijiRoot>(output, CreateRootParameters(request));
             cancellationToken.ThrowIfCancellationRequested();
         }
         finally

@@ -26,18 +26,7 @@ internal sealed class ComponentRenderer(IServiceProvider services)
         services.AddScoped<IJSRuntime, UnsupportedJavaScriptRuntime>();
     }
 
-    internal async Task<string> RenderComponentAsync<TComponent>(
-        IReadOnlyDictionary<string, object?>? parameters = null)
-        where TComponent : IComponent
-    {
-        using var output = new StringWriter();
-        await RenderComponentToAsync<TComponent>(output, parameters);
-        return output.ToString();
-    }
-
-    internal async Task RenderComponentToAsync<TComponent>(
-        TextWriter output,
-        IReadOnlyDictionary<string, object?>? parameters = null)
+    internal async Task RenderComponentToAsync<TComponent>(TextWriter output, Dictionary<string, object?> parameters)
         where TComponent : IComponent
     {
         await using var scope = services.CreateAsyncScope();
@@ -46,20 +35,9 @@ internal sealed class ComponentRenderer(IServiceProvider services)
             PageRenderContext.Current?.Assets ?? AssetResources.Empty);
         await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var document = renderer.BeginRenderingComponent(typeof(TComponent), CreateParameterView(parameters));
+            var document = renderer.BeginRenderingComponent(typeof(TComponent), ParameterView.FromDictionary(parameters));
             await document.QuiescenceTask;
             document.WriteHtmlTo(output);
         });
-    }
-
-    private static ParameterView CreateParameterView(IReadOnlyDictionary<string, object?>? parameters)
-    {
-        if (parameters is null || parameters.Count == 0)
-        {
-            return ParameterView.Empty;
-        }
-
-        return ParameterView.FromDictionary(parameters as IDictionary<string, object?>
-            ?? parameters.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal));
     }
 }

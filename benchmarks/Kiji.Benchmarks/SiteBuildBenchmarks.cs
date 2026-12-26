@@ -22,7 +22,7 @@ public class SiteBuildBenchmarks
     [Params(200, 1000)]
     public int Pages { get; set; }
 
-    [Params(BuildScenario.Full, BuildScenario.NoChange, BuildScenario.CacheOnly, BuildScenario.OneEdited, BuildScenario.CodeChanged)]
+    [ParamsAllValues]
     public BuildScenario Scenario { get; set; }
 
     [GlobalSetup]
@@ -32,23 +32,10 @@ public class SiteBuildBenchmarks
         _editedPost = Path.Combine(_root, "contents", "post-00000", "index.md");
         _manifestPath = Path.Combine(_root, ".kiji", "cache", "manifest.json");
 
-        if (!Directory.Exists(Path.Combine(_root, "contents")))
-        {
-            await SyntheticSiteWriter.WriteAsync(_root, Pages, includeImages: false);
-        }
-
-        var actualPages = Directory.EnumerateFiles(Path.Combine(_root, "contents"), "*.md", SearchOption.AllDirectories).Count();
-        if (actualPages != Pages)
-        {
-            throw new InvalidOperationException(
-                $"Benchmark corpus '{_root}' contains {actualPages} posts; expected {Pages}. Use a fresh temporary directory or regenerate this corpus before measuring.");
-        }
-
+        await SyntheticSiteWriter.WriteAsync(_root, Pages, includeImages: false);
         await BuildRunner.BuildSiteAsync(_root);
         _originalPost = File.ReadAllText(_editedPost);
 
-        _phaseTotals.Clear();
-        _builds = 0;
         BuildPhaseTimer.Observer = (phase, elapsed) =>
             _phaseTotals[phase] = _phaseTotals.GetValueOrDefault(phase) + elapsed;
     }

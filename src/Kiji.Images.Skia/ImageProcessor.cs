@@ -111,7 +111,7 @@ internal sealed class ImageProcessor : IContentAddressedImageProcessor
                             {
                                 await beforeEncode(materializedPath, cancellationToken);
                             }
-                            await EncodeVariantAsync(image, originalWidth, originalHeight, targetWidth, _quality, materializedPath, cancellationToken);
+                            EncodeVariant(image, originalWidth, originalHeight, targetWidth, _quality, materializedPath, cancellationToken);
                             _logger.ImageVariantGenerated(materializedPath, targetWidth);
                         }
                     }
@@ -201,7 +201,7 @@ internal sealed class ImageProcessor : IContentAddressedImageProcessor
         }
     }
 
-    private static async Task EncodeVariantAsync(
+    private static void EncodeVariant(
         SKBitmap image,
         int originalWidth,
         int originalHeight,
@@ -210,33 +210,15 @@ internal sealed class ImageProcessor : IContentAddressedImageProcessor
         string destinationPath,
         CancellationToken cancellationToken)
     {
-        var temporaryPath = Path.Combine(Path.GetDirectoryName(destinationPath)!, $"{Guid.NewGuid():N}.tmp");
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var targetHeight = Math.Max(1, (int)Math.Round((double)originalHeight * targetWidth / originalWidth));
-            using var resized = targetWidth == originalWidth ? null :
-                image.Resize(new SKSizeI(targetWidth, targetHeight), new SKSamplingOptions(SKCubicResampler.Mitchell))
-                    ?? throw new InvalidDataException("Cannot resize image.");
-            using var pixels = (resized ?? image).PeekPixels();
-            using var encoded = SKWebpEncoder.Encode(pixels, new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossy, quality))
-                ?? throw new InvalidDataException("Cannot encode WebP image.");
-            cancellationToken.ThrowIfCancellationRequested();
-            await using (var output = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
-            {
-                using var stream = encoded.AsStream();
-                await stream.CopyToAsync(output, cancellationToken);
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporaryPath, destinationPath, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporaryPath))
-            {
-                File.Delete(temporaryPath);
-            }
-        }
+        cancellationToken.ThrowIfCancellationRequested();
+        var targetHeight = Math.Max(1, (int)Math.Round((double)originalHeight * targetWidth / originalWidth));
+        using var resized = targetWidth == originalWidth ? null :
+            image.Resize(new SKSizeI(targetWidth, targetHeight), new SKSamplingOptions(SKCubicResampler.Mitchell))
+                ?? throw new InvalidDataException("Cannot resize image.");
+        using var pixels = (resized ?? image).PeekPixels();
+        using var encoded = SKWebpEncoder.Encode(pixels, new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossy, quality))
+            ?? throw new InvalidDataException("Cannot encode WebP image.");
+        cancellationToken.ThrowIfCancellationRequested();
+        ArtifactCache.WriteAtomic(destinationPath, encoded.AsSpan());
     }
 }

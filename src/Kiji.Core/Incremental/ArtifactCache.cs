@@ -64,8 +64,9 @@ internal sealed class ArtifactCache(string root)
 
     internal static void WriteAtomic(string path, ReadOnlySpan<byte> bytes, bool overwrite = true)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var directory = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(directory);
+        var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
         try
         {
             File.WriteAllBytes(temporary, bytes);

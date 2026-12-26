@@ -27,13 +27,12 @@ public sealed class NamespaceLayerAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(start =>
         {
-            var options = start.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
-            if (!options.TryGetValue("build_property.KijiPublicApi", out var publicApi) || publicApi != "true")
+            if (!start.Options.IsPublicApi())
             {
                 return;
             }
 
-            var layers = options.TryGetValue("build_property.KijiNamespaceLayers", out var value) && !string.IsNullOrWhiteSpace(value)
+            var layers = start.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.KijiNamespaceLayers", out var value) && !string.IsNullOrWhiteSpace(value)
                 ? [.. value.Split([','], StringSplitOptions.RemoveEmptyEntries).Select(static layer => layer.Trim())]
                 : new List<string>();
             var edges = new ConcurrentDictionary<(string From, string To), (string Source, string Target, Location Location)>();

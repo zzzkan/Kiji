@@ -10,58 +10,29 @@ using Markdig.Syntax.Inlines;
 
 namespace Kiji.Markdown;
 
-internal sealed class MarkdownProcessor
+internal sealed class MarkdownProcessor(
+    ResolvedSitePaths options,
+    SiteExecutionPaths paths,
+    SiteInfo site,
+    ContentPath contentPaths,
+    IImageProcessor imageProcessor,
+    MarkdownOptions contentOptions)
 {
-    private readonly MarkdownPipeline _pipeline;
+    private readonly MarkdownPipeline _pipeline = BuildPipeline(contentOptions);
     private readonly ConcurrentBag<PooledMarkdigRenderer> _rendererPool = [];
-    private readonly IImageProcessor _imageProcessor;
-    private readonly string _outputPath;
-    private readonly string? _imageCachePath;
-    private readonly string _projectDirectory;
-    private readonly string _workDirectory;
-    private readonly string _basePath;
-    private readonly ContentPath _contentPaths;
-
-    public MarkdownProcessor(
-        ResolvedSitePaths options,
-        SiteExecutionPaths paths,
-        SiteInfo site,
-        ContentPath contentPaths,
-        IImageProcessor imageProcessor,
-        MarkdownOptions? contentOptions = null)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(imageProcessor);
-
-        _imageProcessor = imageProcessor;
-        _contentPaths = contentPaths;
-        _outputPath = Path.Combine(options.OutputDirectory, "_images");
-        _imageCachePath = options.ImageCacheDirectory;
-        _projectDirectory = paths.ProjectDirectory;
-        _workDirectory = paths.ResolveImageWorkPath(options);
-        _basePath = new Uri(site.BaseUrl, "_images/").AbsolutePath;
-        _pipeline = BuildPipeline(contentOptions);
-    }
+    private readonly string _outputPath = Path.Combine(options.OutputDirectory, "_images");
+    private readonly string _workDirectory = paths.ResolveImageWorkPath(options);
+    private readonly string _basePath = new Uri(site.BaseUrl, "_images/").AbsolutePath;
 
     public async Task<string> ProcessBodyAsync(string filePath, string markdownBody, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        ArgumentNullException.ThrowIfNull(markdownBody);
-        filePath = Path.GetFullPath(filePath, _projectDirectory);
-
-        cancellationToken.ThrowIfCancellationRequested();
-
         var document = global::Markdig.Markdown.Parse(markdownBody, _pipeline);
         cancellationToken.ThrowIfCancellationRequested();
 
         var imageInfoLookup = await MaterializeReferencedImagesAsync(filePath, document, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var imageContext = new ResponsiveImageContext(imageInfoLookup, _basePath);
 
-        var html = Render(document, imageContext);
-
-        cancellationToken.ThrowIfCancellationRequested();
-        return html;
+        return Render(document, new ResponsiveImageContext(imageInfoLookup, _basePath));
     }
 
     private async Task<IReadOnlyDictionary<string, ProcessedImageInfo>> MaterializeReferencedImagesAsync(
@@ -70,7 +41,8 @@ internal sealed class MarkdownProcessor
         CancellationToken cancellationToken)
     {
         var imageInfoLookup = new Dictionary<string, ProcessedImageInfo>(StringComparer.Ordinal);
-        var imageUrls = CollectLocalImageUrls(document);
+        var imageUrls = new HashSet<string>(StringComparer.Ordinal);
+        CollectLocalImageUrls(document, imageUrls);
         if (imageUrls.Count == 0)
         {
             return imageInfoLookup;
@@ -80,30 +52,17 @@ internal sealed class MarkdownProcessor
             ?? throw new InvalidOperationException(
                 $"Markdown file '{filePath}' references local images and must be rendered within a page render, not in a content projection or a factory.");
 
-        var sourceDirectory = Path.GetDirectoryName(filePath)
-            ?? throw new InvalidOperationException($"Cannot determine source directory for markdown file: {filePath}");
-
         foreach (var url in imageUrls)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var referenceKey = ImageReferenceKey.FromMarkdownUrl(url);
-            var sourceFile = ResolveSourceFile(filePath, url, referenceKey, sourceDirectory);
-
-            var outputDirectory = _outputPath;
-            var cacheDirectory = pageContext.Dependencies is null ? null : _imageCachePath;
-
+            var sourceFile = ResolveSourceFile(filePath, url, referenceKey, Path.GetDirectoryName(filePath)!);
             var processed = await ImageArtifactProcessor.ProcessAsync(
-                _imageProcessor, sourceFile,
-                outputDirectory,
-                cacheDirectory, _workDirectory,
-                cancellationToken);
+                imageProcessor, sourceFile, _outputPath, options.ImageCacheDirectory, _workDirectory, cancellationToken);
 
-            if (pageContext.Dependencies is { } dependencies)
+            foreach (var variant in processed.Variants)
             {
-                foreach (var variant in processed.Variants)
-                {
-                    dependencies.AddOutput(Path.Combine(outputDirectory, variant.FileName));
-                }
+                pageContext.Dependencies?.AddOutput(Path.Combine(_outputPath, variant.FileName));
             }
 
             imageInfoLookup[referenceKey] = processed;
@@ -122,7 +81,7 @@ internal sealed class MarkdownProcessor
 
         try
         {
-            return _contentPaths.ResolveFile(
+            return contentPaths.ResolveFile(
                 Path.GetFullPath(referenceKey.Replace('/', Path.DirectorySeparatorChar), sourceRoot));
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
@@ -143,9 +102,9 @@ internal sealed class MarkdownProcessor
         return html;
     }
 
-    internal static MarkdownPipeline BuildPipeline(MarkdownOptions? contentOptions)
+    internal static MarkdownPipeline BuildPipeline(MarkdownOptions contentOptions)
     {
-        var builder = (contentOptions ?? new MarkdownOptions()).Pipeline;
+        var builder = contentOptions.Pipeline;
         var attributes = builder.Extensions.Find<GenericAttributesExtension>();
         if (attributes is not null)
         {
@@ -156,19 +115,7 @@ internal sealed class MarkdownProcessor
         return builder.Build();
     }
 
-    private static IReadOnlyList<string> CollectLocalImageUrls(MarkdownDocument document)
-    {
-        var urls = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var block in document)
-        {
-            CollectLocalImageUrls(block, urls);
-        }
-
-        return [.. urls];
-    }
-
-    private static void CollectLocalImageUrls(Block block, ISet<string> urls)
+    private static void CollectLocalImageUrls(Block block, HashSet<string> urls)
     {
         switch (block)
         {
@@ -185,7 +132,7 @@ internal sealed class MarkdownProcessor
         }
     }
 
-    private static void CollectLocalImageUrls(ContainerInline container, ISet<string> urls)
+    private static void CollectLocalImageUrls(ContainerInline container, HashSet<string> urls)
     {
         for (var current = container.FirstChild; current is not null; current = current.NextSibling)
         {

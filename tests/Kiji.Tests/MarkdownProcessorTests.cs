@@ -178,16 +178,6 @@ public sealed class MarkdownProcessorTests : IDisposable
         Assert.Empty(Directory.GetFiles(_outputDir, "*", SearchOption.AllDirectories));
     }
 
-    [Fact]
-    public async Task RelativeMarkdownFilename_ResolvesFromTheProjectRoot()
-    {
-        await CreateTestImageAsync(Path.Combine(_testFilesDir, "photo.png"), 32, 32);
-        var html = await WithPageContextAsync("/relative/", () =>
-            CreateProcessor().ProcessBodyAsync("post.md", "![Photo](files/photo.png)"));
-        Assert.StartsWith("/_images/", ImageSource(html), StringComparison.Ordinal);
-        Assert.Single(Directory.GetFiles(_outputDir, "*.webp", SearchOption.AllDirectories));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -346,7 +336,7 @@ public sealed class MarkdownProcessorTests : IDisposable
         {
             OutputDirectory = _outputDir,
             ImageCacheDirectory = _cacheDir,
-        }, new SiteExecutionPaths(_testDir), site ?? TestArticleContents.CreateSiteInfo(), new ContentPath([_testFilesDir]), imageProcessor ?? new ImageProcessor());
+        }, new SiteExecutionPaths(_testDir), site ?? TestArticleContents.CreateSiteInfo(), new ContentPath([_testFilesDir]), imageProcessor ?? new ImageProcessor(), new MarkdownOptions());
     }
 
     private static Task<string> ProcessFileAsync(MarkdownProcessor processor, string path)

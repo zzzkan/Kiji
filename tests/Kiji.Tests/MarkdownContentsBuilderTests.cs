@@ -24,7 +24,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         _markdownProcessor = new MarkdownProcessor(new ResolvedSitePaths
         {
             OutputDirectory = _outputDir,
-        }, new SiteExecutionPaths(_testDir), TestArticleContents.CreateSiteInfo(), new ContentPath([_testDir]), new ImageProcessor());
+        }, new SiteExecutionPaths(_testDir), TestArticleContents.CreateSiteInfo(), new ContentPath([_testDir]), new ImageProcessor(), new MarkdownOptions());
     }
 
     public void Dispose()

@@ -83,20 +83,6 @@ public sealed class PageRegistrationTests
             site.CreateSnapshot().Pages.Select(static page => page.RoutePath).Order());
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("  ")]
-    public async Task TypedRegistration_RejectsNullOrWhitespaceRouteValue(string? value)
-    {
-        var builder = CreateBuilder();
-        builder.AddPageParameters<Parameterized>(_ => [new { Value = value }]);
-
-        await using var site = builder.BuildSite();
-        var exception = Assert.Throws<InvalidOperationException>(() => site.CreateSnapshot());
-        Assert.Contains("null or whitespace", exception.Message, StringComparison.Ordinal);
-    }
-
     [Fact]
     public async Task RouteName_AlsoRequiresADeclaredParameter()
     {
@@ -108,6 +94,7 @@ public sealed class PageRegistrationTests
         var error = Assert.Throws<InvalidOperationException>(() => site.CreateSnapshot());
         Assert.Contains("'Value'", error.Message, StringComparison.Ordinal);
         Assert.Contains("not a declared", error.Message, StringComparison.Ordinal);
+        Assert.Contains("/missing/{Value}/", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using Kiji.Routing;
+using Microsoft.AspNetCore.Components;
 using Xunit;
 
 namespace Kiji.Core.Tests;
@@ -44,4 +45,36 @@ public sealed class StaticPagePlannerTests
         Assert.Equal(template, routePath);
         Assert.Equal(Path.Combine("posts", directory, "index.html"), outputRelativePath);
     }
+
+    [Theory]
+    [InlineData(null, "null or whitespace")]
+    [InlineData("", "null or whitespace")]
+    [InlineData("  ", "null or whitespace")]
+    [InlineData("nested/value", "'nested/value'. Route values must be a single route segment")]
+    [InlineData("..", "'..'. Route values cannot be '.' or '..'")]
+    public void PlanPages_InvalidRouteValue_FailsWithRouteAndReason(string? value, string reason)
+    {
+        var exception = PlanningError(new() { ["/items/{Value}/"] = [new Dictionary<string, object?> { ["Value"] = value }] });
+
+        Assert.Contains("route value 'Value'", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(reason, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PlanPages_ParameterizedRouteWithoutParameterSets_FailsWithTheRegistrationToAdd()
+    {
+        Assert.Contains("AddPageParameters<ItemPage>", PlanningError([]).Message, StringComparison.Ordinal);
+    }
+
+    private static InvalidOperationException PlanningError(Dictionary<string, List<IReadOnlyDictionary<string, object?>>> parameters)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => StaticPagePlanner.PlanPages(PageDiscovery.FromType(typeof(ItemPage)), parameters));
+        Assert.Contains(typeof(ItemPage).FullName!, exception.Message, StringComparison.Ordinal);
+        Assert.Contains("/items/{Value}/", exception.Message, StringComparison.Ordinal);
+        return exception;
+    }
+
+    [Route("/items/{Value}/")]
+    private sealed class ItemPage : ComponentBase;
 }

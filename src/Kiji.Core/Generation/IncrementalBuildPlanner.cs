@@ -245,13 +245,9 @@ internal sealed class IncrementalBuildPlanner(
         return restored;
     }
 
-    internal BuildManifestPage CreatePageEntry(
-        PageRenderRequest request,
-        string outputHash,
-        BuildDependencyRecorder recorder,
-        byte[] html,
-        OutputStamp? stamp = null)
+    internal BuildManifestPage CreatePageEntry(RenderedPage page, BuildDependencyRecorder recorder)
     {
+        var request = page.Request;
         var dependencies = new List<BuildManifestDependency>();
 
         foreach (var (file, recorded) in recorder.FileInputs.OrderBy(static entry => entry.Key, StringComparer.Ordinal))
@@ -279,12 +275,12 @@ internal sealed class IncrementalBuildPlanner(
             request.OutputRelativePath,
             request.RoutePath,
             parametersHash,
-            outputHash,
+            page.OutputHash,
             dependencies,
             additionalOutputs)
         {
-            Html = html,
-            Stamp = stamp,
+            Html = page.Html,
+            Stamp = page.Stamp,
             Images = recorder.Images,
             ImageRequests = parametersHash is null ? [] : [.. recorder.ImageRequests.Select(image => new BuildManifestImage(
                 ToDependencyKey(image.Source), Path.GetRelativePath(options.OutputDirectory, image.OutputDirectory).Replace(Path.DirectorySeparatorChar, '/')))],

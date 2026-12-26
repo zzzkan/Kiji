@@ -176,12 +176,7 @@ internal sealed class SiteEngine
             Parallel.For(0, rendered.Count, index =>
             {
                 var page = rendered[index];
-                renderedEntries[index] = planner.CreatePageEntry(
-                    page.Request,
-                    page.OutputHash,
-                    recorders[page.Request.OutputRelativePath],
-                    page.Html,
-                    page.Stamp);
+                renderedEntries[index] = planner.CreatePageEntry(page, recorders[page.Request.OutputRelativePath]);
             });
             return renderedEntries;
         }, CancellationToken.None);

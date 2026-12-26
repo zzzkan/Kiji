@@ -861,18 +861,18 @@ public sealed class IncrementalBuildTests : IDisposable
     [Fact]
     public async Task IncrementalBuild_ChangedPost_MatchesFromScratchBuild()
     {
+        var renders = 0;
+        void RecordRender() { Interlocked.Increment(ref renders); }
         var incrementalRoot = CreateSiteRoot("incremental");
-        await BuildAsync(incrementalRoot);
-
-        var unchangedPage = Path.Combine(incrementalRoot, "dist", "md", "stable", "index.html");
-        var unchangedStampBefore = File.GetLastWriteTimeUtc(unchangedPage);
+        await BuildAsync(incrementalRoot, RecordRender);
+        var initialRenders = renders;
 
         await WritePostAsync(incrementalRoot, "changing", "Changing Reloaded", "Updated body text.");
-        await BuildAsync(incrementalRoot);
+        await BuildAsync(incrementalRoot, RecordRender);
 
         var changedHtml = await File.ReadAllTextAsync(Path.Combine(incrementalRoot, "dist", "md", "changing", "index.html"));
         Assert.Contains("Updated body text.", changedHtml, StringComparison.Ordinal);
-        Assert.Equal(unchangedStampBefore, File.GetLastWriteTimeUtc(unchangedPage));
+        Assert.Equal(initialRenders + 1, renders);
 
         var scratchRoot = CreateSiteRoot("scratch");
         await WritePostAsync(scratchRoot, "changing", "Changing Reloaded", "Updated body text.");
@@ -1009,30 +1009,22 @@ public sealed class IncrementalBuildTests : IDisposable
         await WritePostAsync(root, Path.Combine("posts", "first"), "First Post", "Post body.");
         await WritePostAsync(root, Path.Combine(notesDirectory, "alpha"), "Alpha Note", "Note body.");
 
-        await BuildScopedAsync(root, notesDirectory);
+        var log = new ContentRenderLog();
+        await BuildScopedAsync(root, notesDirectory, log);
 
         var notesIndex = Path.Combine(root, "dist", "notes", "all", "index.html");
         var postPage = Path.Combine(root, "dist", "md", "first", "index.html");
-        var notesStampBefore = File.GetLastWriteTimeUtc(notesIndex);
-        var manifestPath = Path.Combine(root, ".kiji", "cache", "manifest.json");
-        var before = System.Text.Json.JsonSerializer.Deserialize(
-            await File.ReadAllTextAsync(manifestPath), BuildManifestJsonContext.Default.BuildManifest)!;
-        var notesOutput = Path.GetRelativePath(Path.Combine(root, "dist"), notesIndex);
 
         await WritePostAsync(root, Path.Combine("posts", "first"), "First Post", "Edited post body.");
-        await BuildScopedAsync(root, notesDirectory);
+        await BuildScopedAsync(root, notesDirectory, log);
 
         Assert.Contains("Edited post body.", await File.ReadAllTextAsync(postPage), StringComparison.Ordinal);
-        Assert.Equal(notesStampBefore, File.GetLastWriteTimeUtc(notesIndex));
-        var after = System.Text.Json.JsonSerializer.Deserialize(
-            await File.ReadAllTextAsync(manifestPath), BuildManifestJsonContext.Default.BuildManifest)!;
-        Assert.Equal(
-            before.Pages.Single(page => page.OutputRelativePath == notesOutput).Dependencies,
-            after.Pages.Single(page => page.OutputRelativePath == notesOutput).Dependencies);
+        Assert.Equal(1, log.Counts["notes"]);
 
         await WritePostAsync(root, Path.Combine(notesDirectory, "beta"), "Beta Note", "Second note.");
-        await BuildScopedAsync(root, notesDirectory);
+        await BuildScopedAsync(root, notesDirectory, log);
 
+        Assert.Equal(2, log.Counts["notes"]);
         Assert.Contains("beta: Beta Note", await File.ReadAllTextAsync(notesIndex), StringComparison.Ordinal);
     }
 
@@ -1040,33 +1032,35 @@ public sealed class IncrementalBuildTests : IDisposable
     public async Task IncrementalBuild_PageEnumeratingTheDictionary_ReRendersWhenAnotherPostChanges()
     {
         var root = CreateSiteRoot("related");
-        await BuildRelatedAsync(root);
+        var renders = 0;
+        void RecordRender() { Interlocked.Increment(ref renders); }
+        await BuildRelatedAsync(root, RecordRender);
+        var initialRenders = renders;
 
         var relatedPage = Path.Combine(root, "dist", "related", "stable", "index.html");
-        var detailPage = Path.Combine(root, "dist", "md", "stable", "index.html");
         var relatedStampBefore = File.GetLastWriteTimeUtc(relatedPage);
-        var detailStampBefore = File.GetLastWriteTimeUtc(detailPage);
 
         await WritePostAsync(root, "changing", "Changing Renamed", "Body.");
-        await BuildRelatedAsync(root);
+        await BuildRelatedAsync(root, RecordRender);
 
         Assert.Contains("Changing Renamed", await File.ReadAllTextAsync(relatedPage), StringComparison.Ordinal);
         Assert.NotEqual(relatedStampBefore, File.GetLastWriteTimeUtc(relatedPage));
 
-        Assert.Equal(detailStampBefore, File.GetLastWriteTimeUtc(detailPage));
+        Assert.Equal(initialRenders + 1, renders);
     }
 
-    private static async Task BuildRelatedAsync(string root)
+    private static async Task BuildRelatedAsync(string root, Action onRender)
     {
-        var builder = CreateBuilder(root);
+        var builder = CreateBuilder(root, onRender);
         builder.AddPageParameters<RelatedPostsTestPage>(TestArticleContents.MarkdownPages);
         await using var app = builder.BuildSite();
         await app.PublishAsync("dist");
     }
 
-    private static async Task BuildScopedAsync(string root, string notesDirectory)
+    private static async Task BuildScopedAsync(string root, string notesDirectory, ContentRenderLog log)
     {
         var builder = CreateBuilder(root, directory: "content/posts");
+        builder.Services.AddSingleton(log);
         builder.AddMarkdownContent<FrontMatter, ScopedNote>(ScopedNote.Create,
             options => options.Directory = Path.Combine("content", notesDirectory));
         builder.AddPageParameters<ScopedNotesIndexPage>(static _ => [new { Kind = "all" }]);

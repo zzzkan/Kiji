@@ -1,6 +1,5 @@
 using Kiji.Images;
 using Kiji.Markdown;
-using Kiji.Paths;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -39,7 +38,7 @@ public sealed class SiteCancellationTests : IDisposable
                 await release.Task.WaitAsync(token);
             },
         };
-        var running = CreateApp(processor, runtimeMetadata: new SiteRuntimeMetadata(OutputPath: output));
+        var running = CreateApp(processor);
         var run = running.Host.RunAsync(cancellation.Token);
         try
         {
@@ -152,11 +151,10 @@ public sealed class SiteCancellationTests : IDisposable
         }
     }
 
-    private TestSiteHost CreateApp(TrackingImageProcessor processor, SiteRuntimeMetadata? runtimeMetadata = null, bool serve = false)
+    private TestSiteHost CreateApp(TrackingImageProcessor processor, bool serve = false)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root, Path.Combine(_root, "obj", "site")), runtimeMetadata ?? new SiteRuntimeMetadata(OutputPath: serve ? null : "dist"));
+        var builder = TestSiteFactory.CreateSite(_root, Path.Combine(_root, "wwwroot"), serve ? null : "dist");
         builder.UseSiteInfo(new SiteInfo { Name = "Cancellation", BaseUrl = new Uri("https://example.test/") });
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(_root, "wwwroot"));
         builder.Services.AddSingleton<IImageProcessor>(_ => processor);
         builder.AddMarkdownContent<FrontMatter>();
         builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);

@@ -10,6 +10,16 @@ internal static class TestSiteFactory
         => new ConfigurationBuilder().AddInMemoryCollection(
             values.Select(static pair => new KeyValuePair<string, string?>(pair.Name, pair.Value))).Build();
 
+    internal static HostApplicationBuilder CreateSite(string root, string staticDirectory, string? outputPath = "dist",
+        string? derivedOutputsPath = null, IConfiguration? hostConfiguration = null)
+    {
+        var builder = CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")),
+            new SiteRuntimeMetadata(OutputPath: outputPath, DerivedOutputsPath: derivedOutputsPath), hostConfiguration);
+        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
+        TestSiteAssets.Bind(builder.GetSitePaths(), staticDirectory);
+        return builder;
+    }
+
     public static HostApplicationBuilder CreateBuilder(SiteExecutionPaths paths, params Type[] discoveredPages)
         => CreateBuilder(paths, runtimeMetadata: new SiteRuntimeMetadata(OutputPath: "dist"), discoveredPages: discoveredPages);
 

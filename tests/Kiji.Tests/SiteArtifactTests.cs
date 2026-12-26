@@ -1,5 +1,4 @@
 using System.Text;
-using Kiji.Paths;
 using Kiji.Sitemaps;
 using Kiji.Tests.TestSite;
 using Microsoft.Extensions.DependencyInjection;
@@ -312,9 +311,7 @@ public sealed class SiteArtifactTests : IDisposable
         IReadOnlyList<RecordingArtifact> artifacts,
         string? staticPath)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")), outputPath: _outputDir);
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), staticPath ?? TestSitePaths.StaticDirectory);
+        var builder = TestSiteFactory.CreateSite(_testDir, staticPath ?? TestSitePaths.StaticDirectory, _outputDir);
 
         builder.RegisterContent<Post>(static _ =>
         [

@@ -113,9 +113,8 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
     private static async Task BuildAsync(string root, Uri baseUrl)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")));
+        var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"));
         builder.UseSiteInfo(new SiteInfo { BaseUrl = baseUrl, Name = "Equivalence", Language = "en" });
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(root, "static"));
         builder.AddMarkdownContent<FrontMatter>();
         builder.RegisterContent<Post>(static _ => []);
         TestArticleContents.MapSite(builder);

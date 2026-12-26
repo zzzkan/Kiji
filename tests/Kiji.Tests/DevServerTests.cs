@@ -50,10 +50,7 @@ public sealed class DevServerTests : IAsyncDisposable
         await File.WriteAllTextAsync(Path.Combine(_testDir, "appsettings.Development.json"), """
             { "DOTNET_WATCH_SUPPRESS_EMOJIS": true, "NO_COLOR": true, "TERM": "dumb" }
             """);
-        var builder = TestSiteFactory.CreateBuilder(
-            new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")), outputPath: null);
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), _staticDir);
+        var builder = TestSiteFactory.CreateSite(_testDir, _staticDir, outputPath: null);
         _app = builder.BuildSite();
         using var output = new StringWriter();
         string[] args = [.. TestUrls.EphemeralPort,
@@ -676,9 +673,8 @@ public sealed class DevServerTests : IAsyncDisposable
     {
         await File.WriteAllTextAsync(Path.Combine(_contentsDir, "hello-world.md"), "---\ntitle: Hello World\n---\n");
 
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")), outputPath: null);
-        builder.UseSiteInfo(site ?? TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), _staticDir);
+        var builder = TestSiteFactory.CreateSite(_testDir, _staticDir, outputPath: null);
+        if (site is not null) { builder.UseSiteInfo(site); }
         configureAssets?.Invoke(builder);
 
         var contentsDir = _contentsDir;

@@ -281,12 +281,9 @@ public sealed class RunAsyncTests : IDisposable
 
     private sealed class ScopedDependency;
 
-    private HostApplicationBuilder CreateBuilder(string? outputPath, IConfiguration? hostConfiguration = null)
+    private HostApplicationBuilder CreateBuilder(string outputPath, IConfiguration? hostConfiguration = null)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")),
-            runtimeMetadata: new SiteRuntimeMetadata(OutputPath: outputPath), hostConfiguration: hostConfiguration);
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(_testDir, "static"));
+        var builder = TestSiteFactory.CreateSite(_testDir, Path.Combine(_testDir, "static"), outputPath, hostConfiguration: hostConfiguration);
         builder.RegisterContent<Post>(static _ => []);
         TestArticleContents.MapSite(builder);
         return builder;

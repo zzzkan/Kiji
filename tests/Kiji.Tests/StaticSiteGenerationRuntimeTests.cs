@@ -67,9 +67,7 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
     [Fact]
     public async Task PublishAsync_WritesDynamicBlogAndTagPagesAndFeed()
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")), outputPath: _outputDir);
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), GetStaticDirectory());
+        var builder = TestSiteFactory.CreateSite(_testDir, TestSitePaths.StaticDirectory, _outputDir);
 
         IReadOnlyList<Post> items =
         [
@@ -128,9 +126,7 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
     [Fact]
     public async Task PublishAsync_FeedRunsAfterEarlierArtifacts()
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")), outputPath: _outputDir);
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), GetStaticDirectory());
+        var builder = TestSiteFactory.CreateSite(_testDir, TestSitePaths.StaticDirectory, _outputDir);
         builder.RegisterContent<Post>(_ => []);
         TestArticleContents.MapSite(builder);
 
@@ -170,9 +166,8 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         await CreateTestImageAsync(Path.Combine(postDir, "photo.png"), 800, 600);
         await CreateTestImageAsync(Path.Combine(postDir, "images", "nested.png"), 400, 300);
 
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")), outputPath: _outputDir);
+        var builder = TestSiteFactory.CreateSite(_testDir, TestSitePaths.StaticDirectory, _outputDir);
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfoWithBasePath());
-        TestSiteAssets.Bind(builder.GetSitePaths(), GetStaticDirectory());
 
         builder.AddMarkdownContent<FrontMatter>();
         builder.RegisterContent<Post>(static _ => []);
@@ -257,10 +252,5 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
 
         using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
         await File.WriteAllBytesAsync(path, encoded.ToArray());
-    }
-
-    private static string GetStaticDirectory()
-    {
-        return TestSitePaths.StaticDirectory;
     }
 }

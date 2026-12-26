@@ -74,9 +74,7 @@ public sealed class IncrementalBuildTests : IDisposable
     {
         var root = CreateSiteRoot("keyed-parameters");
         var log = new ContentRenderLog();
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")));
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(root, "static"));
+        var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"));
         builder.Services.AddSingleton(log);
         builder.AddKeyedMarkdownContent<FrontMatter, ContentArticle>("first",
             content => ContentArticle.Create(content) with { Title = "First source" });
@@ -140,9 +138,7 @@ public sealed class IncrementalBuildTests : IDisposable
         Func<MarkdownContent<FrontMatter>, TModel> select)
         where TModel : class
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")));
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(root, "static"));
+        var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"));
         builder.Services.AddSingleton(log);
         builder.AddMarkdownContent(select);
         builder.AddPageParameters<ContentItemPage>(services =>
@@ -157,9 +153,7 @@ public sealed class IncrementalBuildTests : IDisposable
     public async Task RetainedSharedItem_FailsTheNextPublish()
     {
         var root = CreateSiteRoot("stale-shared-item");
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")));
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(root, "static"));
+        var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"));
         builder.Services.AddSingleton(new ContentRenderLog());
         var shared = new FrontMatter { Title = "Shared" };
         builder.AddMarkdownContent<FrontMatter, FrontMatter>(_ => shared);
@@ -231,9 +225,7 @@ public sealed class IncrementalBuildTests : IDisposable
         bool navigation = false, bool mapPages = true, bool renderBodies = false,
         bool showNavigation = false, bool projectionRendersBody = false)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")));
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(root, "static"));
+        var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"));
         builder.Services.AddSingleton(log);
         builder.AddMarkdownContent<FrontMatter, ContentArticle>(content =>
         {
@@ -410,9 +402,7 @@ public sealed class IncrementalBuildTests : IDisposable
         var output = Path.Combine(_testDir, "dist");
         foreach (var value in new[] { "first", "second" })
         {
-            var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")));
-            builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-            TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(_testDir, "static"));
+            var builder = TestSiteFactory.CreateSite(_testDir, Path.Combine(_testDir, "static"));
             builder.Services.AddSingleton<Func<string>>(() => value);
             builder.AddPageParameters<RenderPolicyPage>(_ => [new { Kind = "cached" }, new { Kind = "child" }]);
             if (useLayout) { builder.UseDefaultLayout<AlwaysRenderLayout>(); }
@@ -1870,16 +1860,8 @@ public sealed class IncrementalBuildTests : IDisposable
     private static HostApplicationBuilder CreateBuilder(string root, Action? onRender = null, string directory = "content", bool serve = false,
         string? derivedOutputs = null)
     {
-        var metadata = SiteRuntimeMetadata.Read(name => name switch
-        {
-            "Kiji.OutputPath" => serve ? null : "dist",
-            "Kiji.DerivedOutputsPath" => derivedOutputs,
-            _ => null,
-        });
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")), metadata);
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(builder.GetSitePaths().ProjectDirectory, "static"));
-
+        var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"),
+            outputPath: serve ? null : "dist", derivedOutputsPath: derivedOutputs);
         builder.Services.Configure<MarkdownOptions>(options => options.Pipeline.DocumentProcessed += _ => onRender?.Invoke());
         builder.AddMarkdownContent<FrontMatter>(options => options.Directory = directory);
         builder.RegisterContent<Post>(static _ => []);

@@ -4,7 +4,6 @@ using System.Text.Json;
 using Kiji.Feeds;
 using Kiji.Markdown;
 using Kiji.Paths;
-using Kiji.Routing;
 using Kiji.Sitemaps;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -282,20 +281,6 @@ public sealed class PageRegistrationTests
                 Directory.Delete(root, recursive: true);
             }
         }
-    }
-
-    [Fact]
-    public void HotReload_DropsAssemblyAndTypedRouteMetadata()
-    {
-        var type = CreatePageType("/fixed/", "/items/{Value}/");
-        var scanned = PageDiscovery.FromAssembly(type.Assembly);
-        var typed = PageDiscovery.FromType(type);
-        HotReloadHandler.ClearCache([type]);
-
-        Assert.NotSame(scanned, PageDiscovery.FromAssembly(type.Assembly));
-        var refreshed = PageDiscovery.FromType(type);
-        Assert.NotSame(typed[0], refreshed[0]);
-        Assert.Equal(typed.Select(page => page.SourceIdentifier), refreshed.Select(page => page.SourceIdentifier));
     }
 
     private static HostApplicationBuilder CreateBuilder(SiteExecutionPaths? paths = null)

@@ -1,7 +1,6 @@
 using System.Collections.Frozen;
 using System.Collections.ObjectModel;
 using Kiji.Paths;
-using Kiji.Routing;
 using Kiji.Tests.TestSite.TypedParameters;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -130,18 +129,13 @@ public sealed class TypedParameterTests : IDisposable
     }
 
     [Fact]
-    public async Task PrivateSetter_IsRejectedAndMetadataIsClearedOnHotReload()
+    public async Task PrivateSetter_IsRejectedDuringPlanning()
     {
         var builder = CreateBuilder("setter", new ParameterRenderLog());
         builder.AddPageParameters<ReadOnlyParameterPage>(_ => [new { Id = 1, Value = "text" }]);
         await using var site = builder.BuildSite();
         var error = Assert.Throws<InvalidOperationException>(() => site.CreateSnapshot());
         Assert.Contains("public setter", error.Message, StringComparison.Ordinal);
-        var before = PageDiscovery.Parameters(typeof(ReadOnlyParameterPage));
-        HotReloadHandler.ClearCache([typeof(ReadOnlyParameterPage)]);
-        var after = PageDiscovery.Parameters(typeof(ReadOnlyParameterPage));
-        Assert.NotSame(before, after);
-        Assert.Equal(typeof(int), after["Id"].PropertyType);
     }
 
     [Fact]

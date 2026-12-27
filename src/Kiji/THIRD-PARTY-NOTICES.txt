@@ -4,7 +4,7 @@ the licenses below. Each image contains its component's original metadata and co
 precompiled for this package's runtime.
 
 ================================================================================
-Markdig 1.6.0 - https://github.com/xoofx/markdig
+Markdig 1.8.0 - https://github.com/xoofx/markdig
 ================================================================================
 
 Copyright (c) 2016-2026, Alexandre Mutel

@@ -6,6 +6,7 @@ using Kiji.Sitemaps;
 using Kiji.Tests.TestSite;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Kiji.Tests;
@@ -93,9 +94,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
     {
         var site = new EditableSite(Path.Combine(_testDir, "incremental"), new Random(1));
         await BuildAsync(site.Root, site.BaseUrl);
-        var content = Path.Combine(site.Root, "content");
-        File.Move(Path.Combine(content, "alpha.md"), Path.Combine(content, "renamed.md"));
-        File.Move(Path.Combine(content, "renamed.md"), Path.Combine(content, "Alpha.md"));
+        site.CapitalizeFileName("alpha");
 
         await BuildAsync(site.Root, site.BaseUrl);
 
@@ -105,15 +104,44 @@ public sealed class IncrementalEquivalenceTests : IDisposable
             path => string.Equals(Path.GetFileName(path), "Alpha", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public async Task IncrementalBuild_AfterCaseOnlyIdRenameOnTheSameRoute_MatchesFromScratchBuild()
+    {
+        var site = new EditableSite(Path.Combine(_testDir, "incremental"), new Random(1));
+        await BuildAsync(site.Root, site.BaseUrl);
+        site.CapitalizeFileName("alpha");
+
+        await BuildAsync(site.Root, site.BaseUrl);
+
+        var scratch = Path.Combine(_testDir, "scratch");
+        site.CopySourcesTo(scratch);
+        await BuildAsync(scratch, site.BaseUrl);
+        var expected = DirectorySnapshot.Read(Path.Combine(scratch, "dist", "lookup"));
+        Assert.Contains("Alpha.md", Encoding.UTF8.GetString(expected.Files["alpha-by-id/index.html"].Bytes), StringComparison.Ordinal);
+        expected.AssertMatches(Path.Combine(site.Root, "dist", "lookup"));
+    }
+
     private static async Task BuildAsync(string root, Uri baseUrl)
     {
         var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"));
         builder.UseSiteInfo(new SiteInfo { BaseUrl = baseUrl, Name = "Equivalence", Language = "en" });
+        builder.Services.AddSingleton(new ContentRenderLog());
         builder.AddMarkdownContent<FrontMatter>();
         builder.RegisterContent<Post>(static _ => []);
         TestArticleContents.MapSite(builder);
         builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
         builder.AddPageParameters<RelatedPostsTestPage>(TestArticleContents.MarkdownPages);
+        builder.AddPageParameters<ItemLookupTestPage>(static services => services
+            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
+            .SelectMany(static post =>
+            {
+                var slug = Path.GetFileNameWithoutExtension(post.Id).ToLowerInvariant();
+                return new object[]
+                {
+                    new { Slug = slug + "-by-id", ContentKey = slug + ".MD" },
+                    new { Slug = slug + "-as-parameter", Post = post },
+                };
+            }));
         builder.AddSitemap();
 
         await using var app = builder.BuildSite();
@@ -175,6 +203,12 @@ public sealed class IncrementalEquivalenceTests : IDisposable
                 14 => ReshapeStaticFile(),
                 _ => DeleteManifest(),
             };
+        }
+
+        public void CapitalizeFileName(string slug)
+        {
+            File.Move(PostPath(slug), PostPath("renamed"));
+            File.Move(PostPath("renamed"), PostPath(Capitalize(slug)));
         }
 
         public void CopySourcesTo(string destination)

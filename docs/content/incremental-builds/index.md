@@ -16,6 +16,7 @@ removes the old page from the publish directory.
 | Change | Pages rendered again |
 | --- | --- |
 | A Markdown file changes | Pages that receive the item, look it up by ID, or render its body. Front matter changes also render pages that enumerate the collection. |
+| A Markdown file is renamed, even if only the letter case changes | Pages that receive the item, look it up by ID, or enumerate the collection. |
 | Content is added, removed, or reordered | Pages that enumerate the collection. Pages are added or removed. |
 | Page parameters change | The affected pages. |
 | A different component renders the same URL | That page, even when its parameters stay the same. |

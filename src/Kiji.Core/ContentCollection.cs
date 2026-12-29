@@ -24,8 +24,8 @@ public sealed class ContentCollection<T> : IReadOnlyCollection<T>
         _load = load;
         _sourceId = typeof(T).FullName + ":" + contentSetScope;
         runtime.Dependencies.Register(_sourceId, CollectionDigest);
-        runtime.Dependencies.RegisterSource(_sourceId, key => Materialized.Index.GetValueOrDefault(key).Digest);
-        runtime.Dependencies.RegisterSource(DependencyCatalog.FrontMatterSource(_sourceId), id => Materialized.Index.GetValueOrDefault(id).FrontMatterDigest);
+        runtime.Dependencies.RegisterSource(_sourceId, id => FindExact(id).Digest);
+        runtime.Dependencies.RegisterSource(DependencyCatalog.FrontMatterSource(_sourceId), id => FindExact(id).FrontMatterDigest);
     }
 
     /// <inheritdoc/>
@@ -51,7 +51,7 @@ public sealed class ContentCollection<T> : IReadOnlyCollection<T>
         }
 
         item = entry.Item;
-        PageRenderContext.Current?.Dependencies?.AddValue(DependencyCatalog.ItemKey(_sourceId, id), entry.Digest);
+        PageRenderContext.Current?.Dependencies?.AddValue(DependencyCatalog.ItemKey(_sourceId, entry.Id), entry.Digest);
         return true;
     }
 
@@ -92,6 +92,9 @@ public sealed class ContentCollection<T> : IReadOnlyCollection<T>
     {
         return Materialized.CollectionDigest.Value;
     }
+
+    private ContentEntry<T> FindExact(string id) =>
+        Materialized.Index.TryGetValue(id, out var entry) && entry.Id == id ? entry : default;
 
     private MaterializedContent Materialize(IServiceProvider services)
     {

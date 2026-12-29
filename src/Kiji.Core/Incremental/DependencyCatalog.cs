@@ -20,7 +20,7 @@ internal sealed class DependencyCatalog
 
     internal static string FrontMatterSource(string source) => source + "#front-matter";
 
-    internal static string ItemKey(string source, string id) => ItemPrefix(source) + id.ToUpperInvariant();
+    internal static string ItemKey(string source, string id) => ItemPrefix(source) + id;
 
     private static string ItemPrefix(string source) => source + "/";
 

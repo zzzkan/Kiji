@@ -19,11 +19,16 @@ public sealed class ItemLookupTestPage : ComponentBase
     [Parameter]
     public string ContentKey { get; set; } = string.Empty;
 
+    [Parameter]
+    public MarkdownContent<FrontMatter>? Post { get; set; }
+
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         Log.Record("lookup-" + Slug);
         builder.OpenElement(0, "h1");
-        builder.AddContent(1, Posts[ContentKey].FrontMatter.Title);
+        var post = Post ?? Posts[ContentKey];
+        builder.AddContent(1, post.FrontMatter.Title);
         builder.CloseElement();
+        builder.AddContent(2, post.Id);
     }
 }

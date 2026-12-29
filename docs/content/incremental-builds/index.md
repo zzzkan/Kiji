@@ -16,16 +16,13 @@ removes the old page from the publish directory.
 | Change | Pages rendered again |
 | --- | --- |
 | A Markdown file changes | Pages that receive the item, look it up by ID, or render its body. Front matter changes also render pages that enumerate the collection. |
+| A Markdown file is renamed, even if only the letter case changes | Pages that receive the item, look it up by ID, or enumerate the collection. |
 | Content is added, removed, or reordered | Pages that enumerate the collection. Pages are added or removed. |
 | Page parameters change | The affected pages. |
 | A different component renders the same URL | That page, even when its parameters stay the same. |
 | A local image changes | Pages that use it. |
 | A static asset is added, removed, or changed | Every page that uses `Assets` or `ImportMap`. |
 | Code, packages, `SiteInfo`, the environment name, or [configuration](../api-kiji/#configuration) changes | All pages. |
-
-Markdown ID lookups ignore case, but the item's `Id` preserves the file name's spelling.
-Renaming `item.md` to `Item.md` makes Kiji rerender pages that look up the item or
-receive it as a parameter, even if the file contents and page URL stay the same.
 
 Pages that contain an `AlwaysRender` component or an error boundary render on every
 publish, so an error boundary in a shared layout affects every page that uses it. Feeds,

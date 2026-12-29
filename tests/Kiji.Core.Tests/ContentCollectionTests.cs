@@ -112,7 +112,7 @@ public sealed class ContentCollectionTests
         }
         finally { PageRenderContext.SetCurrent(null); }
         var dependency = Assert.Single(recorder.Values);
-        Assert.Equal(itemDependency, dependency.Key.EndsWith("/ONE", StringComparison.Ordinal));
+        Assert.Equal(itemDependency, dependency.Key.EndsWith("/one", StringComparison.Ordinal));
     }
 
     private static ContentCollection<Item> FromItems(params Item[] items) => Create(new ContentRuntime(), () => items);

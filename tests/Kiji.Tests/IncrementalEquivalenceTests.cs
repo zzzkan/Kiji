@@ -94,9 +94,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
     {
         var site = new EditableSite(Path.Combine(_testDir, "incremental"), new Random(1));
         await BuildAsync(site.Root, site.BaseUrl);
-        var content = Path.Combine(site.Root, "content");
-        File.Move(Path.Combine(content, "alpha.md"), Path.Combine(content, "renamed.md"));
-        File.Move(Path.Combine(content, "renamed.md"), Path.Combine(content, "Alpha.md"));
+        site.CapitalizeFileName("alpha");
 
         await BuildAsync(site.Root, site.BaseUrl);
 
@@ -106,51 +104,44 @@ public sealed class IncrementalEquivalenceTests : IDisposable
             path => string.Equals(Path.GetFileName(path), "Alpha", StringComparison.OrdinalIgnoreCase));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CaseOnlyIdRename_MatchesCleanBuildOnUnchangedRoute(bool passItem)
+    [Fact]
+    public async Task IncrementalBuild_AfterCaseOnlyIdRenameOnTheSameRoute_MatchesFromScratchBuild()
     {
         var site = new EditableSite(Path.Combine(_testDir, "incremental"), new Random(1));
-        await PublishAsync(site.Root);
-        var content = Path.Combine(site.Root, "content");
-        File.Move(Path.Combine(content, "alpha.md"), Path.Combine(content, "renamed.md"));
-        File.Move(Path.Combine(content, "renamed.md"), Path.Combine(content, "Alpha.md"));
+        await BuildAsync(site.Root, site.BaseUrl);
+        site.CapitalizeFileName("alpha");
 
-        var incremental = await PublishAsync(site.Root);
+        await BuildAsync(site.Root, site.BaseUrl);
+
         var scratch = Path.Combine(_testDir, "scratch");
         site.CopySourcesTo(scratch);
-        var clean = await PublishAsync(scratch);
-        Assert.Contains("Alpha.md", clean, StringComparison.Ordinal);
-        Assert.Equal(clean, incremental);
-
-        async Task<string> PublishAsync(string root)
-        {
-            var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")));
-            builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-            TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(root, "static"));
-            builder.Services.AddSingleton(new ContentRenderLog());
-            builder.AddMarkdownContent<FrontMatter>();
-            builder.AddPageParameters<ItemLookupTestPage>(services =>
-            {
-                var posts = services.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>();
-                return [new { Slug = "fixed", ContentKey = "ALPHA.md", Post = passItem ? posts["ALPHA.md"] : null }];
-            });
-            await using var app = builder.BuildSite();
-            await app.PublishAsync("dist");
-            return await File.ReadAllTextAsync(Path.Combine(root, "dist", "lookup", "fixed", "index.html"));
-        }
+        await BuildAsync(scratch, site.BaseUrl);
+        var expected = DirectorySnapshot.Read(Path.Combine(scratch, "dist", "lookup"));
+        Assert.Contains("Alpha.md", Encoding.UTF8.GetString(expected.Files["alpha-by-id/index.html"].Bytes), StringComparison.Ordinal);
+        expected.AssertMatches(Path.Combine(site.Root, "dist", "lookup"));
     }
 
     private static async Task BuildAsync(string root, Uri baseUrl)
     {
         var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"));
         builder.UseSiteInfo(new SiteInfo { BaseUrl = baseUrl, Name = "Equivalence", Language = "en" });
+        builder.Services.AddSingleton(new ContentRenderLog());
         builder.AddMarkdownContent<FrontMatter>();
         builder.RegisterContent<Post>(static _ => []);
         TestArticleContents.MapSite(builder);
         builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
         builder.AddPageParameters<RelatedPostsTestPage>(TestArticleContents.MarkdownPages);
+        builder.AddPageParameters<ItemLookupTestPage>(static services => services
+            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
+            .SelectMany(static post =>
+            {
+                var slug = Path.GetFileNameWithoutExtension(post.Id).ToLowerInvariant();
+                return new object[]
+                {
+                    new { Slug = slug + "-by-id", ContentKey = slug + ".MD" },
+                    new { Slug = slug + "-as-parameter", Post = post },
+                };
+            }));
         builder.AddSitemap();
 
         await using var app = builder.BuildSite();
@@ -212,6 +203,12 @@ public sealed class IncrementalEquivalenceTests : IDisposable
                 14 => ReshapeStaticFile(),
                 _ => DeleteManifest(),
             };
+        }
+
+        public void CapitalizeFileName(string slug)
+        {
+            File.Move(PostPath(slug), PostPath("renamed"));
+            File.Move(PostPath("renamed"), PostPath(Capitalize(slug)));
         }
 
         public void CopySourcesTo(string destination)

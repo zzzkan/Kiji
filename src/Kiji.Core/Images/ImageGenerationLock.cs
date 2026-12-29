@@ -1,10 +1,11 @@
+using Kiji.Paths;
+
 namespace Kiji.Images;
 
 internal static class ImageGenerationLock
 {
     private static readonly Lock Sync = new();
-    private static readonly Dictionary<string, ImageGenerationLease> Gates = new(
-        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private static readonly Dictionary<string, ImageGenerationLease> Gates = new(PathContainment.Comparer);
 
     internal static async ValueTask<ImageGenerationLease> AcquireAsync(string path, CancellationToken cancellationToken)
     {

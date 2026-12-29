@@ -1,28 +1,12 @@
 namespace Kiji.Routing;
 
-internal sealed record StaticPageDefinition
+internal sealed record StaticPageDefinition(string SourceIdentifier, IReadOnlyList<StaticPageDefinition.PageSegment> Segments)
 {
-    public StaticPageDefinition(
-        string sourceIdentifier,
-        IReadOnlyList<PageSegment> segments,
-        string? routePathOverride = null,
-        string? outputRelativePathOverride = null)
-    {
-        SourceIdentifier = sourceIdentifier;
-        Segments = segments;
-        RoutePathOverride = routePathOverride;
-        OutputRelativePathOverride = outputRelativePathOverride;
+    internal const string NotFoundOutputPath = "404.html";
+    internal const string NotFoundRoutePath = "/" + NotFoundOutputPath;
 
-        ValidateConfiguration();
-    }
-
-    public string SourceIdentifier { get; }
-
-    public IReadOnlyList<PageSegment> Segments { get; }
-
-    public string? RoutePathOverride { get; }
-
-    public string? OutputRelativePathOverride { get; }
+    internal static StaticPageDefinition NotFound { get; } =
+        new(NotFoundRoutePath + "/", []) { FixedPath = (NotFoundRoutePath, NotFoundOutputPath) };
 
     public bool IsDynamic => Segments.Any(static segment => segment is PageParameterSegment);
 
@@ -31,27 +15,18 @@ internal sealed record StaticPageDefinition
             .OfType<PageParameterSegment>()
             .Select(static segment => segment.Name)];
 
-    public static StaticPageDefinition Create(
-        string routeTemplate,
-        string? routePathOverride = null,
-        string? outputRelativePathOverride = null)
-    {
-        var normalizedTemplate = NormalizeRouteTemplate(routeTemplate);
+    private (string RoutePath, string OutputRelativePath)? FixedPath { get; init; }
 
-        return new StaticPageDefinition(
-            normalizedTemplate,
-            ParseSegments(normalizedTemplate),
-            routePathOverride,
-            outputRelativePathOverride);
+    public static StaticPageDefinition Create(string routeTemplate)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(routeTemplate);
+
+        var normalizedTemplate = NormalizeRouteTemplate(routeTemplate);
+        return new StaticPageDefinition(normalizedTemplate, ParseSegments(normalizedTemplate));
     }
 
     private static string NormalizeRouteTemplate(string routeTemplate)
     {
-        if (string.IsNullOrWhiteSpace(routeTemplate))
-        {
-            throw new InvalidOperationException("Route template cannot be empty.");
-        }
-
         var normalized = routeTemplate.Trim();
         if (!normalized.StartsWith('/'))
         {
@@ -66,11 +41,11 @@ internal sealed record StaticPageDefinition
         return normalized;
     }
 
-    public (string RoutePath, string OutputRelativePath) BindPath(IReadOnlyDictionary<string, string>? parameters = null)
+    public (string RoutePath, string OutputRelativePath) BindPath(IReadOnlyDictionary<string, string> parameters)
     {
-        if (RoutePathOverride is not null && OutputRelativePathOverride is not null)
+        if (FixedPath is { } path)
         {
-            return (RoutePathOverride, OutputRelativePathOverride);
+            return path;
         }
 
         var output = new string[Segments.Count + 1];
@@ -84,7 +59,7 @@ internal sealed record StaticPageDefinition
                     route[i] = literal.UrlSegment;
                     break;
                 case PageParameterSegment parameter:
-                    output[i] = GetParameterValue(parameter.Name, parameters);
+                    output[i] = parameters[parameter.Name];
                     route[i] = Uri.EscapeDataString(output[i]);
                     break;
             }
@@ -154,27 +129,7 @@ internal sealed record StaticPageDefinition
 
     private static bool IsSupportedParameterName(string parameterName)
     {
-        if (string.IsNullOrWhiteSpace(parameterName))
-        {
-            return false;
-        }
-
-        if (!IsSupportedParameterNameStart(parameterName[0]))
-        {
-            return false;
-        }
-
-        return parameterName[1..].All(IsSupportedParameterNamePart);
-    }
-
-    private static bool IsSupportedParameterNameStart(char value)
-    {
-        return char.IsLetter(value) || value == '_';
-    }
-
-    private static bool IsSupportedParameterNamePart(char value)
-    {
-        return char.IsLetterOrDigit(value) || value == '_';
+        return !char.IsDigit(parameterName[0]) && parameterName.All(static c => char.IsLetterOrDigit(c) || c == '_');
     }
 
     private static InvalidOperationException CreateUnsupportedRouteTemplateException(
@@ -184,32 +139,6 @@ internal sealed record StaticPageDefinition
     {
         return new InvalidOperationException(
             $"Route template '{routeTemplate}' uses unsupported {reason} in segment '{segment}'. Static generation supports only literal segments and simple route parameters like '{{Slug}}'.");
-    }
-
-    private void ValidateConfiguration()
-    {
-        var hasPathOverrides = RoutePathOverride is not null || OutputRelativePathOverride is not null;
-        if (RoutePathOverride is null != OutputRelativePathOverride is null)
-        {
-            throw new InvalidOperationException(
-                $"Route template '{SourceIdentifier}' must specify route and output overrides together.");
-        }
-
-        if (IsDynamic && hasPathOverrides)
-        {
-            throw new InvalidOperationException(
-                $"Dynamic route template '{SourceIdentifier}' cannot override its resolved route or output path.");
-        }
-    }
-
-    private static string GetParameterValue(string name, IReadOnlyDictionary<string, string>? parameters)
-    {
-        if (parameters is null || !parameters.TryGetValue(name, out var value))
-        {
-            throw new InvalidOperationException($"Route value '{name}' was not provided.");
-        }
-
-        return value;
     }
 
     internal abstract record PageSegment;

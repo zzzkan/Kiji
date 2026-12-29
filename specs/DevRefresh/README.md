@@ -17,7 +17,7 @@ and a page starts against the new snapshot, relative to the cleanup interval.
 | Action | Operation |
 | --- | --- |
 | `Admit` | [DevServer.HandlePageAsync](../../src/Kiji.Hosting/DevServer.cs) checks the refresh task, selects the snapshot and registers the render under the snapshot lock. |
-| `StartShared`, `FinishShared` | [MarkdownContent.CreateSharedRender](../../src/Kiji.Markdown/MarkdownContent.cs) starts work in the same lifetime. [SharedRenderLifetime.RunAsync](../../src/Kiji.Core/Rendering/SharedRenderLifetime.cs) registers the task and removes it on exit. |
+| `StartShared`, `FinishShared` | [MarkdownContent.GetSharedRender](../../src/Kiji.Markdown/MarkdownContent.cs) starts work in the same lifetime. [SharedRenderLifetime.RunAsync](../../src/Kiji.Core/Rendering/SharedRenderLifetime.cs) registers the task and removes it on exit. |
 | `FinishPage` | The page leaves its registered `RunAsync` scope. Canceling a client's wait can leave its shared Markdown task running. |
 | `QueueRefresh`, `StopLifetime` | `DevServer.QueueContentRefresh` publishes the refresh task. `SharedRenderLifetime.DisposeAsync` closes registration and signals cancellation. |
 | `InstallSnapshot`, `FinishCleanup` | After pending work joins, `QueueContentRefresh` replaces the lifetime. The refresh task keeps requests waiting through `CollectRetiredImages`. |

@@ -12,17 +12,19 @@ cannot reach; everything else gets a test.
 
 ## Coverage
 
-Last confirmed to describe the code at commit `cbaeaff`. Move this forward only after you
+Last confirmed to describe the code on 2026-12-27. Move this date forward only after you
 have read every covered file changed since then against the model's Implementation table
-and run the checker.
+and run the checker. The commit that last changed the date is the one to compare with; a
+hash written here would not survive a squash merge.
 
 | Model | Property | Harm when it breaks | Covered code |
 | --- | --- | --- | --- |
-| `CachePublish` | `manifest.json` always names a complete HTML bundle, even if a publish stops at any point; only one publish writes at a time; a crashed publish never blocks the next. | The next publish restores pages from a partial or deleted bundle: broken or stale HTML, or every later publish fails. | `IncrementalBuildPlanner.SaveManifest`, `WriteManifest`, `Collect`; `ArtifactCache.WriteAtomic`; `CacheLease.AcquireAsync`; the lease and `SaveManifest` call in `SiteEngine.PublishAsync` |
-| `SharedImages` | Every image the committed manifest references exists, even if collection stops midway, and a completed publish removes every retired image. | Published pages link to deleted images, or the cache grows without bound. | `IncrementalBuildPlanner.CreatePlanAsync`, `SaveManifest`, `Collect`; `ArtifactCache.EnsureStored`, `ArtifactCache.Collect`; page entries in `SiteEngine` |
-| `DevRefresh` | A reload retires custom images only when no page or shared Markdown render can still write them. | The dev server deletes an image a render is writing: a broken image or a failed request. | `DevServer.HandlePageAsync`, `QueueContentRefresh`, `CollectRetiredImages`; `SharedRenderLifetime.RunAsync`, `DisposeAsync`; `MarkdownContent.CreateSharedRender` |
+| `CachePublish` | `manifest.json` always names a complete HTML bundle, even if a publish stops at any point; only one publish writes at a time; a crashed publish never blocks the next. | The next publish restores pages from a partial or deleted bundle: broken or stale HTML, or every later publish fails. | `BuildCache.SaveManifest`, `WriteManifest`, `Collect`; `OutputTree.Reconcile`; `ArtifactCache.WriteAtomic`; `CacheLease.AcquireAsync`; the lease and `SaveManifest` call in `SiteEngine.PublishAsync` |
+| `SharedImages` | Every image the committed manifest references exists, even if collection stops midway, and a completed publish removes every retired image. | Published pages link to deleted images, or the cache grows without bound. | `IncrementalBuildPlanner.CreatePlanAsync`, `CreatePageEntry`; `BuildCache.SaveManifest`, `Collect`; `ArtifactCache.EnsureStored`, `ArtifactCache.Collect`; page entries in `SiteEngine` |
+| `DevRefresh` | A reload retires custom images only when no page or shared Markdown render can still write them. | The dev server deletes an image a render is writing: a broken image or a failed request. | `DevServer.HandlePageAsync`, `QueueContentRefresh`, `CollectRetiredImages`; `SharedRenderLifetime.RunAsync`, `DisposeAsync`; `MarkdownContent.GetSharedRender` |
 
-Files: `src/Kiji.Core/Generation/IncrementalBuildPlanner.cs`, `src/Kiji.Core/Incremental/`,
+Files: `src/Kiji.Core/Generation/IncrementalBuildPlanner.cs`,
+`src/Kiji.Core/Generation/OutputTree.cs`, `src/Kiji.Core/Incremental/`,
 `src/Kiji.Hosting/SiteEngine.cs`, `src/Kiji.Hosting/DevServer.cs`,
 `src/Kiji.Core/Rendering/SharedRenderLifetime.cs`, `src/Kiji.Markdown/MarkdownContent.cs`.
 The path filter in `.github/workflows/specs.yml` lists the same files; change both together.
@@ -30,7 +32,8 @@ The path filter in `.github/workflows/specs.yml` lists the same files; change bo
 To see whether a change touches covered code:
 
 ```sh
-git diff --name-only cbaeaff -- src/Kiji.Core/Generation/IncrementalBuildPlanner.cs src/Kiji.Core/Incremental src/Kiji.Hosting/SiteEngine.cs src/Kiji.Hosting/DevServer.cs src/Kiji.Core/Rendering/SharedRenderLifetime.cs src/Kiji.Markdown/MarkdownContent.cs
+confirmed=$(git log -1 --format=%h -G'^Last confirmed' -- .agents/skills/verify-protocols/SKILL.md)
+git diff --name-only "$confirmed" -- src/Kiji.Core/Generation/IncrementalBuildPlanner.cs src/Kiji.Core/Generation/OutputTree.cs src/Kiji.Core/Incremental src/Kiji.Hosting/SiteEngine.cs src/Kiji.Hosting/DevServer.cs src/Kiji.Core/Rendering/SharedRenderLifetime.cs src/Kiji.Markdown/MarkdownContent.cs
 ```
 
 ## Run

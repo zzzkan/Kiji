@@ -9,12 +9,9 @@ namespace Kiji.Tests;
 public sealed class StaticAssetTests : IDisposable
 {
     private static readonly string[] PageKinds = ["assets", "plain", "importmap", "custom"];
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-assets-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-assets-").FullName;
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 
     [Theory]
     [InlineData("app.css")]
@@ -32,7 +29,7 @@ public sealed class StaticAssetTests : IDisposable
     public async Task Publish_RendersSdkUrlAndMaterializesItsExactBytes(string path)
     {
         var hashed = path.Insert(path.LastIndexOf('.'), ".hash");
-        var log = new AssetRenderLog();
+        var log = new ContentRenderLog();
         await using var site = CreateSite(log, path);
         WriteAssets(site, path, hashed);
 
@@ -48,7 +45,7 @@ public sealed class StaticAssetTests : IDisposable
     [Fact]
     public async Task Publish_DefaultImportMapUsesSdkResourcesAndExplicitMapOverridesIt()
     {
-        await using var site = CreateSite(new AssetRenderLog());
+        await using var site = CreateSite(new ContentRenderLog());
         WriteAssets(site, "app.js", "app.first.js");
         await site.PublishAsync(Path.Combine(_root, "dist"));
 
@@ -65,7 +62,7 @@ public sealed class StaticAssetTests : IDisposable
     [Fact]
     public async Task Publish_AssetChangesInvalidateConsumersIncludingPreviouslyMissingLookup()
     {
-        var log = new AssetRenderLog();
+        var log = new ContentRenderLog();
         await using var site = CreateSite(log);
         TestSiteAssets.Bind(site.Paths, Path.Combine(_root, "wwwroot"));
         var output = Path.Combine(_root, "dist");
@@ -94,7 +91,7 @@ public sealed class StaticAssetTests : IDisposable
     [Fact]
     public async Task Publish_RejectsAnAssetChangedSinceTheSdkResolvedItsUrl()
     {
-        await using var site = CreateSite(new AssetRenderLog());
+        await using var site = CreateSite(new ContentRenderLog());
         WriteAssets(site, "app.js", "app.first.js");
         await File.WriteAllTextAsync(Path.Combine(_root, "wwwroot", "app.js"), "changed after SDK resolution");
 
@@ -103,7 +100,7 @@ public sealed class StaticAssetTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_root, "dist", "assets", "assets", "index.html")));
     }
 
-    private TestSiteHost CreateSite(AssetRenderLog log, string path = "app.js")
+    private TestSiteHost CreateSite(ContentRenderLog log, string path = "app.js")
     {
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root, Path.Combine(_root, "obj", "site")));
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfoWithBasePath());

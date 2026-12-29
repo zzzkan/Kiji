@@ -1,5 +1,4 @@
 using System.Text;
-using Kiji.Paths;
 using Kiji.Sitemaps;
 using Kiji.Tests.TestSite;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,35 +8,23 @@ namespace Kiji.Tests;
 
 public sealed class SiteArtifactTests : IDisposable
 {
-    private readonly string _testDir;
-    private readonly string _contentsDir;
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-site-artifact-").FullName;
     private readonly string _outputDir;
 
     public SiteArtifactTests()
     {
-        _testDir = Path.Combine(Path.GetTempPath(), $"SiteArtifactTests_{Guid.NewGuid():N}");
-        _contentsDir = Path.Combine(_testDir, "content");
         _outputDir = Path.Combine(_testDir, "stage", "output");
 
-        Directory.CreateDirectory(_contentsDir);
         Directory.CreateDirectory(_outputDir);
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     private sealed class RecordingArtifact(string outputRelativePath)
     {
-        public string OutputRelativePath { get; } = outputRelativePath;
-
         public SiteOutputContext? ObservedContext { get; private set; }
 
-        public void Register(HostApplicationBuilder builder) => builder.AddArtifact(OutputRelativePath, WriteAsync);
+        public void Register(HostApplicationBuilder builder) => builder.AddArtifact(outputRelativePath, WriteAsync);
 
         public async Task WriteAsync(Stream output, SiteOutputContext context, CancellationToken cancellationToken)
         {
@@ -48,7 +35,7 @@ public sealed class SiteArtifactTests : IDisposable
 
     private async Task PublishArtifactAsync(string path)
     {
-        var builder = await CreateBuilderAsync(new RecordingArtifact(path));
+        var builder = CreateBuilder(new RecordingArtifact(path));
         await using var app = builder.BuildSite();
         await app.PublishAsync(_outputDir);
     }
@@ -68,7 +55,7 @@ public sealed class SiteArtifactTests : IDisposable
     public async Task Republish_AfterAFailedShapeChange_RefusesItsLeftoverOutput()
     {
         await PublishArtifactAsync("archive");
-        var builder = await CreateBuilderAsync(new RecordingArtifact("archive/post.txt"));
+        var builder = CreateBuilder(new RecordingArtifact("archive/post.txt"));
         builder.AddArtifact("failing.txt", static (_, _, _) => throw new InvalidOperationException("Artifact failed."));
         await using (var failing = builder.BuildSite())
         {
@@ -118,7 +105,7 @@ public sealed class SiteArtifactTests : IDisposable
     public async Task PublishAsync_WritesArtifact_AndExposesPagesAndRouteResolution()
     {
         var artifact = new RecordingArtifact("meta/info.txt");
-        var builder = await CreateBuilderAsync(artifact);
+        var builder = CreateBuilder(artifact);
         builder.AddPageParameters<MirrorPostPage>(static services => services.GetRequiredService<ContentCollection<Post>>()
             .Select(static post => new { post.Slug, ContentKey = post.Id }));
         builder.AddSitemap("seo/sitemap.xml", ["mirror/hello-world/"]);
@@ -145,7 +132,7 @@ public sealed class SiteArtifactTests : IDisposable
     public async Task PublishAsync_ArtifactPathEscapingOutputDirectory_Throws()
     {
         var artifact = new RecordingArtifact(Path.Combine("..", "evil.txt"));
-        var builder = await CreateBuilderAsync(artifact);
+        var builder = CreateBuilder(artifact);
 
         await using var app = builder.BuildSite();
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => app.PublishAsync(_outputDir));
@@ -159,7 +146,7 @@ public sealed class SiteArtifactTests : IDisposable
     [InlineData(true)]
     public async Task PublishAsync_IncompleteArtifactWrite_PreservesPreviousFileAndAllowsRetry(bool cancel)
     {
-        var builder = await CreateBuilderAsync([], staticPath: null);
+        var builder = CreateBuilder();
         using var cancellation = new CancellationTokenSource();
         var text = "original";
         builder.AddArtifact("meta/state.txt", async (output, _, token) =>
@@ -198,7 +185,7 @@ public sealed class SiteArtifactTests : IDisposable
     [InlineData(2 * 1024 * 1024)]
     public async Task PublishAsync_RegeneratesBufferedArtifacts_PreservingOnlyUnchangedOutput(int length)
     {
-        var builder = await CreateBuilderAsync([], staticPath: null);
+        var builder = CreateBuilder();
         var writes = 0;
         var original = new string('a', length);
         var text = original;
@@ -240,7 +227,7 @@ public sealed class SiteArtifactTests : IDisposable
     public async Task PublishAsync_ArtifactPathCollidingWithGeneratedPage_Throws()
     {
         var artifact = new RecordingArtifact(Path.Combine("blog", "hello-world", "index.html"));
-        var builder = await CreateBuilderAsync(artifact);
+        var builder = CreateBuilder(artifact);
 
         await using var app = builder.BuildSite();
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => app.PublishAsync(_outputDir));
@@ -256,7 +243,8 @@ public sealed class SiteArtifactTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(staticDir, "feed.xml"), "static");
 
         var artifact = new RecordingArtifact("feed.xml");
-        var builder = await CreateBuilderAsync([artifact], staticDir);
+        var builder = CreateBuilder(artifact);
+        TestSiteAssets.Bind(builder.GetSitePaths(), staticDir);
 
         await using var app = builder.BuildSite();
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => app.PublishAsync(_outputDir));
@@ -269,7 +257,7 @@ public sealed class SiteArtifactTests : IDisposable
     {
         var first = new RecordingArtifact(Path.Combine("meta", "info.txt"));
         var second = new RecordingArtifact(Path.Combine("meta", "info.txt"));
-        var builder = await CreateBuilderAsync([first, second], staticPath: null);
+        var builder = CreateBuilder(first, second);
 
         await using var app = builder.BuildSite();
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => app.PublishAsync(_outputDir));
@@ -280,8 +268,7 @@ public sealed class SiteArtifactTests : IDisposable
     [Fact]
     public async Task PublishAsync_PassesCancellationToArtifactWriter()
     {
-        var builder = await CreateBuilderAsync([],
-            staticPath: null);
+        var builder = CreateBuilder();
         using var cancellation = new CancellationTokenSource();
         var observed = false;
         builder.AddArtifact("cancel.txt", (_, _, token) =>
@@ -298,33 +285,14 @@ public sealed class SiteArtifactTests : IDisposable
         Assert.True(observed);
     }
 
-    private async Task<HostApplicationBuilder> CreateBuilderAsync(RecordingArtifact artifact)
+    private HostApplicationBuilder CreateBuilder(params RecordingArtifact[] artifacts)
     {
-        return await CreateBuilderAsync([artifact], staticPath: null);
-    }
-
-    private async Task<HostApplicationBuilder> CreateBuilderAsync(IReadOnlyList<RecordingArtifact> artifacts, string? staticPath)
-    {
-        return await CreateBuilderCoreAsync(artifacts, staticPath);
-    }
-
-    private async Task<HostApplicationBuilder> CreateBuilderCoreAsync(
-        IReadOnlyList<RecordingArtifact> artifacts,
-        string? staticPath)
-    {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")), outputPath: _outputDir);
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), staticPath ?? TestSitePaths.StaticDirectory);
+        var builder = TestSiteFactory.CreateSite(_testDir, TestSitePaths.StaticDirectory, _outputDir);
 
         builder.RegisterContent<Post>(static _ =>
         [
-            ("hello-world.md", TestArticleContents.CreatePost(
-                "hello-world",
-                "Hello World",
-                "Hello world description",
-                new DateOnly(2026, 3, 18),
-                null,
-                "Testing"), null),
+            ("hello-world.md", new("hello-world", "Hello World", "Hello world description",
+                new(2026, 3, 18, 0, 0, 0, TimeSpan.Zero), "Testing"), null),
         ]);
         TestArticleContents.MapSite(builder);
         foreach (var artifact in artifacts)
@@ -332,7 +300,6 @@ public sealed class SiteArtifactTests : IDisposable
             artifact.Register(builder);
         }
 
-        await Task.CompletedTask;
         return builder;
     }
 }

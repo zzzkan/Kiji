@@ -8,6 +8,26 @@ namespace Kiji.Hosting.Tests;
 
 public sealed class LiveReloadHubTests
 {
+    private static async Task<(WebSocket Client, WebSocket Server)> ConnectAsync(CancellationToken cancellationToken)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var client = new TcpClient();
+        await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, cancellationToken);
+        var server = await listener.AcceptTcpClientAsync(cancellationToken);
+        return (WebSocket.CreateFromStream(client.GetStream(), false, null, Timeout.InfiniteTimeSpan),
+            WebSocket.CreateFromStream(server.GetStream(), true, null, Timeout.InfiniteTimeSpan));
+    }
+
+    private static async Task<string> ReceiveAsync(WebSocket socket, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[256];
+        var message = await socket.ReceiveAsync(buffer, cancellationToken);
+        Assert.Equal(WebSocketMessageType.Text, message.MessageType);
+        Assert.True(message.EndOfMessage);
+        return Encoding.UTF8.GetString(buffer, 0, message.Count);
+    }
+
     [Fact]
     public async Task BroadcastReloadAsync_FailedAcceptanceDoesNotBlockLaterBroadcasts()
     {
@@ -24,49 +44,35 @@ public sealed class LiveReloadHubTests
     public async Task ReportDiagnosticsAsync_ReachesPagesOpenedLaterUntilCleared()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
         var hub = new LiveReloadHub();
-        List<IDisposable> connections = [];
+        List<WebSocket> clients = [];
         List<Task> handlers = [];
-        async Task<WebSocket> ConnectAsync()
+        async Task<WebSocket> OpenPageAsync()
         {
-            var client = new TcpClient();
-            connections.Add(client);
-            await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, timeout.Token);
-            var server = await listener.AcceptTcpClientAsync(timeout.Token);
-            connections.Add(server);
-            var serverSocket = WebSocket.CreateFromStream(server.GetStream(), true, null, Timeout.InfiniteTimeSpan);
-            handlers.Add(hub.HandleClientAsync(() => Task.FromResult(serverSocket), timeout.Token));
-            var clientSocket = WebSocket.CreateFromStream(client.GetStream(), false, null, Timeout.InfiniteTimeSpan);
-            connections.Add(clientSocket);
-            return clientSocket;
-        }
-        async Task<string> ReceiveAsync(WebSocket socket)
-        {
-            var buffer = new byte[256];
-            var message = await socket.ReceiveAsync(buffer, timeout.Token);
-            return Encoding.UTF8.GetString(buffer, 0, message.Count);
+            var (client, server) = await ConnectAsync(timeout.Token);
+            clients.Add(client);
+            handlers.Add(hub.HandleClientAsync(() => Task.FromResult(server), timeout.Token));
+            return client;
         }
 
         try
         {
             Assert.Equal(0, await hub.ReportDiagnosticsAsync(["Home.razor(1,1): error CS0103: x"], timeout.Token));
-            var opened = await ConnectAsync();
-            Assert.Equal("""["Home.razor(1,1): error CS0103: x"]""", await ReceiveAsync(opened));
+            var opened = await OpenPageAsync();
+            Assert.Equal("""["Home.razor(1,1): error CS0103: x"]""", await ReceiveAsync(opened, timeout.Token));
             Assert.Equal(1, await hub.ReportDiagnosticsAsync([], timeout.Token));
-            Assert.Equal("[]", await ReceiveAsync(opened));
+            Assert.Equal("[]", await ReceiveAsync(opened, timeout.Token));
 
-            var reloaded = await ConnectAsync();
+            var reloaded = await OpenPageAsync();
             Assert.Equal(0, await hub.ReportDiagnosticsAsync([], timeout.Token));
             Assert.Equal(2, await hub.BroadcastReloadAsync(timeout.Token));
-            Assert.Equal("reload", await ReceiveAsync(reloaded));
+            Assert.Equal("reload", await ReceiveAsync(reloaded, timeout.Token));
         }
         finally
         {
             await timeout.CancelAsync();
             await Task.WhenAll(handlers);
-            connections.ForEach(static connection => connection.Dispose());
+            clients.ForEach(static client => client.Dispose());
         }
     }
 
@@ -74,31 +80,21 @@ public sealed class LiveReloadHubTests
     public async Task BroadcastReloadAsync_WaitsForAcceptingClientToBeRegistered()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        using var client = new TcpClient();
-        await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, timeout.Token);
-        using var server = await listener.AcceptTcpClientAsync(timeout.Token);
-        using var clientSocket = WebSocket.CreateFromStream(client.GetStream(), false, null, Timeout.InfiniteTimeSpan);
-        using var serverSocket = WebSocket.CreateFromStream(server.GetStream(), true, null, Timeout.InfiniteTimeSpan);
+        var (client, server) = await ConnectAsync(timeout.Token);
         var hub = new LiveReloadHub();
         var accepted = new TaskCompletionSource<WebSocket>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var handling = hub.HandleClientAsync(() => accepted.Task, timeout.Token);
         var broadcast = hub.BroadcastReloadAsync(timeout.Token);
         var waitedForRegistration = !broadcast.IsCompleted;
-        accepted.SetResult(serverSocket);
+        accepted.SetResult(server);
 
         try
         {
             Assert.True(waitedForRegistration);
             Assert.Equal(1, await broadcast.WaitAsync(timeout.Token));
-            var buffer = new byte[64];
-            var message = await clientSocket.ReceiveAsync(buffer, timeout.Token);
-            Assert.Equal(WebSocketMessageType.Text, message.MessageType);
-            Assert.True(message.EndOfMessage);
-            Assert.Equal("reload", Encoding.UTF8.GetString(buffer, 0, message.Count));
-            await clientSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", timeout.Token);
+            Assert.Equal("reload", await ReceiveAsync(client, timeout.Token));
+            await client.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", timeout.Token);
             await handling.WaitAsync(timeout.Token);
             Assert.Equal(0, await hub.BroadcastReloadAsync(timeout.Token));
         }
@@ -106,6 +102,7 @@ public sealed class LiveReloadHubTests
         {
             await timeout.CancelAsync();
             await handling;
+            client.Dispose();
         }
     }
 }

@@ -7,12 +7,12 @@ namespace Kiji.Tests;
 
 public sealed class FixedPageParametersTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"KijiFixedParameters-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-fixed-parameters-").FullName;
 
     [Fact]
     public async Task FixedPage_UsesDefaultsUntilParametersAreSupplied()
     {
-        var log = new FixedParameterLog();
+        var log = new ContentRenderLog();
         var output = Path.Combine(_root, "dist", "fixed-parameters", "index.html");
         async Task PublishAsync(IEnumerable<object>? parameters = null)
         {
@@ -26,19 +26,16 @@ public sealed class FixedPageParametersTests : IDisposable
 
         await PublishAsync();
         await PublishAsync();
-        Assert.Equal(1, log.Count);
+        Assert.Equal(1, log.Counts["Default title"]);
         Assert.Contains("Default title|7|", await File.ReadAllTextAsync(output), StringComparison.Ordinal);
 
         await PublishAsync([new { Title = "Supplied" }]);
-        Assert.Equal(2, log.Count);
+        Assert.Equal(1, log.Counts["Supplied"]);
         Assert.Contains("Supplied|7|", await File.ReadAllTextAsync(output), StringComparison.Ordinal);
 
         await PublishAsync([]);
         Assert.False(File.Exists(output));
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 }

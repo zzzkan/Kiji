@@ -9,11 +9,15 @@ public sealed class ScopedNotesIndexPage : ComponentBase
     [Inject]
     public ContentCollection<ScopedNote> Notes { get; set; } = default!;
 
+    [Inject]
+    public ContentRenderLog Log { get; set; } = default!;
+
     [Parameter]
     public string Kind { get; set; } = string.Empty;
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
+        Log.Record("notes");
         builder.OpenElement(0, "ul");
         foreach (var note in Notes)
         {

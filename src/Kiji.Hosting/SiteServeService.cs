@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
 using Kiji.Diagnostics;
+using Kiji.Paths;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -7,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Kiji.Hosting;
 
 internal sealed class SiteServeService(IServiceProvider services, IHostApplicationLifetime lifetime,
-    SiteServerArguments arguments, ILoggerFactory loggerFactory) : BackgroundService
+    SiteServerArguments arguments, ResolvedSitePaths paths, ILoggerFactory loggerFactory) : BackgroundService
 {
     private readonly IServiceProvider _services = SiteServiceRegistration.RequireProvider(services);
     private ExceptionDispatchInfo? _failure;
@@ -18,7 +19,8 @@ internal sealed class SiteServeService(IServiceProvider services, IHostApplicati
         try
         {
             await lifetime.WaitForStartedAsync(cancellation.Token);
-            var (server, web) = await _services.GetRequiredService<SiteEngine>().StartDevServerAsync(arguments.Args, cancellation.Token);
+            var (server, web) = await DevServer.StartAsync(
+                _services.GetRequiredService<SiteEngine>(), paths, arguments.Args, cancellation.Token);
             await using (server)
             {
                 using var stopped = web.Lifetime.ApplicationStopping.Register(lifetime.StopApplication);

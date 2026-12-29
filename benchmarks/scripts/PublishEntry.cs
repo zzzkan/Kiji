@@ -20,20 +20,17 @@ try { await RunSiteAsync(args); }
 finally { BuildPhaseTimer.Observer = null; }
 timer.Stop();
 if (phases.Count == 0) { throw new InvalidOperationException("No build phases were reported; BuildPhaseTimer.Observer is not reached."); }
-if (!string.IsNullOrEmpty(reportPath))
+var report = new
 {
-    var report = new
-    {
-        EntryMilliseconds = timer.Elapsed.TotalMilliseconds,
-        AllocatedBytes = GC.GetTotalAllocatedBytes(precise: true) - allocated,
-        ServerGC = GCSettings.IsServerGC,
-        Runtime = Environment.Version.ToString(),
-        LogicalProcessors = Environment.ProcessorCount,
-        TopLevelPhaseMilliseconds = phases.Where(p => !p.Phase.Contains('.')).Sum(p => p.ElapsedMs),
-        Phases = phases
-    };
-    File.WriteAllText(reportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
-}
+    EntryMilliseconds = timer.Elapsed.TotalMilliseconds,
+    AllocatedBytes = GC.GetTotalAllocatedBytes(precise: true) - allocated,
+    ServerGC = GCSettings.IsServerGC,
+    Runtime = Environment.Version.ToString(),
+    LogicalProcessors = Environment.ProcessorCount,
+    TopLevelPhaseMilliseconds = phases.Where(p => !p.Phase.Contains('.')).Sum(p => p.ElapsedMs),
+    Phases = phases
+};
+File.WriteAllText(reportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
 
 static async Task RunSiteAsync(string[] args)
 {

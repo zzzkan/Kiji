@@ -6,21 +6,9 @@ namespace Kiji.Core.Tests;
 
 public sealed class PooledUtf8TextWriterTests : IDisposable
 {
-    private readonly string _testDir;
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-text-writer-").FullName;
 
-    public PooledUtf8TextWriterTests()
-    {
-        _testDir = Path.Combine(Path.GetTempPath(), $"PooledUtf8TextWriterTests_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_testDir);
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Fact]
     public void WriteToFile_MixedWrites_ProducesExactUtf8WithoutBom()

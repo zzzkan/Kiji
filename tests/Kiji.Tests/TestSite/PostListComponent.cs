@@ -17,7 +17,7 @@ public sealed class PostListComponent : ComponentBase
             builder.OpenRegion(1);
             builder.OpenElement(1, "li");
             builder.OpenElement(2, "a");
-            builder.AddAttribute(3, "href", $"/blog/{post.SlugUrlEncoded}/");
+            builder.AddAttribute(3, "href", $"/blog/{post.Slug}/");
             builder.AddContent(4, post.Title);
             builder.CloseElement();
             builder.CloseElement();

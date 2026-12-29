@@ -3,8 +3,8 @@
 A .NET static site generator: Razor components rendered with Blazor's HtmlRenderer. Site
 authors are its users; `docs/content` specifies what they can rely on.
 
-`IncrementalBuildTests` and `IncrementalEquivalenceTests` specify what an incremental build
-may reuse; read them before touching reuse, caching or anything a page reads.
+The `Incremental*Tests` classes in `tests/Kiji.Tests` specify what an incremental build may
+reuse; read them before touching reuse, caching or anything a page reads.
 
 ## Rules
 

@@ -11,8 +11,6 @@ using Kiji.Paths;
 using Kiji.Rendering;
 using Kiji.Routing;
 using Kiji.StaticAssets;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -20,49 +18,26 @@ using Microsoft.Extensions.Logging;
 
 namespace Kiji.Hosting;
 
-internal sealed class SiteEngine
+internal sealed class SiteEngine(IServiceProvider services, SiteExecutionPaths paths, ResolvedSitePaths options,
+    StaticSiteOptions siteOptions, ContentRuntime runtime, IHostEnvironment environment, IConfiguration configuration)
 {
-    private const string NotFoundOutputPath = "404.html";
-
-    private readonly ContentRuntime _runtime;
-    private readonly IHostEnvironment _environment;
-    private readonly IConfiguration _configuration;
-    private readonly IReadOnlyList<PageParameterRegistration> _pageParameters;
-    private readonly SiteArtifactRegistration[] _artifacts;
-    private readonly IReadOnlyList<Assembly> _pageAssemblies;
-    private readonly IReadOnlyCollection<Assembly> _serviceAssemblies;
-    private readonly IReadOnlyList<Assembly> _codeAssemblies;
-    private readonly Type? _defaultLayoutType;
-    private readonly Type? _notFoundComponentType;
-    private readonly ResolvedSitePaths _options;
-    private readonly PublishJitProfile? _jitProfile;
-    private ComponentRenderer? _renderer;
-
-    public SiteEngine(IServiceProvider services, SiteExecutionPaths paths, ResolvedSitePaths options,
-        StaticSiteOptions siteOptions, ContentRuntime runtime, IHostEnvironment environment, IConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        ServiceProvider = services;
-        Paths = paths;
-        _options = options;
-        _runtime = runtime;
-        _environment = environment;
-        _configuration = configuration;
-        _pageParameters = [.. services.GetServices<PageParameterRegistration>()];
-        _artifacts = [.. services.GetServices<SiteArtifactRegistration>()];
-        _pageAssemblies = [.. siteOptions.PageAssemblies];
-        _codeAssemblies = [.. siteOptions.CodeAssemblies];
-        _serviceAssemblies = services.GetService<KijiServiceProviderStamp>()?.Assemblies ?? [];
-        _defaultLayoutType = siteOptions.DefaultLayoutType;
-        _notFoundComponentType = siteOptions.NotFoundComponentType;
-        ContentRoots = services.GetRequiredService<ContentPath>().Roots;
-        _jitProfile = services.GetService<PublishJitProfile>();
-    }
+    private readonly ContentRuntime _runtime = runtime;
+    private readonly IHostEnvironment _environment = environment;
+    private readonly IConfiguration _configuration = configuration;
+    private readonly SiteArtifactRegistration[] _artifacts = [.. services.GetServices<SiteArtifactRegistration>()];
+    private readonly Assembly[] _codeAssemblies =
+        [.. siteOptions.PageAssemblies, .. services.GetRequiredService<KijiServiceProviderStamp>().Assemblies];
+    private readonly Type? _defaultLayoutType = siteOptions.DefaultLayoutType;
+    private readonly ResolvedSitePaths _options = options;
+    private readonly PublishJitProfile? _jitProfile = services.GetService<PublishJitProfile>();
+    private readonly ComponentRenderer _renderer = new(services);
+    private readonly SiteSnapshotFactory _snapshots = new(services, siteOptions);
+    private AssetResources _assetResources = AssetResources.Empty;
 
     internal SiteInfo SiteInfo => ServiceProvider.GetRequiredService<SiteInfo>();
-    internal SiteExecutionPaths Paths { get; }
-    internal string[] ContentRoots { get; }
-    internal IServiceProvider ServiceProvider { get; }
+    internal SiteExecutionPaths Paths { get; } = paths;
+    internal string[] ContentRoots { get; } = services.GetRequiredService<ContentPath>().Roots;
+    internal IServiceProvider ServiceProvider { get; } = services;
     private ILogger BuildLogger => field ??= ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(BuildLoggerExtensions.CategoryName);
 
     internal async Task PublishAsync(CancellationToken cancellationToken = default)
@@ -71,13 +46,12 @@ internal sealed class SiteEngine
 
         await using var cacheLease = await CacheLease.AcquireAsync(Paths.ResolveCachePath(), cancellationToken);
         var options = _options;
-        ImageArtifactProcessor.ClearWork(Paths.ResolveImageWorkPath(options));
+        ImageArtifactProcessor.ClearWork(options.ImageWorkDirectory);
         cancellationToken.ThrowIfCancellationRequested();
-        Assembly[] codeAssemblies = [.. _pageAssemblies, .. _serviceAssemblies, .. _codeAssemblies];
-        var codeIdentity = Task.Run(() => CodeIdentity.Collect(codeAssemblies), CancellationToken.None);
-        var cachePath = Paths.ResolveCachePath();
-        var previousManifest = Task.Run(() => IncrementalBuildPlanner.LoadManifest(cachePath, cancellationToken), CancellationToken.None);
-        var baseUrl = options.AssetManifestPath is null ? null : SiteInfo.BaseUrl;
+        var codeIdentity = Task.Run(() => CodeIdentity.Collect(_codeAssemblies), CancellationToken.None);
+        var cache = new BuildCache(Paths.ResolveCachePath(), options.ImageWorkDirectory);
+        var previousManifest = Task.Run(() => cache.LoadManifest(cancellationToken), CancellationToken.None);
+        var baseUrl = SiteInfo.BaseUrl;
         var assetsLoaded = Task.Run(() =>
         {
             var manifest = options.AssetManifestPath is null ? new StaticAssetManifest { Assets = [] }
@@ -102,63 +76,62 @@ internal sealed class SiteEngine
         var assetManifest = await assetsLoaded;
         UseAssetResources(assetManifest.Resources);
         var assets = assetManifest.Assets;
-        var renderer = GetRenderer();
 
-        var reservedPaths = CreateReservedArtifactPaths(options, snapshot, assets);
+        var reservedPaths = ReservePageAndStaticFilePaths(options, snapshot, assets);
         var artifactPaths = ReserveArtifactPaths(options, reservedPaths);
         phases.Mark(BuildPhaseTimer.Snapshot);
 
+        var site = SiteInfo;
+        var imageProcessor = ServiceProvider.GetRequiredService<IImageProcessor>();
+        var oldManifest = await previousManifest;
+        var outputTree = OutputTree.Open(options, oldManifest, reservedPaths, BuildLogger);
         var planner = new IncrementalBuildPlanner(
-            options,
             Paths.ProjectDirectory,
-            Paths.ResolveCachePath(),
-            SiteInfo,
+            options.ImageCacheDirectory,
+            outputTree,
+            cache,
+            site,
             _environment.EnvironmentName,
             _configuration,
-            _runtime.Files, _runtime.Dependencies,
-            ServiceProvider.GetRequiredService<IImageProcessor>(), assetManifest.Resources, BuildLogger,
-            _runtime.ResolveItem, ServiceProvider.GetRequiredService<ContentPath>());
-        var oldManifest = await previousManifest;
-        planner.PrepareOutput(oldManifest, reservedPaths.Keys);
-        planner.RemoveBlockingOutputs(oldManifest, reservedPaths);
+            _runtime,
+            imageProcessor,
+            assetManifest.Resources,
+            ServiceProvider.GetRequiredService<ContentPath>());
         phases.Mark(BuildPhaseTimer.Clean);
 
         var artifactContext = _artifacts.Length == 0 ? null : CreateOutputContext(snapshot);
         using var artifactCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var pagesRendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var independentArtifacts = WriteArtifactsAsync(artifactPaths, artifactContext, independentOfPages: true,
-            artifactCancellation.Token, pagesRendered.Task);
+            pagesRendered.Task, artifactCancellation.Token);
 
+        IReadOnlyList<string> codeDependencies;
         IncrementalBuildPlan plan;
         IReadOnlyList<string> staticFiles;
         IReadOnlyList<RenderedPage> rendered;
         var recorders = new ConcurrentDictionary<string, BuildDependencyRecorder>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            plan = await planner.CreatePlanAsync(snapshot.Pages, codeAssemblies, oldManifest, cancellationToken);
-            await ((Task)codeIdentity).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            codeDependencies = await codeIdentity;
+            plan = await planner.CreatePlanAsync(snapshot.Pages, codeDependencies, oldManifest, cancellationToken);
             phases.Mark(BuildPhaseTimer.Plan);
 
-            staticFiles = await planner.SyncStaticFilesAsync(assets);
+            staticFiles = await outputTree.SyncStaticFilesAsync(assets);
             phases.Mark(BuildPhaseTimer.Static);
 
             rendered = await StaticSiteGenerator.RenderPagesAsync(
-                options,
+                outputTree,
                 plan.PagesToRender,
                 (request, output, ct) =>
                 {
                     var recorder = recorders.GetOrAdd(request.OutputRelativePath, static _ => new BuildDependencyRecorder());
-                    return RenderPageAsync(renderer, request, output, recorder, ct);
+                    return RenderPageAsync(request, output, recorder, ct);
                 },
-                plan.OldManifest?.Pages.ToDictionary(
-                    static page => page.OutputRelativePath,
-                    StringComparer.OrdinalIgnoreCase),
-                cancellationToken,
-                planner.OutputStampsValid,
+                plan.PreviousPages,
                 BuildLogger,
-                planner.OutputDirectoryCreated);
+                cancellationToken);
             phases.Mark(BuildPhaseTimer.Render);
-            _jitProfile?.Stop(PublishJitProfile.CodeIdentity(plan.CodeDependencies), rendered.Count, publishCompleted: false);
+            _jitProfile?.Stop(PublishJitProfile.CodeIdentity(codeDependencies), rendered.Count, publishCompleted: false);
         }
         catch
         {
@@ -178,19 +151,14 @@ internal sealed class SiteEngine
             Parallel.For(0, rendered.Count, index =>
             {
                 var page = rendered[index];
-                renderedEntries[index] = planner.CreatePageEntry(
-                    page.Request,
-                    page.OutputHash,
-                    recorders[page.Request.OutputRelativePath],
-                    page.Html,
-                    page.Stamp);
+                renderedEntries[index] = planner.CreatePageEntry(page, recorders[page.Request.OutputRelativePath]);
             });
             return renderedEntries;
         }, CancellationToken.None);
         try
         {
             await independentArtifacts;
-            await WriteArtifactsAsync(artifactPaths, artifactContext, independentOfPages: false, cancellationToken);
+            await WriteArtifactsAsync(artifactPaths, artifactContext, independentOfPages: false, pagesRendered.Task, cancellationToken);
         }
         catch
         {
@@ -201,6 +169,7 @@ internal sealed class SiteEngine
         phases.Mark(BuildPhaseTimer.Artifacts);
 
         BuildManifest manifest;
+        bool stampsChanged;
         try
         {
             var renderedEntries = await entries;
@@ -216,21 +185,22 @@ internal sealed class SiteEngine
             {
                 SchemaVersion = BuildManifest.CurrentSchemaVersion,
                 OptionsHash = plan.OptionsHash,
-                CodeDependencies = plan.CodeDependencies,
+                CodeDependencies = codeDependencies,
+                OutputDirectoryHash = outputTree.Identity,
                 Pages = pageEntries,
                 StaticFiles = staticFiles,
                 Artifacts = artifacts,
             };
 
-            planner.ReconcileOutputs(manifest);
+            stampsChanged = outputTree.Reconcile(manifest);
         }
         finally { await verification; }
         phases.Mark(BuildPhaseTimer.Reconcile);
 
-        planner.SaveManifest(manifest, plan.OldManifest, cancellationToken);
+        cache.SaveManifest(manifest, oldManifest, stampsChanged, outputTree.Root, cancellationToken);
         if (_jitProfile is not null)
         {
-            _jitProfile.Stop(PublishJitProfile.CodeIdentity(plan.CodeDependencies), rendered.Count, publishCompleted: true);
+            _jitProfile.Stop(PublishJitProfile.CodeIdentity(codeDependencies), rendered.Count, publishCompleted: true);
             await _jitProfile.SaveAsync(Paths.ResolveKijiPath());
         }
         phases.Mark(BuildPhaseTimer.Manifest);
@@ -239,187 +209,19 @@ internal sealed class SiteEngine
         BuildLogger.PagesGenerated(written, plan.CarriedPages.Count, rendered.Count - written, stopwatch.ElapsedMilliseconds);
     }
 
-    internal async Task<(DevServer DevServer, WebApplication WebApplication)> StartDevServerAsync(
-        string[] args,
-        CancellationToken cancellationToken,
-        DevServerStatusReporter? reporter = null, TextWriter? statusOutput = null, bool? isOutputRedirected = null)
-    {
-        _ = SiteInfo;
-        var options = _options;
-        OutputPathValidator.ValidateInputs(options.OutputDirectory, ContentRoots);
-
-        var devServer = DevServer.Create(this, args, reporter, statusOutput, isOutputRedirected);
-        try
-        {
-            var web = await devServer.StartAsync(options, cancellationToken);
-            return (devServer, web);
-        }
-        catch
-        {
-            await devServer.DisposeAsync();
-            throw;
-        }
-    }
-
     internal async Task<string> RenderPageAsync(PageRenderRequest request, CancellationToken cancellationToken,
         SharedRenderLifetime? sharedRenders = null)
     {
         using var output = new StringWriter();
-        await RenderPageAsync(GetRenderer(), request, output, dependencies: null, cancellationToken, sharedRenders);
+        await RenderPageAsync(request, output, dependencies: null, cancellationToken, sharedRenders);
         return output.ToString();
     }
 
     internal void InvalidateContent() => _runtime.Invalidate();
 
-    internal SiteSnapshot CreateSnapshot()
-    {
-        var snapshotPhases = new BuildPhaseTimer();
-        var scanned = new List<PageDiscovery.DiscoveredPage>();
-        foreach (var assembly in _pageAssemblies)
-        {
-            scanned.AddRange(PageDiscovery.FromAssembly(assembly));
-        }
-
-        var parameterRoutes = _pageParameters.Select(static registration => registration.ComponentType)
-            .Distinct().ToDictionary(static type => type, FindParameterRoutes);
-        var scannedTypes = scanned.Select(static page => page.ComponentType).ToHashSet();
-        scanned.AddRange(parameterRoutes.Keys.Where(type => !scannedTypes.Contains(type)).SelectMany(PageDiscovery.FromType));
-
-        var discovered = PageDiscovery.EnsureUniqueRoutes(ApplyNotFoundOverride(scanned));
-
-        snapshotPhases.Mark(BuildPhaseTimer.Discovery);
-
-        var pageParameters = new Dictionary<string, List<IReadOnlyDictionary<string, object?>>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var registration in _pageParameters)
-        {
-            var routes = parameterRoutes[registration.ComponentType];
-            IReadOnlyList<IReadOnlyDictionary<string, object?>> entries =
-                [.. registration.Parameters(ServiceProvider).Select(ConvertParameters)];
-            snapshotPhases.Mark(BuildPhaseTimer.RouteEntries);
-            ValidateRouteEntries(registration.ComponentType, routes, entries);
-            snapshotPhases.Mark(BuildPhaseTimer.RouteValidation);
-
-            foreach (var route in routes)
-            {
-                if (!pageParameters.TryGetValue(route.SourceIdentifier, out var combined))
-                {
-                    pageParameters.Add(route.SourceIdentifier, combined = []);
-                }
-                combined.AddRange(entries);
-            }
-        }
-
-        snapshotPhases.Mark(BuildPhaseTimer.Routes);
-
-        var plannedPages = StaticPagePlanner.PlanPages(
-            discovered,
-            pageParameters);
-
-        var requests = plannedPages
-            .Select(request => request with { RootParameters = CreateRootParameters(request) })
-            .ToList();
-
-        snapshotPhases.Mark(BuildPhaseTimer.Planning);
-
-        return new SiteSnapshot(requests);
-    }
-
-    private IReadOnlyList<PageDiscovery.DiscoveredPage> FindParameterRoutes(Type componentType)
-    {
-        ValidatePageAssembly(componentType);
-        var pages = PageDiscovery.FromType(componentType);
-        if (pages.Count == 0)
-        {
-            throw new InvalidOperationException(
-                $"Page component '{componentType.FullName}' does not declare a '@page' route template.");
-        }
-        var parameterized = pages.Where(static page => page.PageDefinition.IsDynamic).ToArray();
-        return parameterized.Length > 0 ? parameterized : pages;
-    }
-
-    private void ValidatePageAssembly(Type componentType)
-    {
-        if (!_pageAssemblies.Contains(componentType.Assembly))
-        {
-            throw new InvalidOperationException(
-                $"Page component '{componentType.FullName}' belongs to an unregistered assembly. Call AddPageAssembly(typeof({componentType.Name}).Assembly) before building the site.");
-        }
-    }
-
-    private static void ValidateRouteEntries(
-        Type componentType,
-        IReadOnlyList<PageDiscovery.DiscoveredPage> routes,
-        IReadOnlyList<IReadOnlyDictionary<string, object?>> entries)
-    {
-        var declaredParameters = PageDiscovery.Parameters(componentType);
-        var routeList = string.Join(", ", routes.Select(static route => $"'{route.SourceIdentifier}'"));
-
-        foreach (var entry in entries)
-        {
-            foreach (var route in routes)
-            {
-                var missing = route.PageDefinition.ParameterNames
-                    .Where(name => !entry.ContainsKey(name))
-                    .OrderBy(static name => name, StringComparer.Ordinal)
-                    .ToArray();
-                if (missing.Length > 0)
-                {
-                    throw new InvalidOperationException(
-                        $"Page parameters for '{componentType.FullName}' did not supply required route values for '{route.SourceIdentifier}': {string.Join(", ", missing.Select(static name => $"'{name}'"))}.");
-                }
-            }
-
-            foreach (var (name, value) in entry)
-            {
-                if (!declaredParameters.TryGetValue(name, out var property))
-                {
-                    throw new InvalidOperationException(
-                        $"Page parameters for '{componentType.FullName}' ({routeList}) supplied '{name}', which is not a declared '[Parameter]' property.");
-                }
-                if (!property.IsWritable)
-                {
-                    throw new InvalidOperationException(
-                        $"Page parameters for '{componentType.FullName}' ({routeList}) supplied parameter '{name}', which must have a public setter and cannot be an indexer.");
-                }
-                var type = property.PropertyType;
-                var compatible = value is null
-                    ? !type.IsValueType || Nullable.GetUnderlyingType(type) is not null
-                    : type.IsInstanceOfType(value);
-                if (!compatible)
-                {
-                    throw new InvalidOperationException(
-                        $"Page parameters for '{componentType.FullName}' ({routeList}) supplied parameter '{name}': expected '{type.FullName}', actual '{value?.GetType().FullName ?? "null"}'. Implicit parameter conversions are not supported.");
-                }
-            }
-        }
-    }
-
-    private IReadOnlyList<PageDiscovery.DiscoveredPage> ApplyNotFoundOverride(
-        IReadOnlyList<PageDiscovery.DiscoveredPage> discovered)
-    {
-        if (_notFoundComponentType is null)
-        {
-            return discovered;
-        }
-
-        ValidatePageAssembly(_notFoundComponentType);
-        var candidates = PageDiscovery.FromType(_notFoundComponentType);
-        if (candidates.Count > 1)
-        {
-            throw new InvalidOperationException(
-                $"Not-found component '{_notFoundComponentType.FullName}' can declare at most one '@page' route template.");
-        }
-        var overridden = StaticPageDefinition.Create(
-            "/404.html",
-            routePathOverride: "/404.html",
-            outputRelativePathOverride: NotFoundOutputPath);
-
-        return [.. discovered.Where(page => page.ComponentType != _notFoundComponentType),
-            new PageDiscovery.DiscoveredPage(overridden.SourceIdentifier, _notFoundComponentType, overridden)];
-    }
+    internal SiteSnapshot CreateSnapshot() => _snapshots.Create();
 
     private async Task RenderPageAsync(
-        ComponentRenderer renderer,
         PageRenderRequest request,
         TextWriter output,
         BuildDependencyRecorder? dependencies,
@@ -439,12 +241,17 @@ internal sealed class SiteEngine
             }
         }
 
-        PageRenderContext.SetCurrent(CreatePageRenderContext(request, dependencies, sharedRenders, cancellationToken));
+        PageRenderContext.SetCurrent(new PageRenderContext
+        {
+            RoutePath = request.RoutePath,
+            Dependencies = dependencies,
+            CancellationToken = cancellationToken,
+            SharedRenders = sharedRenders,
+            Assets = _assetResources,
+        });
         try
         {
-            await renderer.RenderComponentToAsync<KijiRoot>(
-                output,
-                request.RootParameters ?? CreateRootParameters(request));
+            await _renderer.RenderComponentToAsync<KijiRoot>(output, CreateRootParameters(request));
             cancellationToken.ThrowIfCancellationRequested();
         }
         finally
@@ -452,21 +259,6 @@ internal sealed class SiteEngine
             PageRenderContext.SetCurrent(null);
         }
     }
-
-    private PageRenderContext CreatePageRenderContext(PageRenderRequest request, BuildDependencyRecorder? dependencies,
-        SharedRenderLifetime? sharedRenders, CancellationToken cancellationToken)
-    {
-        return new PageRenderContext
-        {
-            RoutePath = request.RoutePath,
-            Dependencies = dependencies,
-            CancellationToken = cancellationToken,
-            SharedRenders = sharedRenders,
-            Assets = _assetResources,
-        };
-    }
-
-    private AssetResources _assetResources = AssetResources.Empty;
 
     internal void UseAssetResources(AssetResources resources) => _assetResources = resources;
 
@@ -485,7 +277,7 @@ internal sealed class SiteEngine
         return new SiteOutputContext(
             SiteInfo,
             [.. snapshot.Pages
-                .Where(static page => !string.Equals(page.OutputRelativePath, NotFoundOutputPath, StringComparison.OrdinalIgnoreCase))
+                .Where(static page => !string.Equals(page.OutputRelativePath, StaticPageDefinition.NotFoundOutputPath, StringComparison.OrdinalIgnoreCase))
                 .Select(static page => new SitePageInfo(page.RoutePath.TrimStart('/'), page.OutputRelativePath))],
             ServiceProvider);
     }
@@ -520,7 +312,7 @@ internal sealed class SiteEngine
     }
 
     private async Task WriteArtifactsAsync(string[] paths, SiteOutputContext? context, bool independentOfPages,
-        CancellationToken cancellationToken, Task? pagesRendered = null)
+        Task pagesRendered, CancellationToken cancellationToken)
     {
         for (var i = 0; i < _artifacts.Length; i++)
         {
@@ -536,12 +328,12 @@ internal sealed class SiteEngine
             }
 
             var fullPath = paths[i];
-            await artifact.WriteFileAsync(fullPath, context!, cancellationToken, pagesRendered);
+            await artifact.WriteFileAsync(fullPath, context!, pagesRendered, cancellationToken);
             BuildLogger.ArtifactGenerated(fullPath);
         }
     }
 
-    private static Dictionary<string, string> CreateReservedArtifactPaths(ResolvedSitePaths options, SiteSnapshot snapshot, IReadOnlyList<StaticAsset> assets)
+    private static Dictionary<string, string> ReservePageAndStaticFilePaths(ResolvedSitePaths options, SiteSnapshot snapshot, IReadOnlyList<StaticAsset> assets)
     {
         var reservedPaths = snapshot.Pages.ToDictionary(
             page => PathContainment.ResolveUnderRoot(
@@ -558,23 +350,13 @@ internal sealed class SiteEngine
                 options.OutputDirectory,
                 relativePath,
                 "Static file output path");
-            if (reservedPaths.TryGetValue(outputPath, out var existing) && existing == "a generated page output path")
+            if (!reservedPaths.TryAdd(outputPath, "a static file output path"))
             {
                 throw new InvalidOperationException(
                     $"Static file '{relativePath}' collides with a generated page output path. Rename the static file or change the page route.");
             }
-            reservedPaths[outputPath] = "a static file output path";
         }
 
         return reservedPaths;
     }
-
-    private static IReadOnlyDictionary<string, object?> ConvertParameters(object values)
-    {
-        ArgumentNullException.ThrowIfNull(values);
-        return new RouteValueDictionary(values)
-            .ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.OrdinalIgnoreCase);
-    }
-
-    private ComponentRenderer GetRenderer() => _renderer ??= new ComponentRenderer(ServiceProvider);
 }

@@ -8,7 +8,7 @@ namespace Kiji.Tests;
 
 public sealed class ContentCacheTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "kiji-content-cache-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-content-cache-").FullName;
 
     [Fact]
     public async Task CustomDataDigests_InvalidateOnlyReaders()
@@ -47,26 +47,20 @@ public sealed class ContentCacheTests : IDisposable
         await site.PublishAsync("dist");
         Assert.Equal(2, uncached);
         Assert.Equal(1, cached);
-        var manifest = System.Text.Json.JsonSerializer.Deserialize(
-            await File.ReadAllBytesAsync(Path.Combine(_root, ".kiji", "cache", "manifest.json")),
-            BuildManifestJsonContext.Default.BuildManifest)!;
+        var manifest = await TestManifest.ReadAsync(_root);
         Assert.Equal(0, manifest.Pages.Single(page => page.RoutePath == "/cache/one/").HtmlLength);
         Assert.True(manifest.Pages.Single(page => page.RoutePath == "/cache/two/").HtmlLength > 0);
     }
 
     private TestSiteHost CreateSite(Func<IReadOnlyList<(string Id, CacheItem Item, string? Digest)>> load)
     {
-        Directory.CreateDirectory(_root);
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root));
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        builder.RegisterContent<CacheItem>(_ => load(), "data");
+        builder.RegisterContent<CacheItem>(_ => load());
         builder.AddPageParameters<CacheItemPage>(services => services.GetRequiredService<ContentCollection<CacheItem>>()
             .Select((_, index) => new { Id = index == 0 ? "one" : "two" }));
         return builder.BuildSite();
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 }

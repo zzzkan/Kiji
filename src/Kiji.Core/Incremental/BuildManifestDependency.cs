@@ -6,4 +6,6 @@ internal sealed record BuildManifestDependency(
     string Fingerprint)
 {
     internal const string FileKind = "file";
+    internal const string ValueKind = "value";
+    internal const string AssetsKind = "assets";
 }

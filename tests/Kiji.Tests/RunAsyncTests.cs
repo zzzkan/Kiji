@@ -12,27 +12,16 @@ namespace Kiji.Tests;
 
 public sealed class RunAsyncTests : IDisposable
 {
-    private readonly string _testDir = Path.Combine(Path.GetTempPath(), $"kiji-run-{Guid.NewGuid():N}");
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-run-").FullName;
     private string OutputDir => Path.Combine(_testDir, "publish");
 
     public RunAsyncTests()
     {
-        Directory.CreateDirectory(Path.Combine(_testDir, "content"));
         Directory.CreateDirectory(Path.Combine(_testDir, "static"));
         File.WriteAllText(Path.Combine(_testDir, "static", "keep.css"), "body{}");
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir)) { Directory.Delete(_testDir, recursive: true); }
-    }
-
-    [Fact]
-    public async Task Publish_SucceedsThroughStandardRunAsync()
-    {
-        await CreateBuilder(OutputDir).Build().RunAsync().WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.True(File.Exists(Path.Combine(OutputDir, "index.html")));
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Fact]
     public async Task Publish_StartsAfterUserHostedServicesStart()
@@ -157,16 +146,17 @@ public sealed class RunAsyncTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData(42)]
-    [InlineData(true)]
-    public void InvalidOutputMetadata_DoesNotSelectPublishMode(object? value)
+    [InlineData(null, typeof(SiteServeService))]
+    [InlineData(42, typeof(SiteServeService))]
+    [InlineData(true, typeof(SiteServeService))]
+    [InlineData("dist", typeof(SitePublishService))]
+    public void OutputMetadata_SelectsPublishModeOnlyForAPath(object? value, Type expectedService)
     {
         var metadata = SiteRuntimeMetadata.Read(name => name == "Kiji.OutputPath" ? value : null);
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir), metadata);
         using var host = builder.Build();
 
-        Assert.False(host.Services.GetRequiredService<SiteRunSettings>().Publishing);
+        Assert.IsType(expectedService, Assert.Single(host.Services.GetServices<IHostedService>()));
     }
 
     [Theory]
@@ -280,12 +270,9 @@ public sealed class RunAsyncTests : IDisposable
 
     private sealed class ScopedDependency;
 
-    private HostApplicationBuilder CreateBuilder(string? outputPath, IConfiguration? hostConfiguration = null)
+    private HostApplicationBuilder CreateBuilder(string outputPath, IConfiguration? hostConfiguration = null)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")),
-            runtimeMetadata: new SiteRuntimeMetadata(OutputPath: outputPath), hostConfiguration: hostConfiguration);
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(_testDir, "static"));
+        var builder = TestSiteFactory.CreateSite(_testDir, Path.Combine(_testDir, "static"), outputPath, hostConfiguration: hostConfiguration);
         builder.RegisterContent<Post>(static _ => []);
         TestArticleContents.MapSite(builder);
         return builder;

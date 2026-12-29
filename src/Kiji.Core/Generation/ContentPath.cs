@@ -3,8 +3,8 @@ namespace Kiji.Generation;
 
 internal sealed class ContentPath(IEnumerable<string> roots)
 {
-    internal string[] Roots { get; } = [.. roots.Select(path => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)))
-        .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)];
+    internal string[] Roots { get; } = [.. roots.Select(PathContainment.Normalize)
+        .Distinct(PathContainment.Comparer)];
 
     internal static string? GetRelativePath(string root, string path) =>
         PathContainment.Contains(root, Path.GetFullPath(path))

@@ -9,4 +9,4 @@ public sealed record BenchReport(
     bool ServerGc,
     IReadOnlyList<RunResult> Runs,
     double MedianElapsedMs,
-    RunResult? MutationRun = null);
+    RunResult MutationRun);

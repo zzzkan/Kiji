@@ -10,13 +10,13 @@ internal sealed record SiteArtifactRegistration(
     bool PreserveUnchangedOutput = false,
     bool IndependentOfPages = false)
 {
-    internal async Task WriteFileAsync(string path, SiteOutputContext context, CancellationToken cancellationToken,
-        Task? pagesRendered = null)
+    internal async Task WriteFileAsync(string path, SiteOutputContext context, Task pagesRendered,
+        CancellationToken cancellationToken)
     {
         var directory = Path.GetDirectoryName(path)!;
         if (!PreserveUnchangedOutput)
         {
-            if (pagesRendered is not null) { await pagesRendered; }
+            await pagesRendered;
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
             var output = OpenOutput(temporary, FileMode.CreateNew);
@@ -44,7 +44,7 @@ internal sealed record SiteArtifactRegistration(
             await WriteAsync(hashing, context, cancellationToken);
             await hashing.FlushFinalBlockAsync(cancellationToken);
         }
-        if (pagesRendered is not null) { await pagesRendered; }
+        await pagesRendered;
         if (BuildFingerprint.HashFile(path) == Convert.ToHexStringLower(hash.Hash!)) { return; }
 
         Directory.CreateDirectory(directory);

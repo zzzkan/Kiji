@@ -29,9 +29,7 @@ public sealed class NamespaceOwnershipAnalyzer : DiagnosticAnalyzer
     private static void AnalyzePackage(CompilationAnalysisContext context)
     {
         var package = context.Compilation.Assembly;
-        if (package.Name != "Kiji"
-            || !context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.KijiPublicApi", out var publicApi)
-            || publicApi != "true") { return; }
+        if (package.Name != "Kiji" || !context.Options.IsPublicApi()) { return; }
 
         var owners = new Dictionary<string, string>(StringComparer.Ordinal);
         var assemblies = context.Compilation.References.Select(context.Compilation.GetAssemblyOrModuleSymbol)

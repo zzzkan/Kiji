@@ -40,8 +40,7 @@ public sealed class CommentAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeDocumentation(SemanticModelAnalysisContext context)
     {
-        var publicApi = context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.KijiPublicApi", out var value)
-            && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+        var publicApi = context.Options.IsPublicApi();
         foreach (var trivia in DocumentationComments(context.SemanticModel.SyntaxTree.GetRoot(context.CancellationToken)))
         {
             var owner = trivia.Token.Parent?.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().FirstOrDefault();

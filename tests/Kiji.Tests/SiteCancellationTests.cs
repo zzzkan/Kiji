@@ -1,6 +1,5 @@
 using Kiji.Images;
 using Kiji.Markdown;
-using Kiji.Paths;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -8,7 +7,7 @@ namespace Kiji.Tests;
 
 public sealed class SiteCancellationTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-cancellation-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-cancellation-").FullName;
 
     [Fact]
     public async Task RunAsync_CancelsMarkdownProcessor_PreservesSuccessfulCache_AndCanRecover()
@@ -39,7 +38,7 @@ public sealed class SiteCancellationTests : IDisposable
                 await release.Task.WaitAsync(token);
             },
         };
-        var running = CreateApp(processor, runtimeMetadata: new SiteRuntimeMetadata(OutputPath: output));
+        var running = CreateApp(processor);
         var run = running.Host.RunAsync(cancellation.Token);
         try
         {
@@ -78,18 +77,13 @@ public sealed class SiteCancellationTests : IDisposable
             },
         };
         await using var app = CreateApp(processor, serve: true);
-        var (server, web) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-        await using (server)
-        {
-            using var client = new HttpClient { BaseAddress = new Uri(web.Urls.First()) };
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            var request = client.GetStringAsync("/md/post/", timeout.Token);
-            await started.Task.WaitAsync(timeout.Token);
-            await server.ReloadAfterCodeUpdateAsync().WaitAsync(timeout.Token);
-            Assert.Contains("<img ", await request, StringComparison.Ordinal);
-            Assert.Equal(2, calls);
-            await web.StopAsync();
-        }
+        await using var served = await app.ServeAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var request = served.Client.GetStringAsync("/md/post/", timeout.Token);
+        await started.Task.WaitAsync(timeout.Token);
+        await served.Server.ReloadAfterCodeUpdateAsync().WaitAsync(timeout.Token);
+        Assert.Contains("<img ", await request, StringComparison.Ordinal);
+        Assert.Equal(2, calls);
     }
 
     [Theory]
@@ -152,15 +146,13 @@ public sealed class SiteCancellationTests : IDisposable
         }
     }
 
-    private TestSiteHost CreateApp(TrackingImageProcessor processor, SiteRuntimeMetadata? runtimeMetadata = null, bool serve = false)
+    private TestSiteHost CreateApp(TrackingImageProcessor processor, bool serve = false)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root, Path.Combine(_root, "obj", "site")), runtimeMetadata ?? new SiteRuntimeMetadata(OutputPath: serve ? null : "dist"));
+        var builder = TestSiteFactory.CreateSite(_root, Path.Combine(_root, "wwwroot"), serve ? null : "dist");
         builder.UseSiteInfo(new SiteInfo { Name = "Cancellation", BaseUrl = new Uri("https://example.test/") });
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(_root, "wwwroot"));
         builder.Services.AddSingleton<IImageProcessor>(_ => processor);
         builder.AddMarkdownContent<FrontMatter>();
-        builder.AddPageParameters<MarkdownPostTestPage>(provider => provider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(post => new { Slug = "post", ContentKey = post.Id }));
+        builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
         return builder.BuildSite();
     }
 

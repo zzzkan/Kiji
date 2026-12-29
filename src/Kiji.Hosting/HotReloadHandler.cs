@@ -13,7 +13,7 @@ internal static class HotReloadHandler
     {
         _ = updatedTypes;
         PageDiscovery.ClearCache();
-        PageView.ClearCache();
+        KijiRoot.ClearCache();
     }
 
     internal static void UpdateApplication(Type[]? updatedTypes)

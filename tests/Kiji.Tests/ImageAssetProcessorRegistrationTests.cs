@@ -10,7 +10,7 @@ namespace Kiji.Tests;
 
 public sealed class ImageAssetProcessorRegistrationTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-image-service-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-image-service-").FullName;
 
     [Theory]
     [InlineData(false)]
@@ -27,8 +27,7 @@ public sealed class ImageAssetProcessorRegistrationTests : IDisposable
         else { builder.Services.AddSingleton<IImageProcessor>(_ => processor); }
         builder.Services.AddKeyedScoped<IImageProcessor>("other", (_, _) => throw new InvalidOperationException("Keyed factory must not run."));
         builder.AddMarkdownContent<FrontMatter>();
-        builder.AddPageParameters<MarkdownPostTestPage>(provider => provider.GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
+        builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
         await using (var app = builder.BuildSite())
         {
             var output = Path.Combine(_root, "dist");
@@ -74,7 +73,7 @@ public sealed class ImageAssetProcessorRegistrationTests : IDisposable
     [Fact]
     public async Task InvalidSettings_FailWhenTheSiteStartsBeforeAnyOutput()
     {
-        var builder = CreateBuilder(output: "dist");
+        var builder = CreateBuilder();
         builder.Services.Configure<ImageProcessorOptions>(static options => options.Quality = 101);
         var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => builder.Build().RunAsync(CancellationToken.None));
 
@@ -82,19 +81,12 @@ public sealed class ImageAssetProcessorRegistrationTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_root, "dist")));
     }
 
-    private HostApplicationBuilder CreateBuilder(string? output = "dist")
+    private HostApplicationBuilder CreateBuilder()
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root),
-            runtimeMetadata: new SiteRuntimeMetadata(OutputPath: output));
+        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_root));
         builder.UseSiteInfo(new SiteInfo { Name = "Images", BaseUrl = new Uri("https://example.test/") });
         return builder;
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root))
-        {
-            Directory.Delete(_root, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 }

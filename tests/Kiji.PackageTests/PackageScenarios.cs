@@ -336,7 +336,7 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
 
         await GitAsync(".", "-c", "core.autocrlf=false", "clone", "--quiet", "--local", "Repository", "Clone");
         await GitAsync("Clone", "remote", "set-url", "origin", "https://github.com/example/kiji-cache-fixture.git");
-        CopyDirectory(fixture.WorkPath("Repository/site/.kiji"), fixture.WorkPath("Clone/site/.kiji"));
+        fixture.CopyProject("Repository/site/.kiji", "Clone/site/.kiji");
         Assert.Equal(0, Rendered(await PublishPortableAsync("Clone/site", ci)));
         Assert.Equal(PublishedFiles("Repository/site"), PublishedFiles("Clone/site"));
 
@@ -444,12 +444,7 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     public Task Watch_ReloadsChanges_AndShowsCompilationErrors(string sdk)
     {
         Assert.SkipWhen(OperatingSystem.IsMacOS(), "dotnet watch stalls GitHub's macOS runners; see the README.");
-        return WatchScenarioAsync(sdk);
-    }
-
-    private Task WatchScenarioAsync(string sdk) => fixture.ScenarioAsync(async () =>
-    {
-        await fixture.WatchAsync(async client =>
+        return fixture.ScenarioAsync(() => fixture.WatchAsync(async client =>
         {
             var html = await client.GetStringAsync("/kiji/");
             Assert.Contains("/kiji/_kiji/livereload.js", html, StringComparison.Ordinal);
@@ -503,8 +498,8 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
                 else { cleared = message == "[]"; }
             }
             Assert.Contains("Fixed Razor", await client.GetStringAsync("/kiji/"), StringComparison.Ordinal);
-        });
-    }, sdk, nameof(Watch_ReloadsChanges_AndShowsCompilationErrors));
+        }), sdk);
+    }
 
     [Fact]
     public async Task Cleanup_WaitsForFileLockRelease()
@@ -573,16 +568,6 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     }
 
     private Task<string> GitAsync(string directory, params string[] arguments) => RunningCommand.RunProgramAsync("git", fixture.WorkPath(directory), arguments);
-
-    private static void CopyDirectory(string from, string to)
-    {
-        foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
-        {
-            var destination = Path.Combine(to, Path.GetRelativePath(from, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            File.Copy(file, destination);
-        }
-    }
 
     private string Read(string relative) => File.ReadAllText(Path.Combine(fixture.Site, "dist", relative));
     private ImmutableDictionary<string, DateTime> CompressedStamps() => Directory.EnumerateFiles(Path.Combine(fixture.Site, "dist"), "*", SearchOption.AllDirectories)

@@ -10,6 +10,7 @@ on:
       - 'src/Kiji.Hosting/DevServer.cs'
       - 'src/Kiji.Core/Rendering/SharedRenderLifetime.cs'
       - 'src/Kiji.Core/Generation/IncrementalBuildPlanner.cs'
+      - 'src/Kiji.Core/Generation/OutputTree.cs'
       - 'src/Kiji.Core/Incremental/**'
       - 'src/Kiji.Hosting/SiteEngine.cs'
   pull_request:
@@ -33,7 +34,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
 
       - name: Check TLA+ specs
         run: java specs/Check.java

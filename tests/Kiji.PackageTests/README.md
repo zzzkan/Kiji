@@ -25,8 +25,7 @@ investigate; `KIJI_TEST_TRACE` shows the last step reached.
 The SDK reuses a compressed file only when it is strictly newer than its input.
 The service worker and its manifest are generated immediately before compression,
 so their timestamps can tie with those of their compressed copies. The publish
-scenario backdates both inputs before testing reuse, leaving the compressed files
-and the derived output list untouched.
+scenario backdates both inputs before testing reuse.
 
 `PackageFixture` packs Kiji once (or uses `KIJI_TEST_PACKAGE` from CI), prepares
 the consumer and cleans up. The consumer uses, and targets, the SDK that

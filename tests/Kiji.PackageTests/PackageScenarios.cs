@@ -207,9 +207,8 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         Assert.True(File.Exists(PublicFile(AssetUrl(Read("index.html"), "library")) + ".gz"));
         var damaged = Path.Combine(fixture.Site, "dist", "index.html.gz");
         var compressedStamps = CompressedStamps().Remove(damaged);
-        var beforeCompression = compressedStamps.Values.Min().AddMinutes(-1);
-        File.SetLastWriteTimeUtc(Path.Combine(fixture.Site, "dist", "service-worker.js"), beforeCompression);
-        File.SetLastWriteTimeUtc(Path.Combine(fixture.Site, "dist", "service-worker-assets.js"), beforeCompression);
+        File.SetLastWriteTimeUtc(Path.Combine(fixture.Site, "dist", "service-worker.js"), DateTime.UnixEpoch);
+        File.SetLastWriteTimeUtc(Path.Combine(fixture.Site, "dist", "service-worker-assets.js"), DateTime.UnixEpoch);
         using (var gzip = new GZipStream(File.Create(damaged), CompressionLevel.Fastest)) { gzip.Write("damaged"u8); }
         await fixture.DotnetAsync("publish", "Site/PackageSite.csproj", "-c", "Release", "-o", fixture.WorkPath("other-dist"), "-p:CompressionEnabled=true");
         await fixture.PublishAsync("-p:CompressionEnabled=true");

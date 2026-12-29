@@ -206,12 +206,14 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         Assert.Equal(Read("index.html"), Decompress("index.html.gz"));
         Assert.True(File.Exists(PublicFile(AssetUrl(Read("index.html"), "library")) + ".gz"));
         var damaged = Path.Combine(fixture.Site, "dist", "index.html.gz");
-        var compressedStamps = CompressedStamps().Remove(damaged);
+        var compressedStamps = CompressedStamps().Remove("index.html.gz");
+        File.SetLastWriteTimeUtc(Path.Combine(fixture.Site, "dist", "service-worker.js"), DateTime.UnixEpoch);
+        File.SetLastWriteTimeUtc(Path.Combine(fixture.Site, "dist", "service-worker-assets.js"), DateTime.UnixEpoch);
         using (var gzip = new GZipStream(File.Create(damaged), CompressionLevel.Fastest)) { gzip.Write("damaged"u8); }
         await fixture.DotnetAsync("publish", "Site/PackageSite.csproj", "-c", "Release", "-o", fixture.WorkPath("other-dist"), "-p:CompressionEnabled=true");
         await fixture.PublishAsync("-p:CompressionEnabled=true");
         Assert.Equal(Read("index.html"), Decompress("index.html.gz"));
-        Assert.Equal(compressedStamps, CompressedStamps().Remove(damaged));
+        Assert.Empty(compressedStamps.Except(CompressedStamps()));
 
         fixture.Write("Site/UnregisteredPage.razor", """
             @page "/unregistered/{Slug}/"
@@ -571,7 +573,7 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
 
     private string Read(string relative) => File.ReadAllText(Path.Combine(fixture.Site, "dist", relative));
     private ImmutableDictionary<string, DateTime> CompressedStamps() => Directory.EnumerateFiles(Path.Combine(fixture.Site, "dist"), "*", SearchOption.AllDirectories)
-        .Where(path => Path.GetExtension(path) is ".gz" or ".br").ToImmutableDictionary(path => path, File.GetLastWriteTimeUtc);
+        .Where(path => Path.GetExtension(path) is ".gz" or ".br").ToImmutableDictionary(path => Path.GetRelativePath(Path.Combine(fixture.Site, "dist"), path), File.GetLastWriteTimeUtc);
     private string Decompress(string relative)
     {
         using var reader = new StreamReader(new GZipStream(File.OpenRead(Path.Combine(fixture.Site, "dist", relative)), CompressionMode.Decompress));

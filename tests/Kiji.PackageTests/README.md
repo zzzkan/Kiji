@@ -22,6 +22,11 @@ investigate; `KIJI_TEST_TRACE` shows the last step reached.
 | Site without its own assets (Razor/Web SDKs) | A site with no `wwwroot` or scoped CSS publishes its pages, uncompressed even with the Web SDK | Covers absent asset manifests and Kiji's compression default. |
 | Windows cleanup | Cleanup waits for a held file lock to be released | Covers the workspace cleanup used after stopping the consumer's process tree. |
 
+The SDK reuses a compressed file only when it is strictly newer than its input.
+The service worker and its manifest are generated immediately before compression,
+so their timestamps can tie with those of their compressed copies. The publish
+scenario backdates both inputs before testing reuse.
+
 `PackageFixture` packs Kiji once (or uses `KIJI_TEST_PACKAGE` from CI), prepares
 the consumer and cleans up. The consumer uses, and targets, the SDK that
 `artifacts/package-tests/global.json` selects; without that file it uses the repository SDK.

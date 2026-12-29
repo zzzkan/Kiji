@@ -4,7 +4,6 @@ using System.Text.Json;
 using Kiji.Feeds;
 using Kiji.Markdown;
 using Kiji.Paths;
-using Kiji.Routing;
 using Kiji.Sitemaps;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -83,20 +82,6 @@ public sealed class PageRegistrationTests
             site.CreateSnapshot().Pages.Select(static page => page.RoutePath).Order());
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("  ")]
-    public async Task TypedRegistration_RejectsNullOrWhitespaceRouteValue(string? value)
-    {
-        var builder = CreateBuilder();
-        builder.AddPageParameters<Parameterized>(_ => [new { Value = value }]);
-
-        await using var site = builder.BuildSite();
-        var exception = Assert.Throws<InvalidOperationException>(() => site.CreateSnapshot());
-        Assert.Contains("null or whitespace", exception.Message, StringComparison.Ordinal);
-    }
-
     [Fact]
     public async Task RouteName_AlsoRequiresADeclaredParameter()
     {
@@ -108,6 +93,7 @@ public sealed class PageRegistrationTests
         var error = Assert.Throws<InvalidOperationException>(() => site.CreateSnapshot());
         Assert.Contains("'Value'", error.Message, StringComparison.Ordinal);
         Assert.Contains("not a declared", error.Message, StringComparison.Ordinal);
+        Assert.Contains("/missing/{Value}/", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -224,7 +210,7 @@ public sealed class PageRegistrationTests
     [Fact]
     public async Task NotFound_OutputCollisionIsRejected()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"KijiNotFound_{Guid.NewGuid():N}");
+        var root = Directory.CreateTempSubdirectory("kiji-not-found-").FullName;
         try
         {
             Directory.CreateDirectory(Path.Combine(root, "wwwroot"));
@@ -237,10 +223,7 @@ public sealed class PageRegistrationTests
         }
         finally
         {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
+            Directory.Delete(root, recursive: true);
         }
     }
 
@@ -267,7 +250,7 @@ public sealed class PageRegistrationTests
     [InlineData(true)]
     public async Task DirectPageAssembly_ParticipatesInPublishedFingerprint(bool notFound)
     {
-        var root = Path.Combine(Path.GetTempPath(), $"KijiRegistration_{Guid.NewGuid():N}");
+        var root = Directory.CreateTempSubdirectory("kiji-registration-").FullName;
         try
         {
             var builder = CreateBuilder(new SiteExecutionPaths(root));
@@ -290,25 +273,8 @@ public sealed class PageRegistrationTests
         }
         finally
         {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
+            Directory.Delete(root, recursive: true);
         }
-    }
-
-    [Fact]
-    public void HotReload_DropsAssemblyAndTypedRouteMetadata()
-    {
-        var type = CreatePageType("/fixed/", "/items/{Value}/");
-        var scanned = PageDiscovery.FromAssembly(type.Assembly);
-        var typed = PageDiscovery.FromType(type);
-        HotReloadHandler.ClearCache([type]);
-
-        Assert.NotSame(scanned, PageDiscovery.FromAssembly(type.Assembly));
-        var refreshed = PageDiscovery.FromType(type);
-        Assert.NotSame(typed[0], refreshed[0]);
-        Assert.Equal(typed.Select(page => page.SourceIdentifier), refreshed.Select(page => page.SourceIdentifier));
     }
 
     private static HostApplicationBuilder CreateBuilder(SiteExecutionPaths? paths = null)

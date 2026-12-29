@@ -27,28 +27,8 @@ internal static class RepositoryFiles
 
     private static string Git(params string[] arguments)
     {
-        var start = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = Root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        foreach (var argument in arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        using var git = Process.Start(start) ?? throw new InvalidOperationException("git did not start.");
-        var standardError = git.StandardError.ReadToEndAsync();
-        var output = git.StandardOutput.ReadToEnd();
-        git.WaitForExit();
-        if (git.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"git {arguments[0]} failed: {standardError.Result}");
-        }
-
-        return output;
+        var (exitCode, output, error) = Command.Run(new ProcessStartInfo("git", arguments) { WorkingDirectory = Root });
+        return exitCode == 0 ? output : throw new InvalidOperationException($"git {arguments[0]} failed: {error}");
     }
 
     private static string FindRoot()

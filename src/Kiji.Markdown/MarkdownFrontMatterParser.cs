@@ -43,11 +43,6 @@ internal static class MarkdownFrontMatterParser
             return false;
         }
 
-        if (index == content.Length)
-        {
-            throw new InvalidOperationException("YAML front matter is missing its closing '---' delimiter.");
-        }
-
         var yamlStart = index + 1;
 
         var searchFrom = index;

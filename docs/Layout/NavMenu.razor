@@ -8,7 +8,7 @@
     <ul>
         @foreach (var doc in section)
         {
-            var path = Site.ResolveUrl($"docs/{doc.Slug}/").AbsolutePath;
+            var path = doc.UrlPath(Site);
             <li>
                 <a href="@path" aria-current="@(path == Page.Url.AbsolutePath ? "page" : null)">@doc.NavTitle</a>
             </li>

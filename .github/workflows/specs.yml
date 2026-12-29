@@ -10,6 +10,7 @@ on:
       - 'src/Kiji.Hosting/DevServer.cs'
       - 'src/Kiji.Core/Rendering/SharedRenderLifetime.cs'
       - 'src/Kiji.Core/Generation/IncrementalBuildPlanner.cs'
+      - 'src/Kiji.Core/Generation/OutputTree.cs'
       - 'src/Kiji.Core/Incremental/**'
       - 'src/Kiji.Hosting/SiteEngine.cs'
   pull_request:

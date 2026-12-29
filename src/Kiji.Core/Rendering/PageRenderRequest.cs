@@ -5,7 +5,4 @@ internal sealed record PageRenderRequest(
     Type ComponentType,
     IReadOnlyDictionary<string, object?> Parameters,
     string RoutePath,
-    string OutputRelativePath)
-{
-    internal IReadOnlyDictionary<string, object?>? RootParameters { get; init; }
-}
+    string OutputRelativePath);

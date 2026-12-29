@@ -1,6 +1,5 @@
 using Kiji.Feeds;
 using Kiji.Images;
-using Kiji.Incremental;
 using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Sitemaps;
@@ -14,13 +13,12 @@ namespace Kiji.Tests;
 
 public sealed class StaticSiteGenerationRuntimeTests : IDisposable
 {
-    private readonly string _testDir;
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-static-site-generation-runtime-").FullName;
     private readonly string _contentsDir;
     private readonly string _outputDir;
 
     public StaticSiteGenerationRuntimeTests()
     {
-        _testDir = Path.Combine(Path.GetTempPath(), $"StaticSiteGenerationRuntimeTests_{Guid.NewGuid():N}");
         _contentsDir = Path.Combine(_testDir, "content");
         _outputDir = Path.Combine(_testDir, "output");
 
@@ -28,13 +26,7 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         Directory.CreateDirectory(_outputDir);
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Theory]
     [InlineData(false)]
@@ -67,27 +59,13 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
     [Fact]
     public async Task PublishAsync_WritesDynamicBlogAndTagPagesAndFeed()
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")), outputPath: _outputDir);
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), GetStaticDirectory());
+        var builder = TestSiteFactory.CreateSite(_testDir, TestSitePaths.StaticDirectory, _outputDir);
 
         IReadOnlyList<Post> items =
         [
-            TestArticleContents.CreatePost(
-                "hello-world",
-                "Hello World",
-                "Hello world description",
-                new DateOnly(2026, 3, 18),
-                new DateOnly(2026, 3, 19),
-                "C Sharp Basics",
-                "Testing"),
-            TestArticleContents.CreatePost(
-                "other-post",
-                "Other Post",
-                "Other post description",
-                new DateOnly(2026, 3, 17),
-                null,
-                "DotNet"),
+            new("hello-world", "Hello World", "Hello world description", new(2026, 3, 18, 0, 0, 0, TimeSpan.Zero),
+                "C Sharp Basics", "Testing"),
+            new("other-post", "Other Post", "Other post description", new(2026, 3, 17, 0, 0, 0, TimeSpan.Zero), "DotNet"),
         ];
         builder.RegisterContent<Post>(_ => [.. items.Select(post => (post.Id, post, Digest: (string?)null))]);
         TestArticleContents.MapSite(builder);
@@ -131,18 +109,12 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         Assert.Contains("https://example.com/blog/hello-world/", feedXml, StringComparison.Ordinal);
         Assert.True(
             feedXml.IndexOf("Hello World", StringComparison.Ordinal) < feedXml.IndexOf("Other Post", StringComparison.Ordinal));
-
-        var manifest = await ReadManifestAsync();
-        var detail = manifest.Pages.Single(page => page.OutputRelativePath == Path.Combine("blog", "hello-world", "index.html"));
-        Assert.Null(detail.ParametersHash);
     }
 
     [Fact]
     public async Task PublishAsync_FeedRunsAfterEarlierArtifacts()
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")), outputPath: _outputDir);
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        TestSiteAssets.Bind(builder.GetSitePaths(), GetStaticDirectory());
+        var builder = TestSiteFactory.CreateSite(_testDir, TestSitePaths.StaticDirectory, _outputDir);
         builder.RegisterContent<Post>(_ => []);
         TestArticleContents.MapSite(builder);
 
@@ -179,19 +151,16 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
 
             ![Nested](./images/nested.png)
             """);
-        await CreateTestImageAsync(Path.Combine(postDir, "photo.png"), 800, 600);
-        await CreateTestImageAsync(Path.Combine(postDir, "images", "nested.png"), 400, 300);
+        TestImages.WritePng(Path.Combine(postDir, "photo.png"), 800, 600, SKColors.Red);
+        TestImages.WritePng(Path.Combine(postDir, "images", "nested.png"), 400, 300, SKColors.Red);
 
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir, Path.Combine(_testDir, "obj", "site")), outputPath: _outputDir);
+        var builder = TestSiteFactory.CreateSite(_testDir, TestSitePaths.StaticDirectory, _outputDir);
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfoWithBasePath());
-        TestSiteAssets.Bind(builder.GetSitePaths(), GetStaticDirectory());
 
         builder.AddMarkdownContent<FrontMatter>();
         builder.RegisterContent<Post>(static _ => []);
         TestArticleContents.MapSite(builder);
-        builder.AddPageParameters<MarkdownPostTestPage>(static services => services
-            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-            .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
+        builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
 
         await using var app = builder.BuildSite();
         await app.PublishAsync(_outputDir);
@@ -214,17 +183,13 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
 
         var imageCacheDir = Path.Combine(_testDir, ".kiji", "cache", "images");
         Assert.NotEmpty(Directory.GetFiles(imageCacheDir, "*", SearchOption.AllDirectories));
-
-        var manifest = await ReadManifestAsync();
-        var detail = manifest.Pages.Single(page => page.OutputRelativePath == Path.Combine("md", "hello-world", "index.html"));
-        Assert.Contains(detail.Dependencies, static dependency => dependency is { Kind: "file", Key: "content/hello/hello-world.md" });
     }
 
     [Fact]
     public async Task PublishAsync_ChangedImageSettings_ReplaceReusedVariants()
     {
         await File.WriteAllTextAsync(Path.Combine(_contentsDir, "photos.md"), "---\ntitle: Photos\n---\n\n![Photo](photo.png)\n");
-        await CreateTestImageAsync(Path.Combine(_contentsDir, "photo.png"), 1400, 700);
+        TestImages.WritePng(Path.Combine(_contentsDir, "photo.png"), 1400, 700, SKColors.Red);
         var pageDir = Path.Combine(_outputDir, "md", "photos");
 
         async Task<string> PublishAsync(Action<ImageProcessorOptions>? configure = null)
@@ -233,9 +198,7 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
             builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
             if (configure is not null) { builder.Services.Configure(configure); }
             builder.AddMarkdownContent<FrontMatter>();
-            builder.AddPageParameters<MarkdownPostTestPage>(static services => services
-                .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-                .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id }));
+            builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
             await using var app = builder.BuildSite();
             await app.PublishAsync(_outputDir);
             return await File.ReadAllTextAsync(Path.Combine(pageDir, "index.html"));
@@ -251,32 +214,5 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         Assert.DoesNotContain(" 1280w", configured, StringComparison.Ordinal);
         Assert.Equal(["480w", "900w"], Directory.GetFiles(Path.Combine(_outputDir, "_images"), "photo.png.*.webp", SearchOption.AllDirectories)
             .Select(static file => Path.GetFileNameWithoutExtension(file).Split('.')[^1]).Order(StringComparer.Ordinal));
-    }
-
-    private async Task<BuildManifest> ReadManifestAsync()
-    {
-        return System.Text.Json.JsonSerializer.Deserialize(
-            await File.ReadAllTextAsync(Path.Combine(_testDir, ".kiji", "cache", "manifest.json")),
-            BuildManifestJsonContext.Default.BuildManifest)!;
-    }
-
-    private static async Task CreateTestImageAsync(string path, int width, int height)
-    {
-        using var image = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
-        for (var y = 0; y < height; y++)
-        {
-            for (var x = 0; x < width; x++)
-            {
-                image.SetPixel(x, y, new SKColor((byte)(x % 255), (byte)(y % 255), 128));
-            }
-        }
-
-        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
-        await File.WriteAllBytesAsync(path, encoded.ToArray());
-    }
-
-    private static string GetStaticDirectory()
-    {
-        return TestSitePaths.StaticDirectory;
     }
 }

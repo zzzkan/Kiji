@@ -27,7 +27,7 @@ internal sealed class LiveReloadExceptionPageFilter(PathString pathBase) : IDeve
             return;
         }
 
-        var html = DevServer.InjectLiveReloadScript(System.Text.Encoding.UTF8.GetString(page.GetBuffer(), 0, (int)page.Length), pathBase);
+        var html = LiveReloadScript.Inject(System.Text.Encoding.UTF8.GetString(page.GetBuffer(), 0, (int)page.Length), pathBase);
         response.ContentLength = null;
         await response.WriteAsync(html, errorContext.HttpContext.RequestAborted);
     }

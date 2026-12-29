@@ -6,7 +6,6 @@ using Kiji.Sitemaps;
 using Kiji.Tests.TestSite;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Kiji.Tests;
@@ -19,17 +18,11 @@ public sealed class IncrementalEquivalenceTests : IDisposable
     private static readonly string[] Words = ["kiji", "razor", "static", "page", "cache", "build", "html", "markdown"];
     private static readonly Uri[] BaseUrls = [new("https://example.com/"), new("https://example.org/")];
 
-    private readonly string _testDir = Path.Combine(Path.GetTempPath(), $"IncrementalEquivalenceTests_{Guid.NewGuid():N}");
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-incremental-equivalence-").FullName;
 
     public static TheoryData<int> Seeds => [.. Enumerable.Range(1, 16)];
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Theory]
     [MemberData(nameof(Seeds))]
@@ -47,7 +40,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
             var scratch = Path.Combine(_testDir, $"scratch-{step}");
             site.CopySourcesTo(scratch);
             await BuildAsync(scratch, site.BaseUrl);
-            var difference = FirstDifference(Path.Combine(scratch, "dist"), Path.Combine(site.Root, "dist"));
+            var difference = DirectorySnapshot.Read(Path.Combine(scratch, "dist")).FirstDifference(Path.Combine(site.Root, "dist"));
             Assert.True(difference is null,
                 $"Seed {seed}, step {step}: the incremental output differs from a from-scratch build at {difference}. Edits so far:"
                 + Environment.NewLine + string.Join(Environment.NewLine, edits));
@@ -114,48 +107,18 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
     private static async Task BuildAsync(string root, Uri baseUrl)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")));
+        var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"));
         builder.UseSiteInfo(new SiteInfo { BaseUrl = baseUrl, Name = "Equivalence", Language = "en" });
-        TestSiteAssets.Bind(builder.GetSitePaths(), Path.Combine(root, "static"));
         builder.AddMarkdownContent<FrontMatter>();
         builder.RegisterContent<Post>(static _ => []);
         TestArticleContents.MapSite(builder);
-        builder.AddPageParameters<MarkdownPostTestPage>(static services => Posts(services));
-        builder.AddPageParameters<RelatedPostsTestPage>(static services => Posts(services));
+        builder.AddPageParameters<MarkdownPostTestPage>(TestArticleContents.MarkdownPages);
+        builder.AddPageParameters<RelatedPostsTestPage>(TestArticleContents.MarkdownPages);
         builder.AddSitemap();
 
         await using var app = builder.BuildSite();
         await app.PublishAsync(Path.Combine(root, "dist"));
     }
-
-    private static IEnumerable<object> Posts(IServiceProvider services) => services
-        .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>()
-        .Select(static post => new { Slug = Path.GetFileNameWithoutExtension(post.Id), ContentKey = post.Id });
-
-    private static string? FirstDifference(string expectedDirectory, string actualDirectory)
-    {
-        var expected = Files(expectedDirectory);
-        var actual = Files(actualDirectory);
-        var missing = expected.Except(actual, StringComparer.Ordinal).FirstOrDefault();
-        if (missing is not null)
-        {
-            return $"{missing} (missing)";
-        }
-
-        var extra = actual.Except(expected, StringComparer.Ordinal).FirstOrDefault();
-        if (extra is not null)
-        {
-            return $"{extra} (not produced by a from-scratch build)";
-        }
-
-        return expected.FirstOrDefault(path => !File.ReadAllBytes(Path.Combine(expectedDirectory, path))
-            .AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(actualDirectory, path))));
-    }
-
-    private static string[] Files(string directory) =>
-        [.. Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
-            .Select(path => Path.GetRelativePath(directory, path).Replace('\\', '/'))
-            .Order(StringComparer.Ordinal)];
 
     private sealed class EditableSite
     {
@@ -385,8 +348,8 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
         private string PickOutputFile()
         {
-            var files = Files(Dist);
-            return files[_random.Next(files.Length)];
+            var files = DirectorySnapshot.Read(Dist).Files.Keys;
+            return files.ElementAt(_random.Next(files.Count));
         }
 
         private string PostPath(string slug) => Path.Combine(Root, "content", $"{slug}.md");
@@ -399,10 +362,8 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
         private void WriteImage(string name)
         {
-            using var bitmap = new SkiaSharp.SKBitmap(64, 48);
-            bitmap.Erase(new SkiaSharp.SKColor((byte)_random.Next(256), (byte)_random.Next(256), (byte)_random.Next(256)));
-            using var encoded = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
-            File.WriteAllBytes(Path.Combine(Root, "content", "images", $"{name}.png"), encoded.ToArray());
+            TestImages.WritePng(Path.Combine(Root, "content", "images", $"{name}.png"), 64, 48,
+                new SkiaSharp.SKColor((byte)_random.Next(256), (byte)_random.Next(256), (byte)_random.Next(256)));
         }
 
         private string Body() =>

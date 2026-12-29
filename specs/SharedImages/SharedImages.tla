@@ -47,7 +47,7 @@ Commit ==
     /\ phase' = "collecting"
     /\ UNCHANGED <<candidate, blobs>>
 
-\* IncrementalBuildPlanner.Collect unions AdditionalOutputs from all pages.
+\* BuildCache.Collect unions AdditionalOutputs from all pages.
 Keep == IF Protocol = "OnlyFirstPage"
         THEN {candidate["article"]} \cap Hashes
         ELSE References(candidate)

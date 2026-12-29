@@ -1,12 +1,9 @@
-using Kiji.Generation;
-using Kiji.Images.Skia;
 using Kiji.Incremental;
-using Kiji.Markdown;
-using Kiji.Paths;
 using Kiji.Rendering;
+using Kiji.Testing;
 using Xunit;
 
-namespace Kiji.Tests;
+namespace Kiji.Markdown.Tests;
 
 public sealed class MarkdownCancellationTests
 {
@@ -38,7 +35,7 @@ public sealed class MarkdownCancellationTests
     [Fact]
     public async Task SharedRender_RequestCancellationLeavesOtherWaiterAndProducerAlive()
     {
-        await using var lifetime = new SharedRenderLifetime(default, default);
+        await using var lifetime = new SharedRenderLifetime(default);
         using var request = new CancellationTokenSource();
         var started = Signal();
         var release = Signal();
@@ -109,25 +106,28 @@ public sealed class MarkdownCancellationTests
     }
 
     [Fact]
+    public async Task ContentThatRendersItself_Fails()
+    {
+        MarkdownContent<FrontMatter> content = null!;
+        content = Content(async token => await content.RenderAsync(token));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => content.RenderAsync().AsTask());
+    }
+
+    [Fact]
     public async Task CancellationInDocumentProcessed_StopsRendering()
     {
         using var cancellation = new CancellationTokenSource();
-        var options = new MarkdownOptions();
-        options.Pipeline.DocumentProcessed += _ => cancellation.Cancel();
-        var root = Path.GetTempPath();
-        var processor = new MarkdownProcessor(new ResolvedSitePaths
-        {
-            OutputDirectory = root,
-        }, new SiteExecutionPaths(root), TestArticleContents.CreateSiteInfo(), new ContentPath([root]), new ImageProcessor(), options);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => processor.ProcessBodyAsync(
-            Path.Combine(root, "post.md"), "# heading", cancellation.Token));
+        var processor = TestMarkdownProcessor.Create(options => options.Pipeline.DocumentProcessed += _ => cancellation.Cancel());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => processor.ProcessBodyAsync("post.md", "# heading", cancellation.Token));
     }
 
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private static MarkdownContent<FrontMatter> Content(Func<CancellationToken, Task<string>> render)
-        => new(new FileInfo(Path.Combine(Path.GetTempPath(), "cancellation.md")), new FrontMatter(), "body",
-            (_, token) => render(token), contentHash: "captured-source-hash");
+        => new("posts", "cancellation.md", Path.Combine(Path.GetTempPath(), "cancellation.md"),
+            new(new FrontMatter(), "body", "captured-source-hash", "front-matter-hash"), (_, token) => render(token));
 
     private static PageRenderContext Context(CancellationToken cancellationToken,
         SharedRenderLifetime? lifetime = null, bool tracked = false, string route = "/post/") => new()

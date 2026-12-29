@@ -5,12 +5,8 @@ namespace Kiji.Hosting;
 
 internal static class SiteBasePathExtensions
 {
-    internal static void UseSiteBasePath(this WebApplication web, string basePath)
+    internal static void UseSiteBasePath(this WebApplication web, PathString prefix)
     {
-        ArgumentNullException.ThrowIfNull(web);
-        ArgumentNullException.ThrowIfNull(basePath);
-
-        var prefix = PathString.FromUriComponent(basePath.TrimEnd('/'));
         if (!prefix.HasValue)
         {
             return;

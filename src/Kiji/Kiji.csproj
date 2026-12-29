@@ -50,7 +50,7 @@
     <KijiReadyToRun Condition="'$(KijiReadyToRun)' == ''">true</KijiReadyToRun>
     <KijiReadyToRun Condition="'$(Configuration)' != 'Release'">false</KijiReadyToRun>
     <KijiReadyToRunRuntimeIdentifiers Condition="'$(KijiReadyToRunRuntimeIdentifiers)' == ''">linux-x64;linux-arm64;win-x64;win-arm64;osx-x64;osx-arm64</KijiReadyToRunRuntimeIdentifiers>
-    <_KijiReadyToRunPackages Condition="'$(_KijiReadyToRunPackages)' == ''">Markdig;YamlDotNet</_KijiReadyToRunPackages>
+    <_KijiReadyToRunPackages>Markdig;YamlDotNet</_KijiReadyToRunPackages>
     <_KijiRuntimeProject>$(MSBuildThisFileDirectory)../Kiji.Runtime/Kiji.Runtime.csproj</_KijiRuntimeProject>
   </PropertyGroup>
 
@@ -69,7 +69,7 @@
       <_KijiReadyToRunDependency Include="$(_KijiReadyToRunPackages)" />
       <KijiReadyToRunAssembly Include="@(IntermediateAssembly->'%(FullPath)');@(KijiLibraryAssembly)" RelativePath="%(Filename)%(Extension)" Library="true" />
       <KijiReadyToRunAssembly Include="@(ReferencePath->'%(FullPath)')"
-                              Condition="'@(_KijiReadyToRunDependency)' != '' and '%(ReferencePath.NuGetPackageId)' != ''
+                              Condition="'%(ReferencePath.NuGetPackageId)' != ''
                                          and $([System.String]::Copy(';$(_KijiReadyToRunPackages);').Contains(';%(ReferencePath.NuGetPackageId);'))"
                               PackageId="%(ReferencePath.NuGetPackageId)"
                               PackageVersion="%(ReferencePath.NuGetPackageVersion)"

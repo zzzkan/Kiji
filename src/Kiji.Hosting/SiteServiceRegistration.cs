@@ -15,7 +15,7 @@ internal static class SiteServiceRegistration
 {
     internal static bool IsManaged(Type type) =>
         type == typeof(StaticSiteOptions) || type == typeof(ContentRuntime) || type == typeof(SiteExecutionPaths)
-        || type == typeof(SiteEngine) || type == typeof(SiteRunSettings) || type == typeof(SiteServerArguments)
+        || type == typeof(SiteEngine) || type == typeof(SiteServerArguments)
         || type == typeof(KijiServiceProviderStamp) || type == typeof(SiteInfo) || type == typeof(PageInfo)
         || type == typeof(ResolvedSitePaths)
         || type == typeof(IHostApplicationLifetime) || type == typeof(IHostEnvironment) || type == typeof(IConfiguration)

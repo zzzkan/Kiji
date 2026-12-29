@@ -13,7 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/Kiji/Kiji.csproj" />
+    <ProjectReference Include="../../src/Kiji/Kiji.csproj" TreatAsUsed="true" />
     <ProjectReference Include="../Kiji.SyntheticSite/Kiji.SyntheticSite.csproj" />
   </ItemGroup>
 </Project>

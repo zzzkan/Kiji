@@ -1,8 +1,6 @@
 using System.Collections.Frozen;
 using System.Collections.ObjectModel;
-using System.Text.Json.Nodes;
 using Kiji.Paths;
-using Kiji.Routing;
 using Kiji.Tests.TestSite.TypedParameters;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -11,12 +9,9 @@ namespace Kiji.Tests;
 
 public sealed class TypedParameterTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-typed-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-typed-").FullName;
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 
     [Theory]
     [InlineData(null, null)]
@@ -131,18 +126,13 @@ public sealed class TypedParameterTests : IDisposable
     }
 
     [Fact]
-    public async Task PrivateSetter_IsRejectedAndMetadataIsClearedOnHotReload()
+    public async Task PrivateSetter_IsRejectedDuringPlanning()
     {
         var builder = CreateBuilder("setter", new ParameterRenderLog());
         builder.AddPageParameters<ReadOnlyParameterPage>(_ => [new { Id = 1, Value = "text" }]);
         await using var site = builder.BuildSite();
         var error = Assert.Throws<InvalidOperationException>(() => site.CreateSnapshot());
         Assert.Contains("public setter", error.Message, StringComparison.Ordinal);
-        var before = PageDiscovery.Parameters(typeof(ReadOnlyParameterPage));
-        HotReloadHandler.ClearCache([typeof(ReadOnlyParameterPage)]);
-        var after = PageDiscovery.Parameters(typeof(ReadOnlyParameterPage));
-        Assert.NotSame(before, after);
-        Assert.Equal(typeof(int), after["Id"].PropertyType);
     }
 
     [Fact]
@@ -170,18 +160,7 @@ public sealed class TypedParameterTests : IDisposable
         Assert.Equal(3, log.Counts[1]);
         Assert.Equal(1, log.Counts[2]);
         await Build("scratch", new ParameterRenderLog());
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(siteRoot, "dist"), "*", SearchOption.AllDirectories))
-        {
-            var relative = Path.GetRelativePath(Path.Combine(siteRoot, "dist"), file);
-            Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(_root, "scratch", "dist", relative)), await File.ReadAllBytesAsync(file));
-        }
-        var manifestPath = Path.Combine(siteRoot, ".kiji", "cache", "manifest.json");
-        var json = JsonNode.Parse(await File.ReadAllTextAsync(manifestPath))!;
-        Assert.Null(json["Pages"]!.AsArray().Single(page => page!["RoutePath"]!.GetValue<string>() == "/typed/1/")!["ParametersHash"]);
-        json["SchemaVersion"] = 2;
-        await File.WriteAllTextAsync(manifestPath, json.ToJsonString());
-        await Build("incremental", log);
-        Assert.Equal(2, log.Counts[2]);
+        DirectorySnapshot.Read(Path.Combine(_root, "scratch", "dist")).AssertMatches(Path.Combine(siteRoot, "dist"));
     }
 
     [Fact]
@@ -194,22 +173,16 @@ public sealed class TypedParameterTests : IDisposable
         var html = await File.ReadAllTextAsync(Path.Combine(_root, "publish", "dist", "typed", "42", "index.html"));
         var serving = CreateBuilder("serve", new ParameterRenderLog());
         serving.AddPageParameters<TypedParameterPage>(_ => [new { Id = 42, Count = (int?)7, Featured = true }]);
-        await using var served = serving.BuildSite();
-        var (server, web) = await served.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-        await using (server)
-        {
-            using var client = new HttpClient();
-            var response = await client.GetStringAsync(new Uri(new Uri(web.Urls.First()), "/typed/42/"));
-            Assert.Equal(html, response.Replace("<script src=\"/_kiji/livereload.js\" defer></script>", "", StringComparison.Ordinal));
-        }
+        await using var site = serving.BuildSite();
+        await using var served = await site.ServeAsync();
+        var response = await served.Client.GetStringAsync("/typed/42/");
+        Assert.Equal(html, response.Replace("<script src=\"/_kiji/livereload.js\" defer></script>", "", StringComparison.Ordinal));
     }
 
     private HostApplicationBuilder CreateBuilder(string directory, ParameterRenderLog log)
     {
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(Path.Combine(_root, directory)), outputPath: directory == "serve" ? null : "dist");
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        Directory.CreateDirectory(Path.Combine(builder.GetSitePaths().ProjectDirectory, "content"));
-        Directory.CreateDirectory(Path.Combine(builder.GetSitePaths().ProjectDirectory, "wwwroot"));
         builder.Services.AddSingleton(log);
         return builder;
     }

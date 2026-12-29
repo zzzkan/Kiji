@@ -1,3 +1,4 @@
+using Kiji.Paths;
 using Kiji.StaticAssets;
 using Microsoft.Extensions.FileSystemGlobbing;
 
@@ -14,17 +15,16 @@ internal sealed class StaticAssetWatchFilter
 
     internal StaticAssetWatchFilter(string root, StaticAssetManifest manifest)
     {
-        _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        _files = new(comparer);
-        _directories = new(comparer);
+        _root = PathContainment.Normalize(root);
+        _files = new(PathContainment.Comparer);
+        _directories = new(PathContainment.Comparer);
         foreach (var asset in manifest.Assets)
         {
             if (IsUnderRoot(asset.Source)) { Remember(asset.Source); }
         }
         foreach (var (patternRoot, pattern) in manifest.DiscoveryPatterns)
         {
-            if (comparer.Equals(_root, Path.TrimEndingDirectorySeparator(Path.GetFullPath(patternRoot))))
+            if (PathContainment.Comparer.Equals(_root, PathContainment.Normalize(patternRoot)))
             {
                 _discovery.AddInclude(pattern);
                 _hasDiscovery = true;
@@ -38,7 +38,7 @@ internal sealed class StaticAssetWatchFilter
 
     internal bool AffectsAsset(string path)
     {
-        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        path = PathContainment.Normalize(path);
         lock (_lock)
         {
             if (_files.Contains(path) || _directories.Contains(path)) { return true; }
@@ -67,8 +67,7 @@ internal sealed class StaticAssetWatchFilter
         }
     }
 
-    private bool IsUnderRoot(string path) => path.StartsWith(_root + Path.DirectorySeparatorChar,
-        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    private bool IsUnderRoot(string path) => path.StartsWith(_root + Path.DirectorySeparatorChar, PathContainment.Comparison);
 
     private void Remember(string file)
     {

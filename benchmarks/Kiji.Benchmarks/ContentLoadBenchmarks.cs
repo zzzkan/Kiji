@@ -1,6 +1,8 @@
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Engines;
+using Kiji.Incremental;
 using Kiji.Markdown;
+using Kiji.SyntheticSite;
 
 namespace Kiji.Benchmarks;
 
@@ -55,14 +57,15 @@ public class ContentLoadBenchmarks
     [Benchmark(Baseline = true)]
     public int ReadAndParse()
     {
-        return LoadContents().Count;
-    }
-
-    private IReadOnlyList<MarkdownContent<BenchFrontMatter>> LoadContents()
-    {
-        return new MarkdownContentsBuilder<BenchFrontMatter>(
+        return new MarkdownContentsBuilder<PostFrontMatter>(
+            "benchmark",
             _contentsDirectory,
-            static (_, _) => Task.FromResult(string.Empty))
-            .Build();
+            static (_, _) => Task.FromResult(string.Empty),
+            new MarkdownOptions().CreateDeserializer,
+            new MarkdownSourceCache<PostFrontMatter>(),
+            new ContentFileRegistry(),
+            filter: null)
+            .Build()
+            .Count;
     }
 }

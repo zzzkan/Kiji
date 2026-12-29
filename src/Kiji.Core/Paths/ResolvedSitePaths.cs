@@ -11,4 +11,6 @@ internal sealed record ResolvedSitePaths
     public required string OutputDirectory { get; init; }
 
     public string? ImageCacheDirectory { get; init; }
+
+    public required string ImageWorkDirectory { get; init; }
 }

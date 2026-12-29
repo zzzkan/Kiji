@@ -8,4 +8,4 @@ public sealed record RunResult(
     int Gen1Collections,
     int Gen2Collections,
     long PeakWorkingSetBytes,
-    IReadOnlyList<PhaseTiming>? Phases = null);
+    IReadOnlyList<PhaseTiming>? Phases);

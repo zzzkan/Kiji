@@ -6,10 +6,10 @@ namespace Kiji.Rendering;
 
 internal sealed class AssetResources
 {
-    internal static AssetResources Empty { get; } = new(ResourceAssetCollection.Empty);
+    internal static AssetResources Empty { get; } = new(ResourceAssetCollection.Empty, static url => url);
     private readonly Lazy<ImportMapDefinition> _importMap;
 
-    internal AssetResources(ResourceAssetCollection collection, Func<string, string>? resolveUrl = null)
+    internal AssetResources(ResourceAssetCollection collection, Func<string, string> resolveUrl)
     {
         Collection = collection;
         var identity = new StringBuilder();
@@ -23,9 +23,7 @@ internal sealed class AssetResources
             }
         }
         Fingerprint = BuildFingerprint.HashText(identity.ToString());
-        _importMap = new(() => resolveUrl is null
-            ? ImportMapDefinition.FromResourceCollection(collection)
-            : CreateImportMap(collection, resolveUrl));
+        _importMap = new(() => CreateImportMap(collection, resolveUrl));
     }
 
     private static ImportMapDefinition CreateImportMap(ResourceAssetCollection collection, Func<string, string> resolveUrl)

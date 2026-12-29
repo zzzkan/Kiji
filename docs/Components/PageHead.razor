@@ -31,6 +31,5 @@
 
     [Parameter, EditorRequired] public string Description { get; set; } = string.Empty;
 
-    private string DisplayTitle =>
-        string.IsNullOrWhiteSpace(Title) ? Site.Name : $"{Title} - {Site.Name}";
+    private string DisplayTitle => $"{Title} - {Site.Name}";
 }

@@ -1,38 +1,21 @@
-using Kiji.Generation;
-using Kiji.Images.Skia;
-using Kiji.Markdown;
-using Kiji.Paths;
+using Kiji.Incremental;
+using Kiji.Testing;
 using Xunit;
 
-namespace Kiji.Tests;
+namespace Kiji.Markdown.Tests;
 
 public sealed class MarkdownContentsBuilderTests : IDisposable
 {
-    private readonly MarkdownProcessor _markdownProcessor;
-    private readonly string _testDir;
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-markdown-contents-builder-").FullName;
     private readonly string _contentsDir;
-    private readonly string _outputDir;
 
     public MarkdownContentsBuilderTests()
     {
-        _testDir = Path.Combine(Path.GetTempPath(), $"MarkdownContentsBuilderTests_{Guid.NewGuid():N}");
         _contentsDir = Path.Combine(_testDir, "content");
-        _outputDir = Path.Combine(_testDir, "output");
         Directory.CreateDirectory(_contentsDir);
-        Directory.CreateDirectory(_outputDir);
-        _markdownProcessor = new MarkdownProcessor(new ResolvedSitePaths
-        {
-            OutputDirectory = _outputDir,
-        }, new SiteExecutionPaths(_testDir), TestArticleContents.CreateSiteInfo(), new ContentPath([_testDir]), new ImageProcessor());
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Fact]
     public async Task ProcessAsync_SinglePost_ReturnsFrontMatterAndExplicitRenderOutput()
@@ -42,10 +25,10 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
             CreateValidMarkdown("Test Post", new DateTime(2024, 1, 15), "# Heading\n\n**Test content.**"));
 
         var renders = 0;
-        var builder = new MarkdownContentsBuilder<FrontMatter>(_contentsDir, (content, ct) =>
+        var builder = CreateBuilder(render: (content, _) =>
         {
             renders++;
-            return RenderAsync(content, ct);
+            return Task.FromResult(content.Body);
         });
         var contents = builder.Build();
         Assert.Equal(0, renders);
@@ -53,11 +36,8 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         var item = Assert.Single(contents);
         Assert.Equal("test-post", Path.GetFileNameWithoutExtension(item.Id));
         Assert.Equal("Test Post", item.FrontMatter.Title);
-        var html = await item.RenderAsync();
-        Assert.Contains("<h1", html, StringComparison.Ordinal);
-        Assert.Contains("<strong>Test content.</strong>", html, StringComparison.Ordinal);
+        Assert.Contains("**Test content.**", await item.RenderAsync(), StringComparison.Ordinal);
         Assert.Equal(1, renders);
-        Assert.Empty(Directory.EnumerateFileSystemEntries(_outputDir));
     }
 
     [Fact]
@@ -124,11 +104,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
             CreateValidMarkdown("Changing", new DateTime(2024, 1, 15)));
 
         var cache = new MarkdownSourceCache<FrontMatter>();
-        var builder = new MarkdownContentsBuilder<FrontMatter>(
-            _contentsDir,
-            RenderAsync,
-            static () => new MarkdownOptions().CreateDeserializer(),
-            cache);
+        var builder = CreateBuilder(cache: cache);
 
         var first = builder.Build();
         var second = builder.Build();
@@ -177,7 +153,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_contentsDir, "notes"));
         await File.WriteAllTextAsync(Path.Combine(_contentsDir, "notes", "2024.md"), CreateValidMarkdown("Kept", new DateTime(2024, 1, 15)));
         await File.WriteAllTextAsync(Path.Combine(_contentsDir, @"notes\2024.md"), CreateValidMarkdown("Skipped", new DateTime(2024, 1, 15)));
-        var builder = new MarkdownContentsBuilder<FrontMatter>(_contentsDir, RenderAsync, filter: static file => !file.Name.Contains('\\'));
+        var builder = CreateBuilder(filter: static file => !file.Name.Contains('\\'));
 
         Assert.Equal("Kept", Assert.Single(builder.Build()).FrontMatter.Title);
     }
@@ -194,7 +170,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         var active = 0;
         var overlapped = false;
         var seen = new List<string>();
-        var builder = new MarkdownContentsBuilder<FrontMatter>(_contentsDir, RenderAsync, filter: file =>
+        var builder = CreateBuilder(filter: file =>
         {
             if (Interlocked.Increment(ref active) != 1) { overlapped = true; }
             Thread.SpinWait(20_000);
@@ -239,7 +215,7 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
                 Directory.CreateSymbolicLink(contents, _contentsDir);
                 break;
         }
-        var builder = new MarkdownContentsBuilder<FrontMatter>(contents, RenderAsync);
+        var builder = CreateBuilder(contents);
 
         if (loads)
         {
@@ -250,16 +226,20 @@ public sealed class MarkdownContentsBuilderTests : IDisposable
         Assert.Contains("symbolic links", exception.Message, StringComparison.Ordinal);
     }
 
-    private MarkdownContentsBuilder<FrontMatter> CreateBuilder()
+    private MarkdownContentsBuilder<FrontMatter> CreateBuilder(
+        string? directory = null,
+        Func<MarkdownContent<FrontMatter>, CancellationToken, Task<string>>? render = null,
+        MarkdownSourceCache<FrontMatter>? cache = null,
+        Func<FileInfo, bool>? filter = null)
     {
-        return new MarkdownContentsBuilder<FrontMatter>(_contentsDir, RenderAsync);
-    }
-
-    private Task<string> RenderAsync(MarkdownContent<FrontMatter> content, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(content);
-
-        return _markdownProcessor.ProcessBodyAsync(content.SourcePath, content.Body, cancellationToken);
+        return new MarkdownContentsBuilder<FrontMatter>(
+            "posts",
+            directory ?? _contentsDir,
+            render ?? (static (content, _) => Task.FromResult(content.Body)),
+            new MarkdownOptions().CreateDeserializer,
+            cache ?? new MarkdownSourceCache<FrontMatter>(),
+            new ContentFileRegistry(),
+            filter);
     }
 
     private static string CreateValidMarkdown(string title, DateTime createdAt, string content = "Test content.")

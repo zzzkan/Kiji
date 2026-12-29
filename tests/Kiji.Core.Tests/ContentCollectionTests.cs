@@ -1,32 +1,27 @@
 using Kiji.Incremental;
-using Kiji.Paths;
 using Kiji.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
-namespace Kiji.Tests;
+namespace Kiji.Core.Tests;
 
 public sealed class ContentCollectionTests
 {
-    private sealed record Item(string Slug, int Order);
-
     [Fact]
     public async Task ConcurrentReaders_MaterializeContentOnlyOnce()
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(AppContext.BaseDirectory));
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
         var calls = 0;
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        builder.RegisterContent<Item>(_ =>
+        var runtime = new ContentRuntime();
+        var collection = Create(runtime, () =>
         {
             Interlocked.Increment(ref calls);
             entered.Set();
             Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
-            return [("shared", new Item("shared", 1), "stable")];
+            return [new("shared", 1)];
         });
-        await using var app = builder.BuildSite();
-        var collection = app.ServiceProvider.GetRequiredService<ContentCollection<Item>>();
+        Assert.Equal(0, calls);
         var first = Task.Run(() => collection["shared"]);
         Task<Item>? second = null;
         using var secondStarted = new ManualResetEventSlim();
@@ -40,7 +35,7 @@ public sealed class ContentCollectionTests
         var results = await Task.WhenAll(first, second!);
         Assert.Equal(1, calls);
         Assert.Same(results[0], results[1]);
-        app.InvalidateContent();
+        runtime.Invalidate();
         Assert.NotSame(results[0], collection["shared"]);
         Assert.Equal(2, calls);
     }
@@ -48,7 +43,7 @@ public sealed class ContentCollectionTests
     [Fact]
     public void Collection_LooksItemsUpByIdCaseInsensitively()
     {
-        var collection = ContentCollectionFixture.FromItems<Item>([new("b", 2), new("a", 1)], static item => item.Slug);
+        var collection = FromItems(new("b", 2), new("a", 1));
 
         Assert.Equal(2, collection.Count);
         Assert.Equal(2, collection["b"].Order);
@@ -62,9 +57,7 @@ public sealed class ContentCollectionTests
     [Fact]
     public void Enumeration_PreservesLoaderOrder()
     {
-        var collection = ContentCollectionFixture.FromItems<Item>(
-            [new("charlie", 1), new("alpha", 2), new("bravo", 3)],
-            static item => item.Slug);
+        var collection = FromItems(new("charlie", 1), new("alpha", 2), new("bravo", 3));
 
         Assert.Equal(["charlie", "alpha", "bravo"], collection.Select(static entry => entry.Slug));
         Assert.Equal([1, 2, 3], collection.Select(static item => item.Order));
@@ -73,7 +66,7 @@ public sealed class ContentCollectionTests
     [Fact]
     public void EmptyId_FailsNamingTheItem()
     {
-        var collection = ContentCollectionFixture.FromItems<Item>([new("ok", 1), new("   ", 2)], static item => item.Slug);
+        var collection = FromItems(new("ok", 1), new("   ", 2));
 
         var exception = Assert.Throws<InvalidOperationException>(() => collection.Count);
 
@@ -83,33 +76,12 @@ public sealed class ContentCollectionTests
     [Fact]
     public void DuplicateIds_FailMaterializationNamingBothItems()
     {
-        var collection = ContentCollectionFixture.FromItems<Item>([new("same", 1), new("SAME", 2)], static item => item.Slug);
+        var collection = FromItems(new("same", 1), new("SAME", 2));
 
         var exception = Assert.Throws<InvalidOperationException>(() => collection.Count);
 
         Assert.Contains("duplicate ID", exception.Message, StringComparison.Ordinal);
         Assert.Contains("SAME", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ResolvingTheCollection_TakesTheHandleWithoutLoading()
-    {
-        var loads = 0;
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(AppContext.BaseDirectory));
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        builder.RegisterContent<Item>(
-            _ =>
-            {
-                loads++;
-                return [("a", new Item("a", 1), "stable")];
-            });
-        var app = builder.BuildSite();
-        var collection = app.ServiceProvider.GetRequiredService<ContentCollection<Item>>();
-
-        Assert.Equal(0, loads);
-
-        Assert.Single(collection);
-        Assert.Equal(1, loads);
     }
 
     [Theory]
@@ -118,13 +90,9 @@ public sealed class ContentCollectionTests
     [InlineData("missing", false)]
     [InlineData("lookup", true)]
     [InlineData("contains", true)]
-    public async Task Reads_RecordCollectionOrItemDependencies(string operation, bool itemDependency)
+    public void Reads_RecordCollectionOrItemDependencies(string operation, bool itemDependency)
     {
-        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(AppContext.BaseDirectory));
-        builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
-        builder.RegisterContent<Item>(_ => [("one", new Item("one", 1), "first")]);
-        await using var site = builder.BuildSite();
-        var collection = site.ServiceProvider.GetRequiredService<ContentCollection<Item>>();
+        var collection = FromItems(new Item("one", 1));
         var recorder = new BuildDependencyRecorder();
         PageRenderContext.SetCurrent(new PageRenderContext
         {
@@ -146,4 +114,14 @@ public sealed class ContentCollectionTests
         var dependency = Assert.Single(recorder.Values);
         Assert.Equal(itemDependency, dependency.Key.EndsWith("/ONE", StringComparison.Ordinal));
     }
+
+    private static ContentCollection<Item> FromItems(params Item[] items) => Create(new ContentRuntime(), () => items);
+
+    private static ContentCollection<Item> Create(ContentRuntime runtime, Func<IReadOnlyList<Item>> load)
+    {
+        runtime.Attach(new ServiceCollection().BuildServiceProvider());
+        return new(runtime, (_, _) => [.. load().Select(static item => new ContentEntry<Item>(item.Slug, item, "digest", "digest", null))], "items");
+    }
+
+    private sealed record Item(string Slug, int Order);
 }

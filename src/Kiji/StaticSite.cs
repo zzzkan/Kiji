@@ -43,7 +43,6 @@ public static class StaticSite
     internal static HostApplicationBuilder CreateBuilder(string[] args, SiteExecutionPaths paths, Assembly entryAssembly,
         IConfiguration? hostConfiguration = null, SiteRuntimeMetadata? runtimeMetadata = null, PublishJitProfile? jitProfile = null)
     {
-        ArgumentNullException.ThrowIfNull(args);
         runtimeMetadata ??= new SiteRuntimeMetadata();
         var settings = SiteRunSettings.FromExecutionContext(hostConfiguration ?? new ConfigurationBuilder().Build(), runtimeMetadata, args);
         var builder = new HostApplicationBuilder(new HostApplicationBuilderSettings
@@ -89,7 +88,6 @@ public static class StaticSite
         builder.Services.AddOptions<MarkdownOptions>();
         builder.Services.AddSingleton(static provider => new MarkdownProcessor(
             provider.GetRequiredService<ResolvedSitePaths>(),
-            provider.GetRequiredService<SiteExecutionPaths>(),
             provider.GetRequiredService<SiteInfo>(),
             provider.GetRequiredService<ContentPath>(),
             provider.GetRequiredService<IImageProcessor>(),
@@ -98,13 +96,11 @@ public static class StaticSite
         var options = new StaticSiteOptions();
         builder.Services.AddSingleton(_ => options.SiteInfo ?? throw new InvalidOperationException("Call UseSiteInfo before running the site."));
         options.PageAssemblies.Add(entryAssembly);
-        options.CodeAssemblies.Add(typeof(StaticSite).Assembly);
         var runtime = new ContentRuntime();
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton(runtime);
         builder.Services.AddSingleton(paths);
         builder.Services.AddSingleton(settings.Publishing ? paths.ResolveForPublish(runtimeMetadata) : paths.ResolveForDevelopment());
-        builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton<SiteEngine>();
         if (jitProfile is not null) { builder.Services.AddSingleton(jitProfile); }
         builder.Services.AddSingleton(new SiteServerArguments([.. args]));

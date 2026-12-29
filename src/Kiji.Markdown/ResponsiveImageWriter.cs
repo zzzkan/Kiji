@@ -18,27 +18,13 @@ internal sealed class ResponsiveImageWriter
 
     private static bool TryWriteResponsiveImage(HtmlRenderer renderer, LinkInline link, ResponsiveImageContext? context)
     {
-        if (context is null || !link.IsImage || !renderer.EnableHtmlForInline)
+        if (context is null || !renderer.EnableHtmlForInline
+            || link is not { IsImage: true, Url: { } url } || !LocalImageUrl.IsLocalImage(url))
         {
             return false;
         }
 
-        var url = link.Url ?? string.Empty;
-        var title = link.Title ?? string.Empty;
-
-        if (LocalImageUrl.IsLocalImage(url))
-        {
-            WriteResponsiveImage(renderer, context, link, url, title);
-            return true;
-        }
-
-        return false;
-    }
-
-    private static void WriteResponsiveImage(HtmlRenderer renderer, ResponsiveImageContext context, LinkInline link, string url, string title)
-    {
         var isLazy = context.ImageCount++ > 0;
-        var referenceKey = ImageReferenceKey.FromMarkdownUrl(url);
         var attributes = link.TryGetAttributes();
         if (TryGetAttribute(attributes, "loading", out var loading))
         {
@@ -46,22 +32,22 @@ internal sealed class ResponsiveImageWriter
         }
 
         renderer.Write("<img");
-        if (context.ImageInfoLookup.TryGetValue(referenceKey, out var imageInfo) && imageInfo.Variants.Count > 0)
+        if (context.ImageInfoLookup.TryGetValue(url, out var imageInfo) && imageInfo.Variants.Count > 0)
         {
-            var publicDirectory = context.BasePath;
+            var basePath = context.BasePath;
             var variants = imageInfo.Variants;
             var largest = variants[^1];
             var width = TryGetAttribute(attributes, "width", out var explicitWidth)
                 ? explicitWidth
                 : GetDimension(attributes, "height", imageInfo.OriginalWidth, imageInfo.OriginalHeight);
 
-            var srcset = string.Join(", ", variants.Select(variant => $"{CreateVariantUrl(publicDirectory, variant.FileName)} {variant.Width}w"));
+            var srcset = string.Join(", ", variants.Select(variant => $"{CreateVariantUrl(basePath, variant.FileName)} {variant.Width}w"));
             var displayWidth = ParseDimension(width);
             if (displayWidth == 0) { displayWidth = largest.Width; }
             var sizes = FormattableString.Invariant($"(max-width: {displayWidth}px) 100vw, {displayWidth}px");
             if (isLazy) { sizes = "auto, " + sizes; }
 
-            WriteAttribute(renderer, attributes, "src", CreateVariantUrl(publicDirectory, largest.FileName), escapeUrl: true);
+            WriteAttribute(renderer, attributes, "src", CreateVariantUrl(basePath, largest.FileName), escapeUrl: true);
             WriteAttribute(renderer, attributes, "srcset", srcset);
             WriteAttribute(renderer, attributes, "sizes", sizes);
             WriteAttribute(renderer, attributes, "width", width);
@@ -80,20 +66,14 @@ internal sealed class ResponsiveImageWriter
         }
         WriteAttribute(renderer, attributes, "loading", isLazy ? "lazy" : "eager");
         WriteAttribute(renderer, attributes, "decoding", "async");
-        if (!string.IsNullOrEmpty(title)) { WriteAttribute(renderer, attributes, "title", title); }
+        if (!string.IsNullOrEmpty(link.Title)) { WriteAttribute(renderer, attributes, "title", link.Title); }
         renderer.WriteAttributes(link);
         renderer.Write(">");
+        return true;
     }
 
-    private static string CreateVariantUrl(string publicDirectory, string fileName)
-    {
-        return publicDirectory + EncodeRelativePath(fileName);
-    }
-
-    private static string EncodeRelativePath(string path)
-    {
-        return string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
-    }
+    private static string CreateVariantUrl(string basePath, string fileName)
+        => basePath + string.Join('/', fileName.Split('/').Select(Uri.EscapeDataString));
 
     private static bool TryGetAttribute(HtmlAttributes? attributes, string name, out string? value)
     {

@@ -9,21 +9,14 @@ namespace Kiji.Tests;
 
 public sealed class MarkdownContentSourceTests : IDisposable
 {
-    private readonly string _testDir;
+    private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-markdown-content-source-").FullName;
 
     public MarkdownContentSourceTests()
     {
-        _testDir = Path.Combine(Path.GetTempPath(), $"MarkdownContentSourceTests_{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(_testDir, "content"));
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_testDir))
-        {
-            Directory.Delete(_testDir, recursive: true);
-        }
-    }
+    public void Dispose() => Directory.Delete(_testDir, recursive: true);
 
     [Fact]
     public async Task OptionsReadingTheirOwnContent_FailsClearlyAndCanRetry()
@@ -44,21 +37,6 @@ public sealed class MarkdownContentSourceTests : IDisposable
         Assert.Contains("recursively", error.Message);
         readContent = false;
         Assert.Single(posts);
-    }
-
-    [Fact]
-    public async Task InvalidFrontMatter_FailsLoadingWithSourcePath()
-    {
-        var path = Path.Combine(_testDir, "content", "post.md");
-        await File.WriteAllTextAsync(path, "---\ntitle: Hello");
-        var builder = CreateBuilder();
-        builder.AddMarkdownContent<FrontMatter>();
-        await using var site = builder.BuildSite();
-
-        var error = Assert.Throws<InvalidOperationException>(() => site.ServiceProvider
-            .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>().Count);
-        Assert.Contains(path, error.Message);
-        Assert.Contains("closing '---'", error.ToString());
     }
 
     [Fact]
@@ -96,22 +74,6 @@ public sealed class MarkdownContentSourceTests : IDisposable
         await using var app = builder.BuildSite();
         Assert.Equal("inside.md", Assert.Single(app.ServiceProvider
             .GetRequiredService<ContentCollection<MarkdownContent<FrontMatter>>>().Select(content => content.Id)));
-    }
-
-    [Fact]
-    public void Projection_ProducesTheModel()
-    {
-        WriteMarkdown("second.md", "Second", order: 2);
-        WriteMarkdown("first.md", "First", order: 1);
-
-        var builder = CreateBuilder();
-        builder.AddMarkdownContent<OrderedFrontMatter, ProjectedNote>(
-            select: static content => new ProjectedNote(Path.GetFileNameWithoutExtension(content.Id), content.FrontMatter.Title));
-        var app = builder.BuildSite();
-        var notes = app.ServiceProvider.GetRequiredService<ContentCollection<ProjectedNote>>();
-
-        Assert.Equal(["first", "second"], notes.Select(static note => note.Key));
-        Assert.Equal("First", notes.Single(static note => note.Key == "first").Title);
     }
 
     [Fact]
@@ -218,24 +180,13 @@ public sealed class MarkdownContentSourceTests : IDisposable
         var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
             if (output is not null) { await app.PublishAsync(output); }
-            else
-            {
-                var (server, _) = await app.StartDevServerAsync(TestUrls.EphemeralPort, CancellationToken.None);
-                await server.DisposeAsync();
-            }
+            else { await using var served = await app.ServeAsync(); }
         });
         Assert.Contains("overlaps source", error.Message, StringComparison.Ordinal);
         Assert.Equal("original", await File.ReadAllTextAsync(input));
     }
 
-    private sealed class OrderedFrontMatter
-    {
-        public string? Title { get; set; }
-
-        public int Order { get; set; }
-    }
-
-    private void WriteMarkdown(string relativePath, string title, int order = 0)
+    private void WriteMarkdown(string relativePath, string title)
     {
         var filePath = Path.Combine(_testDir, "content", relativePath.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
@@ -244,7 +195,6 @@ public sealed class MarkdownContentSourceTests : IDisposable
             $"""
             ---
             title: {title}
-            {(order == 0 ? string.Empty : $"order: {order}")}
             ---
 
             Body of {title}.

@@ -21,13 +21,11 @@ public sealed class PageHead : ComponentBase
     [Parameter]
     public string? Robots { get; set; }
 
-    private string DisplayTitle => string.IsNullOrWhiteSpace(Title) ? Site.Name : $"{Title} - {Site.Name}";
-
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         builder.OpenComponent<PageTitle>(0);
         builder.AddComponentParameter(1, nameof(PageTitle.ChildContent),
-            (RenderFragment)(title => title.AddContent(0, DisplayTitle)));
+            (RenderFragment)(title => title.AddContent(0, $"{Title} - {Site.Name}")));
         builder.CloseComponent();
         builder.OpenComponent<HeadContent>(2);
         builder.AddComponentParameter(3, nameof(HeadContent.ChildContent), (RenderFragment)BuildHeadContent);

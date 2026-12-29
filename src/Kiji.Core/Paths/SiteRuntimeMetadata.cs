@@ -6,7 +6,6 @@ internal sealed record SiteRuntimeMetadata(
 {
     internal static SiteRuntimeMetadata Read(Func<string, object?> read)
     {
-        ArgumentNullException.ThrowIfNull(read);
         return new(
             read("Kiji.ProjectDirectory") as string,
             read("Kiji.OutputPath") as string,

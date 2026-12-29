@@ -17,14 +17,18 @@ public sealed class SitemapsTests
         return new SiteOutputContext(site, pages, new ServiceCollection().BuildServiceProvider());
     }
 
-    private static async Task<XDocument> WriteSitemapAsync(
+    private static async Task<string[]> WriteLocationsAsync(
         SiteOutputContext context,
         IEnumerable<string>? excludedPaths = null)
     {
         using var stream = new MemoryStream();
         var artifact = new SitemapArtifact(excludedPaths: excludedPaths);
         await artifact.WriteAsync(stream, context, CancellationToken.None);
-        return XDocument.Parse(System.Text.Encoding.UTF8.GetString(stream.ToArray()));
+
+        XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
+        return [.. XDocument.Parse(System.Text.Encoding.UTF8.GetString(stream.ToArray())).Root!
+            .Elements(ns + "url")
+            .Select(url => url.Element(ns + "loc")!.Value)];
     }
 
     [Fact]
@@ -36,13 +40,7 @@ public sealed class SitemapsTests
             new SitePageInfo("blog/alpha/", "blog/alpha/index.html"),
         ], "https://example.com/kiji/");
 
-        var document = await WriteSitemapAsync(context);
-
-        XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-        var locs = document.Root!
-            .Elements(ns + "url")
-            .Select(static url => url.Elements().First().Value)
-            .ToArray();
+        var locations = await WriteLocationsAsync(context);
 
         Assert.Equal(
             [
@@ -50,11 +48,13 @@ public sealed class SitemapsTests
                 "https://example.com/kiji/blog/alpha/",
                 "https://example.com/kiji/blog/zebra/",
             ],
-            locs);
+            locations);
     }
 
-    [Fact]
-    public async Task WriteAsync_ExcludesConfiguredPaths()
+    [Theory]
+    [InlineData("preview/")]
+    [InlineData("/preview/")]
+    public async Task WriteAsync_ExcludesConfiguredPaths(string excludedPath)
     {
         var context = CreateContext([
             new SitePageInfo("", "index.html"),
@@ -62,15 +62,9 @@ public sealed class SitemapsTests
             new SitePageInfo("public/", "public/index.html"),
         ]);
 
-        var document = await WriteSitemapAsync(context, ["preview/"]);
+        var locations = await WriteLocationsAsync(context, [excludedPath]);
 
-        XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-        var locs = document.Root!
-            .Elements(ns + "url")
-            .Select(static url => url.Elements().First().Value)
-            .ToArray();
-
-        Assert.Equal(["https://example.com/", "https://example.com/public/"], locs);
+        Assert.Equal(["https://example.com/", "https://example.com/public/"], locations);
     }
 
     [Fact]
@@ -84,27 +78,10 @@ public sealed class SitemapsTests
             new SitePageInfo("posts/a/b/", "posts/a/b/index.html"),
         ], "https://example.com/kiji/");
 
-        var document = await WriteSitemapAsync(context,
+        var locations = await WriteLocationsAsync(context,
             ["posts/日本語/", "posts/my%20post/", "%E4%B8%8B%E6%9B%B8%E3%81%8D/", "posts/a/b/"]);
 
-        XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-        var loc = Assert.Single(document.Root!.Elements(ns + "url")).Elements().First().Value;
-        Assert.Equal("https://example.com/kiji/posts/a%2Fb/", loc);
-    }
-
-    [Fact]
-    public async Task WriteAsync_ExcludedPathMayStartWithSlash()
-    {
-        var context = CreateContext([
-            new SitePageInfo("", "index.html"),
-            new SitePageInfo("preview/", "preview/index.html"),
-        ]);
-
-        var document = await WriteSitemapAsync(context, ["/preview/"]);
-
-        XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
-        var loc = Assert.Single(document.Root!.Elements(ns + "url")).Elements().First().Value;
-        Assert.Equal("https://example.com/", loc);
+        Assert.Equal(["https://example.com/kiji/posts/a%2Fb/"], locations);
     }
 
     [Theory]

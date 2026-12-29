@@ -127,11 +127,8 @@ public sealed class ProjectBoundaryTests
         AssertFails(workspace.RunTarget("src/Kiji.Core/Kiji.Core.csproj", "KijiRejectEvaluatedDesigns"), "KR0012", "source generator was evaluated and rejected");
     }
 
-    private static string Reference(string library, string metadata = "")
-    {
-        var path = library.EndsWith(".Tests", StringComparison.Ordinal) ? $"../../tests/{library}/{library}.csproj" : $"../../src/{library}/{library}.csproj";
-        return $"""    <ProjectReference Include="{path}"{metadata} />""" + Environment.NewLine;
-    }
+    private static string Reference(string library, string metadata = "") =>
+        $"""    <ProjectReference Include="../../src/{library}/{library}.csproj"{metadata} />""" + Environment.NewLine;
 
     private static void AssertPasses((int ExitCode, string Output) result) =>
         Assert.True(result.ExitCode == 0, result.Output);

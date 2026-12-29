@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Kiji.Images;
 using Kiji.Paths;
 using Kiji.Tests.TestSite;
@@ -11,17 +10,9 @@ namespace Kiji.Tests;
 
 public sealed class HostConfigurationTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), $"kiji-configuration-{Guid.NewGuid():N}");
+    private readonly string _root = Directory.CreateTempSubdirectory("kiji-configuration-").FullName;
 
-    public HostConfigurationTests()
-    {
-        Directory.CreateDirectory(_root);
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) { Directory.Delete(_root, recursive: true); }
-    }
+    public void Dispose() => Directory.Delete(_root, recursive: true);
 
     [Fact]
     public void RelativeJson_ResolvesAgainstTheProjectDirectory()
@@ -109,8 +100,7 @@ public sealed class HostConfigurationTests : IDisposable
             var builder = CreateBuilder(environmentName: null, typeof(ConfigurationPage));
             await using var site = builder.BuildSite();
             await site.PublishAsync(Path.Combine(_root, "dist"));
-            var manifest = await File.ReadAllTextAsync(Path.Combine(_root, ".kiji", "cache", "manifest.json"));
-            return JsonSerializer.Deserialize(manifest, BuildManifestJsonContext.Default.BuildManifest)!.OptionsHash;
+            return (await TestManifest.ReadAsync(_root)).OptionsHash;
         }
 
         WriteSettings("appsettings.json", """{ "Site": { "Title": "same" } }""");

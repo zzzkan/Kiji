@@ -84,33 +84,27 @@ internal sealed class ContentRuntime
 
         lock (_materializationLock)
         {
-            return Materialize(handle, factory);
-        }
-    }
+            if (_materialized.TryGetValue(handle, out existing))
+            {
+                return (TMaterialized)existing;
+            }
 
-    private TMaterialized Materialize<TMaterialized>(object handle, Func<IServiceProvider, TMaterialized> factory)
-        where TMaterialized : class
-    {
-        if (_materialized.TryGetValue(handle, out var existing))
-        {
-            return (TMaterialized)existing;
-        }
+            var services = _services
+                ?? throw new InvalidOperationException(
+                    "Content cannot be materialized before the site's services have been initialized.");
 
-        var services = _services
-            ?? throw new InvalidOperationException(
-                "Content cannot be materialized before the site's services have been initialized.");
-
-        if (!_materializing.Add(handle))
-        {
-            throw new InvalidOperationException(
-                "A content collection cannot be read recursively while it is being materialized. Check the collection's projection and services for circular content dependencies.");
+            if (!_materializing.Add(handle))
+            {
+                throw new InvalidOperationException(
+                    "A content collection cannot be read recursively while it is being materialized. Check the collection's projection and services for circular content dependencies.");
+            }
+            try
+            {
+                var materialized = factory(services);
+                _materialized[handle] = materialized;
+                return materialized;
+            }
+            finally { _materializing.Remove(handle); }
         }
-        try
-        {
-            var materialized = factory(services);
-            _materialized[handle] = materialized;
-            return materialized;
-        }
-        finally { _materializing.Remove(handle); }
     }
 }

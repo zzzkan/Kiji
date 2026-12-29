@@ -42,7 +42,7 @@ public sealed class SiteInfo
         return path.StartsWith('/') ? path[1..] : path;
     }
 
-    internal static Uri? ParseRelativePath(string path, string parameterName)
+    private static Uri? ParseRelativePath(string path, string parameterName)
     {
         ArgumentNullException.ThrowIfNull(path, parameterName);
 

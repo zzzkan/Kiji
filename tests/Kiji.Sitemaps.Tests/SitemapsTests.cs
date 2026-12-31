@@ -74,14 +74,30 @@ public sealed class SitemapsTests
             new SitePageInfo("posts/%E6%97%A5%E6%9C%AC%E8%AA%9E/", "posts/日本語/index.html"),
             new SitePageInfo("posts/my%20post/", "posts/my post/index.html"),
             new SitePageInfo("下書き/", "下書き/index.html"),
+            new SitePageInfo("posts/Q%26A/", "posts/Q&A/index.html"),
+            new SitePageInfo("posts/100%25%20%281%29/", "posts/100% (1)/index.html"),
             new SitePageInfo("posts/a%2Fb/", "posts/a/b/index.html"),
             new SitePageInfo("posts/a/b/", "posts/a/b/index.html"),
         ], "https://example.com/kiji/");
 
         var locations = await WriteLocationsAsync(context,
-            ["posts/日本語/", "posts/my%20post/", "%E4%B8%8B%E6%9B%B8%E3%81%8D/", "posts/a/b/"]);
+            ["posts/日本語/", "posts/my%20post/", "%E4%B8%8B%E6%9B%B8%E3%81%8D/", "posts/a/b/", "posts/Q&A/", "posts/100% (1)/"]);
 
         Assert.Equal(["https://example.com/kiji/posts/a%2Fb/"], locations);
+    }
+
+    [Theory]
+    [InlineData("typo/")]
+    [InlineData("preview")]
+    [InlineData("preview/draft/")]
+    public async Task WriteAsync_ExcludedPathWithoutPage_FailsNamingThePath(string excludedPath)
+    {
+        var context = CreateContext([new SitePageInfo("", "index.html"), new SitePageInfo("preview/", "preview/index.html")]);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => WriteLocationsAsync(context, ["preview/", excludedPath]));
+
+        Assert.Contains($"'{excludedPath}'", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]

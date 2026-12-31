@@ -70,6 +70,12 @@ Only `dotnet publish` writes feeds, sitemaps, and other generated files. See
 A route such as `/posts/{Slug}/` needs its values from `AddPageParameters<TPage>`. See
 [Parameterized routes](../routing/#parameterized-routes).
 
+### A page component requires authorization
+
+The page has `[Authorize]`, but anyone can read a published page. Leave the page out, or add
+`[AllowAnonymous]`. See
+[Pages that require authorization](../routing/#pages-that-require-authorization).
+
 ### A page loses its stylesheet or head tags
 
 The page has a second `HeadContent`, which replaces the shared one. See

@@ -24,7 +24,8 @@ describes one item. `RelativePath` takes any path that
 returns. The `RelativePath` property drops a leading `/`.
 
 Each item must link to a page the site generates, ignoring a query or fragment, such as
-`posts/hello/` for the page at `/posts/hello/`. Otherwise the publish fails and names the
+`posts/hello/` for the page at `/posts/hello/`. Letter case must match, because most hosts
+serve `/Posts/hello/` as a different address. Otherwise the publish fails and names the
 feed and the item's path, so a slug that no longer matches the page's route stops the
 publish instead of shipping a broken link.
 

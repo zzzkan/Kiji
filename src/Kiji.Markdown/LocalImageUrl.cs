@@ -2,12 +2,14 @@ namespace Kiji.Markdown;
 
 internal static class LocalImageUrl
 {
-    private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
+    internal static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
+
+    public static bool IsRelative(string url) =>
+        !url.StartsWith('/') && !url.StartsWith('#') && !Uri.TryCreate(url, UriKind.Absolute, out _);
 
     public static bool IsLocalImage(string url)
     {
-        if (url.StartsWith('/') || url.StartsWith('#') ||
-            Uri.TryCreate(url, UriKind.Absolute, out _))
+        if (!IsRelative(url))
         {
             return false;
         }

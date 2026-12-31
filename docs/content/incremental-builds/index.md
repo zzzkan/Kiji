@@ -22,6 +22,7 @@ removes the old page from the publish directory.
 | A different component renders the same URL | That page, even when its parameters stay the same. |
 | A local image changes | Pages that use it. |
 | A static asset is added, removed, or changed | Every page that uses `Assets` or `ImportMap`. |
+| A file or page that a [relative Markdown link with a file extension](../markdown/#links-and-deployment-paths) leads to is no longer published | Pages that contain the link. The publish fails. |
 | Code, packages, `SiteInfo`, the environment name, or [configuration](../api-kiji/#configuration) changes | All pages. |
 | A resource translation such as `Strings.ja.resx` changes, in the site or a library it uses | All pages. |
 | A .NET runtime setting changes, such as `InvariantGlobalization` or a value in `runtimeconfig.template.json` | All pages. |

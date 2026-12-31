@@ -239,7 +239,7 @@ builder.AddSitemap();
 ```
 
 To leave pages out, pass their paths relative to `BaseUrl`, percent-encoded or not. Each
-path removes only the page with that exact path:
+path removes only the page with that exact path, and the publish fails when there is none:
 
 ```csharp
 builder.AddSitemap(excludedPaths: ["preview/", "internal/status/"]);

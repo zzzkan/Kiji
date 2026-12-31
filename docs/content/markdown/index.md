@@ -42,12 +42,19 @@ itself; map items to pages with `AddPageParameters<TPage>` as in
 [Getting started](../getting-started/#add-a-markdown-page).
 
 Keys are camel case, such as `publishedAt` for `PublishedAt`, and match case-insensitively.
-Unknown keys, malformed YAML, and values that do not fit your class fail the build.
-Dates must start with a complete `yyyy-MM-dd` date and can add a time and offset; dates
-without an offset are read as UTC.
+Unknown keys, repeated keys, malformed YAML, and values that do not fit your class fail the
+build. Dates must start with a complete `yyyy-MM-dd` date and can add a time and offset;
+dates without an offset are read as UTC.
+
+To make a key mandatory, declare its property with the C# `required` modifier. The build
+fails when a file leaves the key out, or leaves its value empty, as in `title:`. An empty
+value is allowed when the property is nullable. An empty number reads as `0` and an empty
+`bool` as `false`. A property without `required` keeps your class's default when the key is
+missing.
 
 Front matter must start on the first line and end with a `---` line; otherwise the build
-fails. A file without front matter gets your class's default values.
+fails. A file without front matter gets your class's default values, so it fails when the
+class has a `required` property.
 
 ## Choose the files
 
@@ -61,6 +68,9 @@ builder.AddMarkdownContent<FrontMatter>(options =>
     options.FileFilter = file => !file.Name.StartsWith('_');
 });
 ```
+
+Save the files as UTF-8. The build also reads UTF-16 and UTF-32 files that start with a byte
+order mark, and fails on a file it cannot decode, such as one saved as Latin-1 or Shift_JIS.
 
 The directory may be a symbolic link itself. The build fails when a directory or a
 Markdown file below it is a symbolic link or junction, instead of following it.
@@ -81,7 +91,7 @@ file to keep builds and `dotnet watch` from slowing down as content grows:
 ## Use a site-specific model
 
 To give pages a model with a slug, project each file. Keep the content itself and read
-front matter through it; validate required fields in the projection:
+front matter through it. The projection can also validate values:
 
 ```csharp
 public sealed record Post(string Slug, MarkdownContent<FrontMatter> Content);
@@ -154,6 +164,19 @@ builder.Services.Configure<MarkdownOptions>(options =>
 
 ## Links and deployment paths
 
+Browsers resolve a relative link from the page's URL, not from the Markdown file. Link to
+another page by its URL, such as `../second-post/` for `/posts/second-post/`, not by its
+`.md` file. Put files to download, such as PDFs, in `wwwroot/`: from `/posts/first-post/`,
+`../../files/paper.pdf` leads to `wwwroot/files/paper.pdf`.
+
+The publish fails and names the Markdown file when a relative link or image with a file
+extension, such as `paper.pdf`, `diagram.svg`, or `../second-post/index.md`, leads to a file
+that the site does not publish. Letter case must match. The development server does not run
+this check, and Kiji never checks links without a
+file extension, links starting with `/`, links in HTML, or links that leave the site. If your
+site rewrites `.md` links, do it in `options.Pipeline.DocumentProcessed`, which runs before
+the check.
+
 Kiji does not add the base path to links starting with `/`, so prefer
 document-relative links when the site is published under a
 [subpath](../deployment/#publish-under-a-subpath).
@@ -186,8 +209,11 @@ the source aspect ratio: for a 1920×1080 source, `width=300` gives `height="169
 The output is static: animated images keep only their first frame, metadata such as EXIF
 is removed, and colors are converted to sRGB. Kiji applies the EXIF orientation first, so
 portrait phone photos stay upright. WebP holds at most 16383 pixels per side, so the largest
-version of a very long image, such as a full-page screenshot, is narrower than its source. To keep an image as is, put it in `wwwroot/` and
-reference it as a static asset. Remote images, paths starting with `/`, and `<img>` written
+version of a very long image, such as a full-page screenshot, is narrower than its source.
+
+Kiji does not publish images in other formats, such as SVG and AVIF, from a content directory.
+Put them, and any image to keep as is, in `wwwroot/` and
+[link to them there](#links-and-deployment-paths). Remote images, paths starting with `/`, and `<img>` written
 in HTML are left unchanged.
 
 ### Share an image between articles

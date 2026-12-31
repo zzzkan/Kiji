@@ -83,8 +83,19 @@ The page has a second `HeadContent`, which replaces the shared one. See
 
 ### Failed to deserialize YAML front matter
 
-The front matter has a key your class does not define, a value of the wrong type, or
-malformed YAML. See [Register Markdown content](../markdown/#register-markdown-content).
+The front matter has a key your class does not define, the same key twice, no value for a
+`required` property, a value of the wrong type, or malformed YAML. See [Register Markdown content](../markdown/#register-markdown-content).
+
+### Markdown file cannot be decoded
+
+The file is saved in another encoding, such as Latin-1 or Shift_JIS. Save it as UTF-8 in
+your editor.
+
+### The site publishes no such file
+
+A relative link or image in a Markdown file leads to a file that the site does not publish,
+such as a PDF or an SVG beside the Markdown file, or another post's `.md` file. See
+[Links and deployment paths](../markdown/#links-and-deployment-paths).
 
 ### Contents directory not found
 

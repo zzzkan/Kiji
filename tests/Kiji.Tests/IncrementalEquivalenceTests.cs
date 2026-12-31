@@ -22,6 +22,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
     private const int Steps = 10;
     private static readonly string[] Slugs = ["alpha", "beta", "gamma", "delta", "epsilon"];
     private static readonly string[] Images = ["red", "green"];
+    private static readonly string[] ExtraStaticFiles = ["extra-0.txt", "extra-1.txt"];
     private static readonly string[] Words = ["kiji", "razor", "static", "page", "cache", "build", "html", "markdown"];
     private static readonly Uri[] BaseUrls = [new("https://example.com/"), new("https://example.org/")];
 
@@ -51,11 +52,15 @@ public sealed class IncrementalEquivalenceTests : IDisposable
         for (var step = 1; step <= Steps; step++)
         {
             edits.Add(site.ApplyRandomEdit());
-            await BuildAsync(site, site.Root);
+            var incrementalFailure = await Record.ExceptionAsync(() => BuildAsync(site, site.Root));
 
             var scratch = Path.Combine(_testDir, $"scratch-{step}");
             site.CopySourcesTo(scratch);
-            await BuildAsync(site, scratch);
+            var scratchFailure = await Record.ExceptionAsync(() => BuildAsync(site, scratch));
+            Assert.True(site.HasBrokenLink == scratchFailure is not null && incrementalFailure?.GetType() == scratchFailure?.GetType(),
+                $"Seed {seed}, step {step}: the incremental build reported '{incrementalFailure?.Message}' and the from-scratch build '{scratchFailure?.Message}'. Edits so far:"
+                + Environment.NewLine + string.Join(Environment.NewLine, edits));
+            if (scratchFailure is not null) { continue; }
             var difference = DirectorySnapshot.Read(Path.Combine(scratch, "dist")).FirstDifference(Path.Combine(site.Root, "dist"));
             Assert.True(difference is null,
                 $"Seed {seed}, step {step}: the incremental output differs from a from-scratch build at {difference}. Edits so far:"
@@ -261,12 +266,14 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
         public Assembly Library { get; private set; }
 
+        public bool HasBrokenLink => ExtraStaticFiles.Any(name => !_extraStaticFiles.Contains(name) && IsLinked(name));
+
         private string Dist => Path.Combine(Root, "dist");
 
         public string ApplyRandomEdit()
         {
             _revision++;
-            return _random.Next(21) switch
+            return _random.Next(22) switch
             {
                 0 => AddPost(),
                 1 => EditBody(),
@@ -288,6 +295,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
                 17 => SwitchCulture(),
                 18 => SwitchTimeZone(),
                 19 => SwitchUICulture(),
+                20 => LinkStaticFile(),
                 _ => DeleteManifest(),
             };
         }
@@ -399,7 +407,11 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
         private string AddOrRemoveStaticFile()
         {
-            var name = $"extra-{_random.Next(2)}.txt";
+            return AddOrRemoveStaticFile(ExtraStaticFiles[_random.Next(ExtraStaticFiles.Length)]);
+        }
+
+        private string AddOrRemoveStaticFile(string name)
+        {
             var path = Path.Combine(Root, "static", name);
             if (_extraStaticFiles.Remove(name))
             {
@@ -411,6 +423,20 @@ public sealed class IncrementalEquivalenceTests : IDisposable
             File.WriteAllText(path, $"revision {_revision}");
             return $"add static/{name}";
         }
+
+        private string LinkStaticFile()
+        {
+            if (Array.Find(ExtraStaticFiles, IsLinked) is { } linked) { return AddOrRemoveStaticFile(linked); }
+
+            var slug = PickPost();
+            var name = ExtraStaticFiles[_random.Next(ExtraStaticFiles.Length)];
+            _posts[slug] = (_posts[slug].Title, $"{Sentence()}{Environment.NewLine}{Environment.NewLine}[file](../../{name})");
+            WritePost(slug);
+            return $"link static/{name} from {slug}";
+        }
+
+        private bool IsLinked(string name) =>
+            _posts.Values.Any(post => post.Body.Contains($"(../../{name})", StringComparison.Ordinal));
 
         private string ReshapeStaticFile()
         {

@@ -1,4 +1,5 @@
 using Kiji.Rendering;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Kiji.Routing;
 
@@ -20,6 +21,11 @@ internal static class StaticPagePlanner
                 }
                 parameterSets = [new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)];
             }
+            if (parameterSets.Count > 0 && RequiresAuthorization(page.ComponentType))
+            {
+                throw new InvalidOperationException(
+                    $"Page component '{page.ComponentType.FullName}' ('{page.SourceIdentifier}') requires authorization, but anyone can read a published page. Add [AllowAnonymous] to publish it, or call AddPageParameters<{page.ComponentType.Name}>(_ => []) to leave it out.");
+            }
             plannedPages.AddRange(CreatePages(page, parameterSets));
         }
 
@@ -27,6 +33,13 @@ internal static class StaticPagePlanner
             left.OutputRelativePath, right.OutputRelativePath));
         ValidateUniqueOutputPaths(plannedPages);
         return plannedPages;
+    }
+
+    private static bool RequiresAuthorization(Type componentType)
+    {
+        var attributes = componentType.GetCustomAttributes(inherit: true);
+        return attributes.Any(static attribute => attribute is IAuthorizeData or IAuthorizationRequirementData)
+            && !attributes.Any(static attribute => attribute is IAllowAnonymous);
     }
 
     private static IEnumerable<PageRenderRequest> CreatePages(

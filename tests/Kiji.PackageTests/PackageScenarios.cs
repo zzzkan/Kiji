@@ -112,6 +112,47 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     });
 
     [Fact]
+    public Task Publish_ShowingOnlyErrorsAndWarnings_ExplainsFailuresAndCaughtExceptions() => fixture.ScenarioAsync(async () =>
+    {
+        string[] onlyErrorsAndWarnings = ["-v", "q", "--tl:off"];
+        fixture.Write("Site/BoundaryPage.razor", """
+            @page "/boundary/"
+            <ErrorBoundary><Failing Message="caught-exception" /></ErrorBoundary>
+            """);
+        fixture.Write("Site/Failing.razor", """
+            @code {
+                [Parameter] public string Message { get; set; } = "";
+                protected override void OnInitialized() => throw new InvalidOperationException(Message, new FormatException("inner-reason"));
+            }
+            """);
+
+        var caught = await fixture.PublishAsync([.. onlyErrorsAndWarnings, "-warnaserror"]);
+        Assert.Contains("warning KIJI1010", caught, StringComparison.Ordinal);
+        Assert.Contains("/boundary/: System.InvalidOperationException: caught-exception", caught, StringComparison.Ordinal);
+        Assert.Contains("System.FormatException: inner-reason", caught, StringComparison.Ordinal);
+
+        fixture.Write("Site/FailingPage.razor", """
+            @page "/failing/"
+            <Failing Message="@Reason" />
+            @code { private const string Reason = "100%41 $(OS) @(Compile);'C:\\site\\a.md'\nsecond-line"; }
+            """);
+        var failed = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PublishAsync(onlyErrorsAndWarnings));
+        Assert.Contains("error KIJI1009", failed.Message, StringComparison.Ordinal);
+        Assert.Contains(@"System.InvalidOperationException: 100%41 $(OS) @(Compile);'C:\site\a.md'", failed.Message, StringComparison.Ordinal);
+        Assert.Contains("second-line", failed.Message, StringComparison.Ordinal);
+        Assert.Contains("System.FormatException: inner-reason", failed.Message, StringComparison.Ordinal);
+
+        fixture.Replace("Site/Program.cs", "var builder = StaticSite", """
+            if (args.Length == 0) { throw new InvalidOperationException("before-kiji"); }
+            var builder = StaticSite
+            """);
+        var failedBeforeKiji = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PublishAsync(onlyErrorsAndWarnings));
+        Assert.Matches("error KIJI1009: .*-v d", failedBeforeKiji.Message);
+        Assert.DoesNotContain("second-line", failedBeforeKiji.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("KIJI1010", failedBeforeKiji.Message, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public Task Publish_Edit_AndClean() => fixture.ScenarioAsync(async () =>
     {
         fixture.Write("Site/content/nested/source.cs", "This content is not valid C#.");

@@ -31,6 +31,7 @@
     <StaticWebAssetBasePath>/</StaticWebAssetBasePath>
     <CustomAfterStaticWebAssetsSdkTargets>$(MSBuildThisFileDirectory)Kiji.StaticWebAssets.targets</CustomAfterStaticWebAssetsSdkTargets>
 
+    <MSBuildWarningsNotAsErrors>$(MSBuildWarningsNotAsErrors);KIJI1010</MSBuildWarningsNotAsErrors>
     <DefaultItemExcludes>$(DefaultItemExcludes);content/**;dist/**</DefaultItemExcludes>
   </PropertyGroup>
 
@@ -142,6 +143,8 @@
     </Hash>
     <PropertyGroup>
       <_KijiDerivedOutputs>$(_KijiDir)derived-outputs.$(_KijiPublishDirHash.Substring(0, 10)).txt</_KijiDerivedOutputs>
+      <_KijiFailure>$(_KijiDir)failure.txt</_KijiFailure>
+      <_KijiCaughtExceptions>$(_KijiDir)caught-exceptions.txt</_KijiCaughtExceptions>
     </PropertyGroup>
     <Error Condition="!Exists('$(TargetPath)')" Code="KIJI1001"
            Text="Kiji cannot generate the site: '$(TargetPath)' does not exist. Build the project before publishing." />
@@ -149,12 +152,15 @@
     <ItemGroup>
       <_KijiHostConfigurationOption Include="@(RuntimeHostConfigurationOption)" />
       <_KijiHostConfigurationOption Include="Kiji.OutputPath" Value="$(_KijiPublishDir)" />
+      <_KijiHostConfigurationOption Include="Kiji.FailurePath" Value="$(_KijiFailure)" />
+      <_KijiHostConfigurationOption Include="Kiji.CaughtExceptionsPath" Value="$(_KijiCaughtExceptions)" />
       <_KijiHostConfigurationOption Include="Kiji.DerivedOutputsPath" Value="$(_KijiDerivedOutputs)" />
       <_KijiHostConfigurationOption Include="System.Runtime.TieredPGO" Value="false" Condition="'$(TieredPGO)' == ''" />
       <_KijiHostConfigurationOption Include="Kiji.JitProfileDirectory" Value="$(_KijiDir)" />
       <_KijiHostConfigurationOption Include="Kiji.RuntimeConfigPath" Value="$(_KijiRuntimeConfig)" />
     </ItemGroup>
     <MakeDir Directories="$(_KijiDir)" />
+    <Delete Files="$(_KijiFailure);$(_KijiCaughtExceptions)" />
     <GenerateRuntimeConfigurationFiles AssetsFilePath="$(ProjectAssetsFile)"
                                        TargetFramework="$(TargetFramework)"
                                        TargetFrameworkMoniker="$(TargetFrameworkMoniker)"
@@ -173,7 +179,17 @@
     <Exec Command="&quot;$(_KijiDotNetHost)&quot; exec --runtimeconfig &quot;$(_KijiRuntimeConfig)&quot; &quot;$(TargetPath)&quot;"
           WorkingDirectory="$(MSBuildProjectDirectory)"
           IgnoreStandardErrorWarningFormat="true"
-          StandardOutputImportance="high" StandardErrorImportance="high" />
+          IgnoreExitCode="true"
+          StandardOutputImportance="high" StandardErrorImportance="high">
+      <Output TaskParameter="ExitCode" PropertyName="_KijiExitCode" />
+    </Exec>
+    <PropertyGroup>
+      <_KijiFailureReason Condition="Exists('$(_KijiFailure)')">%0A$([System.IO.File]::ReadAllText('$(_KijiFailure)'))</_KijiFailureReason>
+    </PropertyGroup>
+    <Warning Condition="Exists('$(_KijiCaughtExceptions)')" Code="KIJI1010"
+             Text="Error boundaries caught these exceptions. Run the same command with -v d to see the full log.%0A$([System.IO.File]::ReadAllText('$(_KijiCaughtExceptions)').TrimEnd())" />
+    <Error Condition="'$(_KijiExitCode)' != '0'" Code="KIJI1009"
+           Text="The site exited with code $(_KijiExitCode) while publishing. Run the same command with -v d to see the full log.$(_KijiFailureReason)" />
 
     <ReadLinesFromFile File="$(_KijiDerivedOutputs)">
       <Output TaskParameter="Lines" ItemName="_KijiPreviousDerivedFile" />

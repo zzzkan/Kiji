@@ -31,6 +31,7 @@ public static class StaticSite
     {
         ArgumentNullException.ThrowIfNull(args);
         var runtimeMetadata = SiteRuntimeMetadata.Read(AppContext.GetData);
+        if (runtimeMetadata.FailurePath is { } failurePath) { PublishReport.WriteFailureOnUnhandledException(failurePath); }
         var jitProfile = PublishJitProfile.Start(runtimeMetadata);
         RenderingWarmup.Start();
         var entryAssembly = Assembly.GetEntryAssembly() ?? throw new InvalidOperationException("No entry assembly is available. Run the site project as an application.");

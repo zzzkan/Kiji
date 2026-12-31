@@ -80,6 +80,11 @@ The page has a second `HeadContent`, which replaces the shared one. See
 The front matter has a key your class does not define, the same key twice, no value for a
 `required` property, a value of the wrong type, or malformed YAML. See [Register Markdown content](../markdown/#register-markdown-content).
 
+### Markdown file cannot be decoded
+
+The file is saved in another encoding, such as Latin-1 or Shift_JIS. Save it as UTF-8 in
+your editor.
+
 ### Contents directory not found
 
 The directory given to `AddMarkdownContent`, `content/` by default, must exist. See

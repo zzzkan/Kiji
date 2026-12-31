@@ -69,6 +69,9 @@ builder.AddMarkdownContent<FrontMatter>(options =>
 });
 ```
 
+Save the files as UTF-8. The build also reads UTF-16 and UTF-32 files that start with a byte
+order mark, and fails on a file it cannot decode, such as one saved as Latin-1 or Shift_JIS.
+
 The directory may be a symbolic link itself. The build fails when a directory or a
 Markdown file below it is a symbolic link or junction, instead of following it.
 

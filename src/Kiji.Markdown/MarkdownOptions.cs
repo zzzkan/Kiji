@@ -21,11 +21,12 @@ public sealed class MarkdownOptions
         .UseFootnotes()
         .UseGenericAttributes();
 
-    /// <summary>The front matter deserializer: camelCase, case-insensitive, unknown and repeated keys rejected, dates without offset in UTC.</summary>
+    /// <summary>The front matter deserializer: camelCase, case-insensitive, unknown and repeated keys rejected, <c>required</c> properties enforced, dates without offset in UTC.</summary>
     public DeserializerBuilder Yaml { get; } = new DeserializerBuilder()
         .WithNamingConvention(CamelCaseNamingConvention.Instance)
         .WithCaseInsensitivePropertyMatching()
         .WithDuplicateKeyChecking()
+        .WithEnforceRequiredMembers()
         .WithTypeConverter(new MarkdownDateTimeConverter())
         .WithTypeInspector(static inner => new CachedPropertyTypeInspector(inner), static where => where.OnTop());
 

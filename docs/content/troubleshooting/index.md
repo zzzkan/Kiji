@@ -77,8 +77,8 @@ The page has a second `HeadContent`, which replaces the shared one. See
 
 ### Failed to deserialize YAML front matter
 
-The front matter has a key your class does not define, the same key twice, a value of the
-wrong type, or malformed YAML. See [Register Markdown content](../markdown/#register-markdown-content).
+The front matter has a key your class does not define, the same key twice, no value for a
+`required` property, a value of the wrong type, or malformed YAML. See [Register Markdown content](../markdown/#register-markdown-content).
 
 ### Contents directory not found
 

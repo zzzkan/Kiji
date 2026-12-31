@@ -51,6 +51,11 @@ internal sealed class CachedPropertyDescriptor(
             throw new YamlException($"Encountered duplicate key {Name}. Keys match case-insensitively.");
         }
 
+        if (value is null && Required && !Type.IsValueType && !AllowNulls)
+        {
+            throw new YamlException($"The value of the required property '{Name}' is empty.");
+        }
+
         inner.Write(target, value);
     }
 }

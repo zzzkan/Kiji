@@ -42,12 +42,19 @@ itself; map items to pages with `AddPageParameters<TPage>` as in
 [Getting started](../getting-started/#add-a-markdown-page).
 
 Keys are camel case, such as `publishedAt` for `PublishedAt`, and match case-insensitively.
-Unknown keys, repeated keys, malformed YAML, and values that do not fit your class fail the build.
-Dates must start with a complete `yyyy-MM-dd` date and can add a time and offset; dates
-without an offset are read as UTC.
+Unknown keys, repeated keys, malformed YAML, and values that do not fit your class fail the
+build. Dates must start with a complete `yyyy-MM-dd` date and can add a time and offset;
+dates without an offset are read as UTC.
+
+To make a key mandatory, declare its property with the C# `required` modifier. The build
+fails when a file leaves the key out, or leaves its value empty, as in `title:`. An empty
+value is allowed when the property is nullable. An empty number reads as `0` and an empty
+`bool` as `false`. A property without `required` keeps your class's default when the key is
+missing.
 
 Front matter must start on the first line and end with a `---` line; otherwise the build
-fails. A file without front matter gets your class's default values.
+fails. A file without front matter gets your class's default values, so it fails when the
+class has a `required` property.
 
 ## Choose the files
 
@@ -81,7 +88,7 @@ file to keep builds and `dotnet watch` from slowing down as content grows:
 ## Use a site-specific model
 
 To give pages a model with a slug, project each file. Keep the content itself and read
-front matter through it; validate required fields in the projection:
+front matter through it. The projection can also validate values:
 
 ```csharp
 public sealed record Post(string Slug, MarkdownContent<FrontMatter> Content);

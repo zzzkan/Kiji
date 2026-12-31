@@ -139,6 +139,42 @@ public sealed class MarkdownFrontMatterParserTests
         Assert.Equal(["First", "Second"], items.Values.Select(static item => item.Title));
     }
 
+    [Theory]
+    [InlineData("Body")]
+    [InlineData("---\ndate: 2026-01-02\n---\nBody")]
+    [InlineData("---\nsummary:\ndate: 2026-01-02\n---\nBody")]
+    [InlineData("---\nsummary: ~\ndate: 2026-01-02\n---\nBody")]
+    [InlineData("---\nsummary: Text\n---\nBody")]
+    [InlineData("---\nsummary: Text\ndate:\n---\nBody")]
+    public void Parse_RequiredPropertyWithoutValue_Fails(string markdown)
+    {
+        Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<RequiredFrontMatter>(markdown));
+    }
+
+    [Theory]
+    [InlineData("updated:\nnote:")]
+    [InlineData("updated: ~\nnote: ~")]
+    public void Parse_RequiredNullableProperty_AcceptsAnEmptyValue(string yaml)
+    {
+        var (frontMatter, _) = Parse<RequiredNullableFrontMatter>($"---\n{yaml}\n---\nBody");
+        Assert.Null(frontMatter.Updated);
+        Assert.Null(frontMatter.Note);
+    }
+
+    private sealed class RequiredFrontMatter
+    {
+        public required string Summary { get; init; }
+
+        public required DateTimeOffset Date { get; init; }
+    }
+
+    private sealed class RequiredNullableFrontMatter
+    {
+        public required DateTimeOffset? Updated { get; init; }
+
+        public required string? Note { get; init; }
+    }
+
     [Fact]
     public void Parse_DatesWithoutOffsetsAreUtc()
     {

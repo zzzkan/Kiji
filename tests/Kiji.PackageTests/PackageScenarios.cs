@@ -324,6 +324,33 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     });
 
     [Fact]
+    public Task Publish_AfterTranslationOrRuntimeSettingEdit_RendersPages() => fixture.ScenarioAsync(async () =>
+    {
+        fixture.Replace("Portable/Portable.csproj", "</Project>", """<ItemGroup><ProjectReference Include="../Library/Library.csproj" /></ItemGroup></Project>""");
+        fixture.Write("Library/Label.cs", """
+            namespace Library;
+            public static class Label
+            {
+                public static string? Text => new System.Resources.ResourceManager(typeof(Label)).GetString("Text", System.Globalization.CultureInfo.GetCultureInfo("ja"));
+            }
+            """);
+        fixture.Write("Library/Label.ja.resx", """<root><data name="Text"><value>Translation first</value></data></root>""");
+        fixture.Write("Portable/runtimeconfig.template.json", """{ "configProperties": { "Portable.Setting": "Setting first" } }""");
+        fixture.Replace("Portable/Article.razor", "<small>", """<p>@Library.Label.Text, @AppContext.GetData("Portable.Setting")</p><small>""");
+        Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
+        Assert.Contains("Translation first, Setting first", ReadPortable("Portable", "first/index.html"), StringComparison.Ordinal);
+
+        fixture.Replace("Library/Label.ja.resx", "first", "edited");
+        Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
+        Assert.Contains("Translation edited, Setting first", ReadPortable("Portable", "first/index.html"), StringComparison.Ordinal);
+
+        fixture.Replace("Portable/runtimeconfig.template.json", "first", "edited");
+        Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
+        Assert.Contains("Translation edited, Setting edited", ReadPortable("Portable", "first/index.html"), StringComparison.Ordinal);
+        Assert.Equal(0, Rendered(await PublishPortableAsync("Portable")));
+    });
+
+    [Fact]
     public Task PortableCache_ReusesPagesAcrossContinuousIntegrationClones() => fixture.ScenarioAsync(async () =>
     {
         const string ci = "-p:ContinuousIntegrationBuild=true";

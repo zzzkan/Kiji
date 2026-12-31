@@ -186,7 +186,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
         AppContext.SetData(EditableSite.RuntimeSetting, site.ReadRuntimeSetting());
         UseTimeZone(site.TimeZone);
 
-        var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"));
+        var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"), runtimeConfigPath: EditableSite.RuntimeConfigPath(root));
         builder.UseSiteInfo(new SiteInfo { BaseUrl = site.BaseUrl, Name = "Equivalence", Language = "en" });
         builder.Services.AddSingleton(new ContentRenderLog());
         builder.AddMarkdownContent<FrontMatter>();

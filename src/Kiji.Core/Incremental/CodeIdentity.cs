@@ -22,6 +22,7 @@ internal static class CodeIdentity
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var fingerprints = new List<string>();
         var queue = new Queue<Assembly>([root]);
+        var cultureDirectories = new Dictionary<string, string[]>(StringComparer.Ordinal);
 
         while (queue.TryDequeue(out var assembly))
         {
@@ -38,6 +39,7 @@ internal static class CodeIdentity
             }
             var mvid = assembly.ManifestModule.ModuleVersionId;
             fingerprints.Add(mvid == Guid.Empty ? $"{name}{Unavailable}" : $"{name}:mvid:{mvid:N}");
+            AddSatellites(name, Path.GetDirectoryName(assembly.Location)!);
 
             foreach (var reference in assembly.GetReferencedAssemblies())
             {
@@ -60,5 +62,21 @@ internal static class CodeIdentity
 
         fingerprints.Sort(StringComparer.Ordinal);
         return fingerprints;
+
+        void AddSatellites(string name, string directory)
+        {
+            if (!cultureDirectories.TryGetValue(directory, out var cultures))
+            {
+                cultureDirectories[directory] = cultures = Directory.GetDirectories(directory);
+            }
+            foreach (var culture in cultures)
+            {
+                var satellite = Path.Combine(culture, name + ".resources.dll");
+                if (File.Exists(satellite))
+                {
+                    fingerprints.Add($"{name}:{Path.GetFileName(culture)}:{BuildFingerprint.HashFile(satellite)}");
+                }
+            }
+        }
     }
 }

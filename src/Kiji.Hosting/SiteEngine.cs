@@ -49,6 +49,7 @@ internal sealed class SiteEngine(IServiceProvider services, SiteExecutionPaths p
         ImageArtifactProcessor.ClearWork(options.ImageWorkDirectory);
         cancellationToken.ThrowIfCancellationRequested();
         var codeIdentity = Task.Run(() => CodeIdentity.Collect(_codeAssemblies), CancellationToken.None);
+        var runtimeInputs = Task.Run(() => RuntimeInputs.Collect(options.RuntimeConfigPath), CancellationToken.None);
         var cache = new BuildCache(Paths.ResolveCachePath(), options.ImageWorkDirectory);
         var previousManifest = Task.Run(() => cache.LoadManifest(cancellationToken), CancellationToken.None);
         var baseUrl = SiteInfo.BaseUrl;
@@ -113,7 +114,7 @@ internal sealed class SiteEngine(IServiceProvider services, SiteExecutionPaths p
         try
         {
             codeDependencies = await codeIdentity;
-            plan = await planner.CreatePlanAsync(snapshot.Pages, codeDependencies, oldManifest, cancellationToken);
+            plan = await planner.CreatePlanAsync(snapshot.Pages, codeDependencies, await runtimeInputs, oldManifest, cancellationToken);
             phases.Mark(BuildPhaseTimer.Plan);
 
             staticFiles = await outputTree.SyncStaticFilesAsync(assets);

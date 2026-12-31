@@ -30,10 +30,11 @@ internal sealed class IncrementalBuildPlanner(
     internal async Task<IncrementalBuildPlan> CreatePlanAsync(
         IReadOnlyList<PageRenderRequest> pages,
         IReadOnlyList<string> codeDependencies,
+        string runtimeInputs,
         BuildManifest? oldManifest,
         CancellationToken cancellationToken)
     {
-        var optionsHash = ComputeOptionsHash();
+        var optionsHash = ComputeOptionsHash(runtimeInputs);
 
         var previousPages = (oldManifest?.Pages ?? []).ToDictionary(
             static page => page.OutputRelativePath,
@@ -225,11 +226,11 @@ internal sealed class IncrementalBuildPlanner(
         });
     }
 
-    private string ComputeOptionsHash()
+    private string ComputeOptionsHash(string runtimeInputs)
     {
         var builder = new StringBuilder();
         foreach (var value in new[] { site.BaseUrl.AbsoluteUri, site.Name, site.Description,
-            site.Language, site.Author, environmentName })
+            site.Language, site.Author, environmentName, runtimeInputs })
         {
             BuildFingerprint.AppendPart(builder, value);
         }

@@ -54,7 +54,8 @@ public sealed class SitemapsTests
     [Theory]
     [InlineData("preview/")]
     [InlineData("/preview/")]
-    public async Task WriteAsync_ExcludesConfiguredPaths(string excludedPath)
+    [InlineData("preview/", "/preview/")]
+    public async Task WriteAsync_ExcludesConfiguredPaths(params string[] excludedPaths)
     {
         var context = CreateContext([
             new SitePageInfo("", "index.html"),
@@ -62,7 +63,7 @@ public sealed class SitemapsTests
             new SitePageInfo("public/", "public/index.html"),
         ]);
 
-        var locations = await WriteLocationsAsync(context, [excludedPath]);
+        var locations = await WriteLocationsAsync(context, excludedPaths);
 
         Assert.Equal(["https://example.com/", "https://example.com/public/"], locations);
     }

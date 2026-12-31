@@ -34,6 +34,7 @@ internal static class LiveReloadScript
                 return;
             }
 
+            using var stopping = web.Lifetime.ApplicationStopping.Register(context.Abort);
             await hub.HandleClientAsync(context.WebSockets.AcceptWebSocketAsync, context.RequestAborted);
         });
 

@@ -10,27 +10,32 @@ namespace Kiji.Tests;
 
 internal static class TranslatedLibrary
 {
-    internal const string Culture = "ja";
     internal const string ResourceName = "Greeting";
+    internal static readonly string[] Cultures = ["ja", "fr"];
 
     internal static Assembly Load(string translation)
     {
         var original = typeof(Testing.TestManifest).Assembly;
         var directory = Path.Combine(AppContext.BaseDirectory, "translated-library", translation);
-        Directory.CreateDirectory(Path.Combine(directory, Culture));
+        Directory.CreateDirectory(directory);
         var library = Path.Combine(directory, Path.GetFileName(original.Location));
         File.Copy(original.Location, library, overwrite: true);
-        File.WriteAllBytes(Path.Combine(directory, Culture, original.GetName().Name + ".resources.dll"), CreateSatellite(original.GetName(), translation));
+        foreach (var culture in Cultures)
+        {
+            var satellite = Path.Combine(directory, culture, original.GetName().Name + ".resources.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(satellite)!);
+            File.WriteAllBytes(satellite, CreateSatellite(original.GetName(), culture, $"{translation} ({culture})"));
+        }
         return new AssemblyLoadContext(translation).LoadFromAssemblyPath(library);
     }
 
-    private static byte[] CreateSatellite(AssemblyName library, string translation)
+    private static byte[] CreateSatellite(AssemblyName library, string culture, string translation)
     {
-        var name = new AssemblyName(library.Name + ".resources") { Version = library.Version, CultureName = Culture };
+        var name = new AssemblyName(library.Name + ".resources") { Version = library.Version, CultureName = culture };
         var satellite = new PersistedAssemblyBuilder(name, typeof(object).Assembly);
         satellite.DefineDynamicModule(name.Name!);
         var metadata = satellite.GenerateMetadata(out var code, out _);
-        metadata.AddManifestResource(ManifestResourceAttributes.Public, metadata.GetOrAddString($"{ResourceName}.{Culture}.resources"), default, 0);
+        metadata.AddManifestResource(ManifestResourceAttributes.Public, metadata.GetOrAddString($"{ResourceName}.{culture}.resources"), default, 0);
 
         using var stream = new MemoryStream();
         using var writer = new ResourceWriter(stream);

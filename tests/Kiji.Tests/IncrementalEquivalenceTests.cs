@@ -142,7 +142,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
         var site = new EditableSite(Path.Combine(_testDir, "incremental"), new Random(1));
         await BuildAsync(site, site.Root);
         var page = Path.Combine(site.Root, "dist", "runtime", "inputs", "index.html");
-        Func<string>[] edits = [site.EditTranslation, site.EditRuntimeConfiguration, site.SwitchCulture,
+        Func<string>[] edits = [site.EditTranslation, site.EditRuntimeConfiguration, site.SwitchCulture, site.SwitchUICulture,
             .. OperatingSystem.IsWindows() ? Array.Empty<Func<string>>() : [site.SwitchTimeZone]];
 
         foreach (var edit in edits)
@@ -161,11 +161,11 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
         [Parameter] public string Slug { get; set; } = string.Empty;
 
-        [SuppressMessage("ApiDesign", "RS0030", Justification = "Renders the culture of the build that called it.")]
+        [SuppressMessage("ApiDesign", "RS0030", Justification = "Renders the cultures of the build that called it.")]
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
             builder.AddContent(0, string.Join(' ',
-                Strings.GetString(TranslatedLibrary.ResourceName, CultureInfo.GetCultureInfo(TranslatedLibrary.Culture)),
+                Strings.GetString(TranslatedLibrary.ResourceName),
                 AppContext.GetData(EditableSite.RuntimeSetting),
                 CultureInfo.CurrentCulture.Name,
                 TimeZoneInfo.Local.BaseUtcOffset));
@@ -179,10 +179,11 @@ public sealed class IncrementalEquivalenceTests : IDisposable
         TimeZoneInfo.ClearCachedData();
     }
 
-    [SuppressMessage("ApiDesign", "RS0030", Justification = "The culture ends with this asynchronous method, and no other test reads the setting.")]
+    [SuppressMessage("ApiDesign", "RS0030", Justification = "The cultures end with this asynchronous method, and no other test reads the setting.")]
     private static async Task BuildAsync(EditableSite site, string root)
     {
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(site.Culture);
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(site.UICulture);
         AppContext.SetData(EditableSite.RuntimeSetting, site.ReadRuntimeSetting());
         UseTimeZone(site.TimeZone);
 
@@ -229,6 +230,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
             _random = random;
             BaseUrl = BaseUrls[0];
             Culture = Cultures[0];
+            UICulture = TranslatedLibrary.Cultures[0];
             TimeZone = TimeZones[0];
             Library = Libraries.Value[0];
             Directory.CreateDirectory(Path.Combine(root, "content", "images"));
@@ -253,6 +255,8 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
         public string Culture { get; private set; }
 
+        public string UICulture { get; private set; }
+
         public string TimeZone { get; private set; }
 
         public Assembly Library { get; private set; }
@@ -262,7 +266,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
         public string ApplyRandomEdit()
         {
             _revision++;
-            return _random.Next(20) switch
+            return _random.Next(21) switch
             {
                 0 => AddPost(),
                 1 => EditBody(),
@@ -283,6 +287,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
                 16 => EditRuntimeConfiguration(),
                 17 => SwitchCulture(),
                 18 => SwitchTimeZone(),
+                19 => SwitchUICulture(),
                 _ => DeleteManifest(),
             };
         }
@@ -445,6 +450,12 @@ public sealed class IncrementalEquivalenceTests : IDisposable
         {
             Culture = Other(Cultures, Culture);
             return $"set the culture to {Culture}";
+        }
+
+        public string SwitchUICulture()
+        {
+            UICulture = Other(TranslatedLibrary.Cultures, UICulture);
+            return $"set the UI culture to {UICulture}";
         }
 
         public string SwitchTimeZone()

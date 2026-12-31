@@ -123,6 +123,22 @@ public sealed class MarkdownFrontMatterParserTests
         Assert.Contains("created_at", error.Message);
     }
 
+    [Theory]
+    [InlineData("title: First\ntitle: Second")]
+    [InlineData("title: First\nTitle: Second")]
+    public void Parse_RepeatedKey_Fails(string yaml)
+    {
+        var error = Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<FrontMatter>($"---\n{yaml}\n---\nBody"));
+        Assert.Contains("title", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Parse_KeysThatRepeatOnlyInSeparateMappings_AreAccepted()
+    {
+        var (items, _) = Parse<Dictionary<string, FrontMatter>>("---\npost:\n  title: First\nPost:\n  title: Second\n---\nBody");
+        Assert.Equal(["First", "Second"], items.Values.Select(static item => item.Title));
+    }
+
     [Fact]
     public void Parse_DatesWithoutOffsetsAreUtc()
     {

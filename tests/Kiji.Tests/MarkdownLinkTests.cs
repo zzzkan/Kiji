@@ -1,4 +1,8 @@
+using Kiji.Markdown;
 using Kiji.Sitemaps;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Kiji.Tests;
@@ -79,9 +83,25 @@ public sealed class MarkdownLinkTests : IncrementalTestSite
         Assert.Equal([4, 5, 6], await File.ReadAllBytesAsync(Path.Combine(root, "dist", "paper.pdf")));
     }
 
-    private static async Task PublishAsync(string root, string baseUrl)
+    [Fact]
+    public async Task LinksRewrittenInDocumentProcessed_AreCheckedAfterTheRewrite()
+    {
+        var root = CreateSiteRoot("site");
+        await WritePostAsync(root, "changing", "Changing Post", "[Post](stable.md)");
+
+        await PublishAsync(root, "https://example.com/", static document =>
+        {
+            foreach (var link in document.Descendants<LinkInline>()) { link.Url = $"../{Path.GetFileNameWithoutExtension(link.Url)}/index.html"; }
+        });
+
+        var html = await File.ReadAllTextAsync(Path.Combine(root, "dist", "md", "changing", "index.html"));
+        Assert.Contains("href=\"../stable/index.html\"", html, StringComparison.Ordinal);
+    }
+
+    private static async Task PublishAsync(string root, string baseUrl, Action<MarkdownDocument>? rewrite = null)
     {
         var builder = CreateBuilder(root);
+        builder.Services.Configure<MarkdownOptions>(options => options.Pipeline.DocumentProcessed += document => rewrite?.Invoke(document));
         builder.UseSiteInfo(new SiteInfo { BaseUrl = new Uri(baseUrl), Name = "Links" });
         builder.AddSitemap();
         await using var app = builder.BuildSite();

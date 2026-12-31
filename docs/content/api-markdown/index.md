@@ -54,7 +54,7 @@ One Markdown file in a collection.
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | `string Id`                                                                    | The collection ID: the path relative to the content directory, using `/`, such as `posts/hello.md`. Not a URL.  |
 | `TFrontMatter FrontMatter`                                                     | The parsed front matter.                                                                                        |
-| `ValueTask<string> RenderAsync(CancellationToken cancellationToken = default)` | Renders the body to HTML. Call it while rendering a page, so Kiji can track the files and images the page uses. A body with local images fails in a projection or a factory. |
+| `ValueTask<string> RenderAsync(CancellationToken cancellationToken = default)` | Renders the body to HTML. Call it while rendering a page, so Kiji can track the files and images the page uses. A body with local images fails in a projection or a factory. Publishing [checks relative links to files](../markdown/#links-and-deployment-paths) only while rendering a page. |
 
 ## `MarkdownBody<TFrontMatter>`
 

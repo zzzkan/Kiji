@@ -164,6 +164,19 @@ builder.Services.Configure<MarkdownOptions>(options =>
 
 ## Links and deployment paths
 
+Browsers resolve a relative link from the page's URL, not from the Markdown file. Link to
+another page by its URL, such as `../second-post/` for `/posts/second-post/`, not by its
+`.md` file. Put files to download, such as PDFs, in `wwwroot/`: from `/posts/first-post/`,
+`../../files/paper.pdf` leads to `wwwroot/files/paper.pdf`.
+
+The publish fails and names the Markdown file when a relative link or image with a file
+extension, such as `paper.pdf`, `diagram.svg`, or `../second-post/index.md`, leads to a file
+that the site does not publish. Letter case must match. The development server does not run
+this check, and Kiji never checks links without a
+file extension, links starting with `/`, links in HTML, or links that leave the site. If your
+site rewrites `.md` links, do it in `options.Pipeline.DocumentProcessed`, which runs before
+the check.
+
 Kiji does not add the base path to links starting with `/`, so prefer
 document-relative links when the site is published under a
 [subpath](../deployment/#publish-under-a-subpath).
@@ -196,8 +209,11 @@ the source aspect ratio: for a 1920×1080 source, `width=300` gives `height="169
 The output is static: animated images keep only their first frame, metadata such as EXIF
 is removed, and colors are converted to sRGB. Kiji applies the EXIF orientation first, so
 portrait phone photos stay upright. WebP holds at most 16383 pixels per side, so the largest
-version of a very long image, such as a full-page screenshot, is narrower than its source. To keep an image as is, put it in `wwwroot/` and
-reference it as a static asset. Remote images, paths starting with `/`, and `<img>` written
+version of a very long image, such as a full-page screenshot, is narrower than its source.
+
+Kiji does not publish images in other formats, such as SVG and AVIF, from a content directory.
+Put them, and any image to keep as is, in `wwwroot/` and
+[link to them there](#links-and-deployment-paths). Remote images, paths starting with `/`, and `<img>` written
 in HTML are left unchanged.
 
 ### Share an image between articles

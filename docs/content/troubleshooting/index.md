@@ -85,6 +85,12 @@ The front matter has a key your class does not define, the same key twice, no va
 The file is saved in another encoding, such as Latin-1 or Shift_JIS. Save it as UTF-8 in
 your editor.
 
+### The site publishes no such file
+
+A relative link or image in a Markdown file leads to a file that the site does not publish,
+such as a PDF or an SVG beside the Markdown file, or another post's `.md` file. See
+[Links and deployment paths](../markdown/#links-and-deployment-paths).
+
 ### Contents directory not found
 
 The directory given to `AddMarkdownContent`, `content/` by default, must exist. See

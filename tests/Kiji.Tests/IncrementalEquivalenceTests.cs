@@ -1,5 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Reflection;
+using System.Resources;
 using System.Text;
+using System.Text.Json.Nodes;
 using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Sitemaps;
@@ -11,6 +15,8 @@ using Xunit;
 
 namespace Kiji.Tests;
 
+[CollectionDefinition(DisableParallelization = true)]
+[Collection<IncrementalEquivalenceTests>]
 public sealed class IncrementalEquivalenceTests : IDisposable
 {
     private const int Steps = 10;
@@ -19,11 +25,20 @@ public sealed class IncrementalEquivalenceTests : IDisposable
     private static readonly string[] Words = ["kiji", "razor", "static", "page", "cache", "build", "html", "markdown"];
     private static readonly Uri[] BaseUrls = [new("https://example.com/"), new("https://example.org/")];
 
+    private static readonly string[] Translations = ["Konnichiwa", "Konbanwa"];
+    private static readonly string[] Cultures = ["en-US", "ja-JP"];
+    private static readonly string[] TimeZones = ["America/New_York", "Asia/Tokyo"];
+    private static readonly Lazy<Assembly[]> Libraries = new(static () => [.. Translations.Select(TranslatedLibrary.Load)]);
+
     private readonly string _testDir = Directory.CreateTempSubdirectory("kiji-incremental-equivalence-").FullName;
 
     public static TheoryData<int> Seeds => [.. Enumerable.Range(1, 16)];
 
-    public void Dispose() => Directory.Delete(_testDir, recursive: true);
+    public void Dispose()
+    {
+        UseTimeZone(null);
+        Directory.Delete(_testDir, recursive: true);
+    }
 
     [Theory]
     [MemberData(nameof(Seeds))]
@@ -31,16 +46,16 @@ public sealed class IncrementalEquivalenceTests : IDisposable
     {
         var site = new EditableSite(Path.Combine(_testDir, "incremental"), new Random(seed));
         var edits = new List<string>();
-        await BuildAsync(site.Root, site.BaseUrl);
+        await BuildAsync(site, site.Root);
 
         for (var step = 1; step <= Steps; step++)
         {
             edits.Add(site.ApplyRandomEdit());
-            await BuildAsync(site.Root, site.BaseUrl);
+            await BuildAsync(site, site.Root);
 
             var scratch = Path.Combine(_testDir, $"scratch-{step}");
             site.CopySourcesTo(scratch);
-            await BuildAsync(scratch, site.BaseUrl);
+            await BuildAsync(site, scratch);
             var difference = DirectorySnapshot.Read(Path.Combine(scratch, "dist")).FirstDifference(Path.Combine(site.Root, "dist"));
             Assert.True(difference is null,
                 $"Seed {seed}, step {step}: the incremental output differs from a from-scratch build at {difference}. Edits so far:"
@@ -93,10 +108,10 @@ public sealed class IncrementalEquivalenceTests : IDisposable
     public async Task IncrementalBuild_AfterCaseOnlyRouteRename_KeepsOnlyTheCurrentPage()
     {
         var site = new EditableSite(Path.Combine(_testDir, "incremental"), new Random(1));
-        await BuildAsync(site.Root, site.BaseUrl);
+        await BuildAsync(site, site.Root);
         site.CapitalizeFileName("alpha");
 
-        await BuildAsync(site.Root, site.BaseUrl);
+        await BuildAsync(site, site.Root);
 
         var pages = Path.Combine(site.Root, "dist", "md");
         Assert.True(File.Exists(Path.Combine(pages, "Alpha", "index.html")));
@@ -108,23 +123,72 @@ public sealed class IncrementalEquivalenceTests : IDisposable
     public async Task IncrementalBuild_AfterCaseOnlyIdRenameOnTheSameRoute_MatchesFromScratchBuild()
     {
         var site = new EditableSite(Path.Combine(_testDir, "incremental"), new Random(1));
-        await BuildAsync(site.Root, site.BaseUrl);
+        await BuildAsync(site, site.Root);
         site.CapitalizeFileName("alpha");
 
-        await BuildAsync(site.Root, site.BaseUrl);
+        await BuildAsync(site, site.Root);
 
         var scratch = Path.Combine(_testDir, "scratch");
         site.CopySourcesTo(scratch);
-        await BuildAsync(scratch, site.BaseUrl);
+        await BuildAsync(site, scratch);
         var expected = DirectorySnapshot.Read(Path.Combine(scratch, "dist", "lookup"));
         Assert.Contains("Alpha.md", Encoding.UTF8.GetString(expected.Files["alpha-by-id/index.html"].Bytes), StringComparison.Ordinal);
         expected.AssertMatches(Path.Combine(site.Root, "dist", "lookup"));
     }
 
-    private static async Task BuildAsync(string root, Uri baseUrl)
+    [Fact]
+    public async Task IncrementalBuild_AfterEachRuntimeInputEdit_RendersTheNewValue()
     {
-        var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"));
-        builder.UseSiteInfo(new SiteInfo { BaseUrl = baseUrl, Name = "Equivalence", Language = "en" });
+        var site = new EditableSite(Path.Combine(_testDir, "incremental"), new Random(1));
+        await BuildAsync(site, site.Root);
+        var page = Path.Combine(site.Root, "dist", "runtime", "inputs", "index.html");
+        Func<string>[] edits = [site.EditTranslation, site.EditRuntimeConfiguration, site.SwitchCulture, site.SwitchUICulture,
+            .. OperatingSystem.IsWindows() ? Array.Empty<Func<string>>() : [site.SwitchTimeZone]];
+
+        foreach (var edit in edits)
+        {
+            var previous = await File.ReadAllTextAsync(page);
+            var description = edit();
+            await BuildAsync(site, site.Root);
+            Assert.True(previous != await File.ReadAllTextAsync(page), $"The page kept its old content: {description}");
+        }
+    }
+
+    [Route("/runtime/{Slug}")]
+    private sealed class RuntimeInputsPage : ComponentBase
+    {
+        [Inject] private ResourceManager Strings { get; set; } = default!;
+
+        [Parameter] public string Slug { get; set; } = string.Empty;
+
+        [SuppressMessage("ApiDesign", "RS0030", Justification = "Renders the cultures of the build that called it.")]
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.AddContent(0, string.Join(' ',
+                Strings.GetString(TranslatedLibrary.ResourceName),
+                AppContext.GetData(EditableSite.RuntimeSetting),
+                CultureInfo.CurrentCulture.Name,
+                TimeZoneInfo.Local.BaseUtcOffset));
+        }
+    }
+
+    [SuppressMessage("ApiDesign", "RS0030", Justification = "Runs in its own collection, and Dispose restores the machine's time zone.")]
+    private static void UseTimeZone(string? id)
+    {
+        Environment.SetEnvironmentVariable("TZ", id);
+        TimeZoneInfo.ClearCachedData();
+    }
+
+    [SuppressMessage("ApiDesign", "RS0030", Justification = "The cultures end with this asynchronous method, and no other test reads the setting.")]
+    private static async Task BuildAsync(EditableSite site, string root)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(site.Culture);
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(site.UICulture);
+        AppContext.SetData(EditableSite.RuntimeSetting, site.ReadRuntimeSetting());
+        UseTimeZone(site.TimeZone);
+
+        var builder = TestSiteFactory.CreateSite(root, Path.Combine(root, "static"), runtimeConfigPath: EditableSite.RuntimeConfigPath(root));
+        builder.UseSiteInfo(new SiteInfo { BaseUrl = site.BaseUrl, Name = "Equivalence", Language = "en" });
         builder.Services.AddSingleton(new ContentRenderLog());
         builder.AddMarkdownContent<FrontMatter>();
         builder.RegisterContent<Post>(static _ => []);
@@ -142,6 +206,9 @@ public sealed class IncrementalEquivalenceTests : IDisposable
                     new { Slug = slug + "-as-parameter", Post = post },
                 };
             }));
+        builder.AddPageAssembly(site.Library);
+        builder.Services.AddSingleton(new ResourceManager(TranslatedLibrary.ResourceName, site.Library));
+        builder.AddPageParameters<RuntimeInputsPage>(static _ => [new { Slug = "inputs" }]);
         builder.AddSitemap();
 
         await using var app = builder.BuildSite();
@@ -150,6 +217,8 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
     private sealed class EditableSite
     {
+        internal const string RuntimeSetting = "Equivalence.Setting";
+
         private readonly Random _random;
         private readonly Dictionary<string, (string Title, string Body)> _posts = new(StringComparer.Ordinal);
         private readonly HashSet<string> _extraStaticFiles = new(StringComparer.Ordinal);
@@ -160,9 +229,14 @@ public sealed class IncrementalEquivalenceTests : IDisposable
             Root = root;
             _random = random;
             BaseUrl = BaseUrls[0];
+            Culture = Cultures[0];
+            UICulture = TranslatedLibrary.Cultures[0];
+            TimeZone = TimeZones[0];
+            Library = Libraries.Value[0];
             Directory.CreateDirectory(Path.Combine(root, "content", "images"));
             Directory.CreateDirectory(Path.Combine(root, "static"));
             File.WriteAllText(Path.Combine(root, "static", "app.css"), "body { margin: 0; }");
+            WriteRuntimeConfiguration();
             foreach (var image in Images)
             {
                 WriteImage(image);
@@ -179,12 +253,20 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
         public Uri BaseUrl { get; private set; }
 
+        public string Culture { get; private set; }
+
+        public string UICulture { get; private set; }
+
+        public string TimeZone { get; private set; }
+
+        public Assembly Library { get; private set; }
+
         private string Dist => Path.Combine(Root, "dist");
 
         public string ApplyRandomEdit()
         {
             _revision++;
-            return _random.Next(16) switch
+            return _random.Next(21) switch
             {
                 0 => AddPost(),
                 1 => EditBody(),
@@ -201,6 +283,11 @@ public sealed class IncrementalEquivalenceTests : IDisposable
                 12 => DamageOutputFile(),
                 13 => AddStrayOutputFile(),
                 14 => ReshapeStaticFile(),
+                15 => EditTranslation(),
+                16 => EditRuntimeConfiguration(),
+                17 => SwitchCulture(),
+                18 => SwitchTimeZone(),
+                19 => SwitchUICulture(),
                 _ => DeleteManifest(),
             };
         }
@@ -213,7 +300,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
         public void CopySourcesTo(string destination)
         {
-            foreach (var directory in new[] { "content", "static" })
+            foreach (var directory in new[] { "content", "static", "obj" })
             {
                 foreach (var path in Directory.EnumerateFiles(Path.Combine(Root, directory), "*", SearchOption.AllDirectories))
                 {
@@ -342,9 +429,53 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
         private string SwitchBaseUrl()
         {
-            BaseUrl = BaseUrl == BaseUrls[0] ? BaseUrls[1] : BaseUrls[0];
+            BaseUrl = Other(BaseUrls, BaseUrl);
             return $"set BaseUrl to {BaseUrl}";
         }
+
+        public string EditTranslation()
+        {
+            Library = Other(Libraries.Value, Library);
+            return $"load the library from {Library.Location}";
+        }
+
+        public string EditRuntimeConfiguration()
+        {
+            _revision++;
+            WriteRuntimeConfiguration();
+            return $"set {RuntimeSetting} to {_revision} in the runtime configuration";
+        }
+
+        public string SwitchCulture()
+        {
+            Culture = Other(Cultures, Culture);
+            return $"set the culture to {Culture}";
+        }
+
+        public string SwitchUICulture()
+        {
+            UICulture = Other(TranslatedLibrary.Cultures, UICulture);
+            return $"set the UI culture to {UICulture}";
+        }
+
+        public string SwitchTimeZone()
+        {
+            TimeZone = Other(TimeZones, TimeZone);
+            return $"set the time zone to {TimeZone}";
+        }
+
+        public string ReadRuntimeSetting() =>
+            JsonNode.Parse(File.ReadAllText(RuntimeConfigPath(Root)))!["runtimeOptions"]!["configProperties"]![RuntimeSetting]!.GetValue<string>();
+
+        public static string RuntimeConfigPath(string root) => Path.Combine(root, "obj", "publish.runtimeconfig.json");
+
+        private void WriteRuntimeConfiguration()
+        {
+            Directory.CreateDirectory(Path.Combine(Root, "obj"));
+            File.WriteAllText(RuntimeConfigPath(Root), $$"""{ "runtimeOptions": { "configProperties": { "{{RuntimeSetting}}": "revision {{_revision}}" } } }""");
+        }
+
+        private static T Other<T>(T[] values, T current) where T : class => values[0] == current ? values[1] : values[0];
 
         private string DeleteOutputFile()
         {

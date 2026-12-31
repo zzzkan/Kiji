@@ -12,7 +12,7 @@ cannot reach; everything else gets a test.
 
 ## Coverage
 
-Last confirmed to describe the code on 2026-12-27. Move this date forward only after you
+Last confirmed to describe the code on 2026-12-31. Move this date forward only after you
 have read every covered file changed since then against the model's Implementation table
 and run the checker. The commit that last changed the date is the one to compare with; a
 hash written here would not survive a squash merge.

@@ -2,7 +2,7 @@ namespace Kiji.Paths;
 
 internal sealed record SiteRuntimeMetadata(
     string? ProjectDirectory = null, string? OutputPath = null, string? JitProfileDirectory = null, string? DerivedOutputsPath = null,
-    string? ServiceWorkerAssetsManifest = null, string? ServiceWorkerPath = null)
+    string? ServiceWorkerAssetsManifest = null, string? ServiceWorkerPath = null, string? RuntimeConfigPath = null)
 {
     internal static SiteRuntimeMetadata Read(Func<string, object?> read)
     {
@@ -12,6 +12,7 @@ internal sealed record SiteRuntimeMetadata(
             read("Kiji.JitProfileDirectory") as string,
             read("Kiji.DerivedOutputsPath") as string,
             read("Kiji.ServiceWorkerAssetsManifest") as string,
-            read("Kiji.ServiceWorkerPath") as string);
+            read("Kiji.ServiceWorkerPath") as string,
+            read("Kiji.RuntimeConfigPath") as string);
     }
 }

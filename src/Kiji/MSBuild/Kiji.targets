@@ -134,6 +134,7 @@
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(DesignTimeBuild)' != 'true'" Returns="@(KijiSiteFile)">
     <PropertyGroup>
       <_KijiDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'kiji'))</_KijiDir>
+      <_KijiRuntimeConfig>$(_KijiDir)publish.runtimeconfig.json</_KijiRuntimeConfig>
       <_KijiPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_KijiPublishDir>
     </PropertyGroup>
     <Hash ItemsToHash="$(_KijiPublishDir)">
@@ -151,12 +152,13 @@
       <_KijiHostConfigurationOption Include="Kiji.DerivedOutputsPath" Value="$(_KijiDerivedOutputs)" />
       <_KijiHostConfigurationOption Include="System.Runtime.TieredPGO" Value="false" Condition="'$(TieredPGO)' == ''" />
       <_KijiHostConfigurationOption Include="Kiji.JitProfileDirectory" Value="$(_KijiDir)" />
+      <_KijiHostConfigurationOption Include="Kiji.RuntimeConfigPath" Value="$(_KijiRuntimeConfig)" />
     </ItemGroup>
     <MakeDir Directories="$(_KijiDir)" />
     <GenerateRuntimeConfigurationFiles AssetsFilePath="$(ProjectAssetsFile)"
                                        TargetFramework="$(TargetFramework)"
                                        TargetFrameworkMoniker="$(TargetFrameworkMoniker)"
-                                       RuntimeConfigPath="$(_KijiDir)publish.runtimeconfig.json"
+                                       RuntimeConfigPath="$(_KijiRuntimeConfig)"
                                        RuntimeIdentifier="$(RuntimeIdentifier)"
                                        PlatformLibraryName="$(MicrosoftNETPlatformLibrary)"
                                        RuntimeFrameworks="@(RuntimeFramework)"
@@ -168,7 +170,7 @@
                                        WriteIncludedFrameworks="$(_WriteIncludedFrameworks)"
                                        AlwaysIncludeCoreFramework="$(AlwaysIncludeCoreFrameworkInRuntimeConfig)" />
 
-    <Exec Command="&quot;$(_KijiDotNetHost)&quot; exec --runtimeconfig &quot;$(_KijiDir)publish.runtimeconfig.json&quot; &quot;$(TargetPath)&quot;"
+    <Exec Command="&quot;$(_KijiDotNetHost)&quot; exec --runtimeconfig &quot;$(_KijiRuntimeConfig)&quot; &quot;$(TargetPath)&quot;"
           WorkingDirectory="$(MSBuildProjectDirectory)"
           IgnoreStandardErrorWarningFormat="true"
           StandardOutputImportance="high" StandardErrorImportance="high" />

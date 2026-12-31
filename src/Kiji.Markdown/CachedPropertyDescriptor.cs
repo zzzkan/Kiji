@@ -1,9 +1,12 @@
+using System.Runtime.CompilerServices;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 
 namespace Kiji.Markdown;
 
-internal sealed class CachedPropertyDescriptor(IPropertyDescriptor inner) : IPropertyDescriptor
+internal sealed class CachedPropertyDescriptor(
+    IPropertyDescriptor inner,
+    ConditionalWeakTable<object, HashSet<string>> writtenProperties) : IPropertyDescriptor
 {
     private readonly Lazy<Type?> _converterType = new(() => inner.ConverterType);
 
@@ -41,5 +44,13 @@ internal sealed class CachedPropertyDescriptor(IPropertyDescriptor inner) : IPro
 
     public IObjectDescriptor Read(object target) => inner.Read(target);
 
-    public void Write(object target, object? value) => inner.Write(target, value);
+    public void Write(object target, object? value)
+    {
+        if (!writtenProperties.GetOrCreateValue(target).Add(Name))
+        {
+            throw new YamlException($"Encountered duplicate key {Name}. Keys match case-insensitively.");
+        }
+
+        inner.Write(target, value);
+    }
 }

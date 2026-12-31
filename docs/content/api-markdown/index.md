@@ -44,7 +44,7 @@ Parsing settings for all Markdown content. Configure them with
 | Property                           | Behavior                                                                                                                                               |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `MarkdownPipelineBuilder Pipeline` | Markdig builder. Defaults: GFM-style tables, task lists, autolinks and strikethrough; footnotes, GitHub heading IDs and generic attributes.            |
-| `DeserializerBuilder Yaml`         | YamlDotNet builder for front matter. Defaults: camelCase keys matched case-insensitively, errors on unknown keys, and UTC for dates without an offset. |
+| `DeserializerBuilder Yaml`         | YamlDotNet builder for front matter. Defaults: camelCase keys matched case-insensitively, errors on unknown and repeated keys, and UTC for dates without an offset. |
 
 ## `MarkdownContent<TFrontMatter>`
 

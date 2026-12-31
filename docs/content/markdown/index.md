@@ -42,7 +42,7 @@ itself; map items to pages with `AddPageParameters<TPage>` as in
 [Getting started](../getting-started/#add-a-markdown-page).
 
 Keys are camel case, such as `publishedAt` for `PublishedAt`, and match case-insensitively.
-Unknown keys, malformed YAML, and values that do not fit your class fail the build.
+Unknown keys, repeated keys, malformed YAML, and values that do not fit your class fail the build.
 Dates must start with a complete `yyyy-MM-dd` date and can add a time and offset; dates
 without an offset are read as UTC.
 

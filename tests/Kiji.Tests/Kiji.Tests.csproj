@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <InvariantTimezone>false</InvariantTimezone>
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="../../src/Kiji/Kiji.csproj" />
     <ProjectReference Include="../Kiji.Testing/Kiji.Testing.csproj" />

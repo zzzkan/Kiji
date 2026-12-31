@@ -170,6 +170,7 @@ public sealed class FeedsTests
     [InlineData("posts/my%20post/?utm=rss#top", "posts/my post/")]
     [InlineData("posts/%e6%97%a5/", "posts/%E6%97%A5/")]
     [InlineData("posts/Q&A/", "posts/Q%26A/")]
+    [InlineData("posts/./hello/", "posts/hello/")]
     public async Task WriteAsync_LinksToGeneratedPage_InAnySpelling(string itemPath, string pagePath)
     {
         var artifact = CreateArtifact([new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, itemPath)]);

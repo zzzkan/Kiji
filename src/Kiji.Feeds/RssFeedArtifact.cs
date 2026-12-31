@@ -34,17 +34,17 @@ internal sealed class RssFeedArtifact(
         writer.WriteAttributeString(prefix: null, "type", ns: null, "application/rss+xml");
         writer.WriteEndElement();
 
-        var pageUrls = context.Pages.Select(page => site.ResolveUrl(page.RelativePath).AbsoluteUri)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var pagePaths = context.Pages.Select(page => site.GetComparablePath(page.RelativePath))
+            .ToHashSet(StringComparer.Ordinal);
         foreach (var item in items(context.Services))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             var itemUrl = site.ResolveUrl(item.RelativePath);
-            if (!pageUrls.Contains(itemUrl.GetLeftPart(UriPartial.Path)))
+            if (!pagePaths.Contains(site.GetComparablePath(item.RelativePath)))
             {
                 throw new InvalidOperationException(
-                    $"Feed '{outputRelativePath}' has an item linking to '{item.RelativePath}', which is not a generated page.");
+                    $"Feed '{outputRelativePath}' has an item linking to '{item.RelativePath}', which is not a generated page. Paths are case-sensitive.");
             }
 
             var pubDate = item.PublishedAt.UtcDateTime.ToString("r", CultureInfo.InvariantCulture);

@@ -57,6 +57,22 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
     }
 
     [Fact]
+    public async Task PublishAsync_NotFoundFailsNamingThePageWithoutPublishingIt()
+    {
+        var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir), outputPath: _outputDir);
+        builder.UseSiteInfo(TestArticleContents.CreateSiteInfoWithBasePath());
+        builder.AddPageParameters<NavigationTestPage>(_ =>
+            [new { Id = "missing", Navigate = (Action<NavigationManager>)(static navigation => navigation.NotFound()) }]);
+
+        await using var app = builder.BuildSite();
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => app.PublishAsync(_outputDir));
+
+        Assert.Contains("NotFound", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("/navigation/missing/", exception.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_outputDir, "navigation", "missing", "index.html")));
+    }
+
+    [Fact]
     public async Task PublishAsync_WritesDynamicBlogAndTagPagesAndFeed()
     {
         var builder = TestSiteFactory.CreateSite(_testDir, TestSitePaths.StaticDirectory, _outputDir);

@@ -572,6 +572,33 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     }
 
     [Fact]
+    public Task SiteTargetingOlderRuntime_RunsOnNewerRuntimeOnlyWhenItsOwnIsMissing()
+    {
+        Assert.SkipWhen(fixture.ConsumerFramework == "net10.0", "Needs a consumer SDK newer than .NET 10; see the README.");
+        return fixture.ScenarioAsync(async () =>
+        {
+            const string project = "Portable/Portable.csproj";
+            fixture.Replace(project, "<PropertyGroup>", "<PropertyGroup><TargetFramework>net10.0</TargetFramework>");
+            fixture.Replace("Portable/Article.razor", "<small>", "<p>net@(Environment.Version.ToString(2))</p><small>");
+            Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
+            Assert.Contains(">net10.0<", ReadPortable("Portable", "first/index.html"), StringComparison.Ordinal);
+
+            await fixture.UseOnlyConsumerSdkAsync();
+            var expected = $">{fixture.ConsumerFramework}<";
+            Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
+            Assert.Contains(expected, ReadPortable("Portable", "first/index.html"), StringComparison.Ordinal);
+            if (!OperatingSystem.IsMacOS())
+            {
+                await fixture.WatchAsync(async client => Assert.Contains(expected, await client.GetStringAsync("/first/"), StringComparison.Ordinal), project);
+            }
+
+            fixture.Replace(project, "<PropertyGroup>", "<PropertyGroup><RollForward>Minor</RollForward>");
+            var pinned = await Assert.ThrowsAsync<InvalidOperationException>(() => PublishPortableAsync("Portable"));
+            Assert.Contains("Framework: 'Microsoft.NETCore.App', version '10.0.0'", pinned.Message, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public async Task Cleanup_WaitsForFileLockRelease()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows prevents deletion while a file is open without delete sharing.");

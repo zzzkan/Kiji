@@ -24,6 +24,7 @@
   <PropertyGroup Condition="'$(_KijiIsSiteApp)' == 'true'">
     <_KijiDotNetHost>$(DOTNET_HOST_PATH)</_KijiDotNetHost>
     <_KijiDotNetHost Condition="'$(_KijiDotNetHost)' == ''">dotnet</_KijiDotNetHost>
+    <RollForward Condition="'$(RollForward)' == ''">Major</RollForward>
     <StaticWebAssetsEnabled Condition="'$(StaticWebAssetsEnabled)' == ''">true</StaticWebAssetsEnabled>
     <CompressionEnabled Condition="'$(CompressionEnabled)' == ''">false</CompressionEnabled>
     <EnableDefaultCompressionFormats Condition="'$(EnableDefaultCompressionFormats)' == ''">false</EnableDefaultCompressionFormats>

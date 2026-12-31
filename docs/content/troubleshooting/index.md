@@ -13,6 +13,14 @@ Kiji needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 
 and a project targeting `net10.0` or later. Check `dotnet --version` and
 `<TargetFramework>`.
 
+### You must install or update .NET to run this application
+
+The site cannot run on any installed .NET version. Install the version that the message
+names, or a later one. If a later major version is already installed, update the Kiji
+package, because Kiji 0.11.0 and earlier do not use it. Then check that neither the project
+nor `DOTNET_ROLL_FORWARD` limits the version; see
+[Which .NET versions are supported?](#which-net-versions-are-supported).
+
 ### KIJI1003: Kiji sites require Microsoft.NET.Sdk.Razor
 
 Change the first line of the project file to `<Project Sdk="Microsoft.NET.Sdk.Razor">`.
@@ -164,6 +172,15 @@ No. Building a site needs only the .NET SDK.
 ### Which .NET versions are supported?
 
 The .NET 10 SDK or later, with a project targeting `net10.0` or later.
+
+A site runs on the major .NET version it targets. Only when that version is not installed
+does it run on the next installed major version, so a `net10.0` site also works with only
+the .NET 11 SDK. Publishing on another .NET version renders every page again. To allow only the major
+version that the site targets, add this to the project's `<PropertyGroup>`:
+
+```xml
+<RollForward>Minor</RollForward>
+```
 
 ### Can I use Razor class libraries?
 

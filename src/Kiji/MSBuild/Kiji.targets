@@ -185,7 +185,7 @@
       <_KijiFailureReason Condition="Exists('$(_KijiFailure)')">%0A$([System.IO.File]::ReadAllText('$(_KijiFailure)'))</_KijiFailureReason>
     </PropertyGroup>
     <Warning Condition="Exists('$(_KijiCaughtExceptions)')" Code="KIJI1010"
-             Text="Error boundaries caught exceptions on these pages. Run the same command with -v d to see the full log.%0A$([System.IO.File]::ReadAllText('$(_KijiCaughtExceptions)').TrimEnd())" />
+             Text="Error boundaries caught these exceptions. Run the same command with -v d to see the full log.%0A$([System.IO.File]::ReadAllText('$(_KijiCaughtExceptions)').TrimEnd())" />
     <Error Condition="'$(_KijiExitCode)' != '0'" Code="KIJI1009"
            Text="The site exited with code $(_KijiExitCode) while publishing. Run the same command with -v d to see the full log.$(_KijiFailureReason)" />
 

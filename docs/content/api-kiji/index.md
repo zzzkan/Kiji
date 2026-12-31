@@ -163,8 +163,9 @@ exception to stop a publish. `Debug` lists each generated file:
   catches.
 - In a terminal, `dotnet publish` shows log messages only with `-v d`. CI logs always show
   them. Without `-v d`, a terminal still shows the exception that stopped a publish, as error
-  `KIJI1009`, and each exception that an error boundary caught, with its page, as warning
-  `KIJI1010`.
+  `KIJI1009`, and each exception that an error boundary caught, as warning `KIJI1010`. The
+  warning names the page, or says `Outside a page`, for example for a component that
+  `AddArtifact` renders.
 - `KIJI1010` stays a warning with `-warnaserror` and `TreatWarningsAsErrors`. To hide it, add
   it to `NoWarn` in the project file, or set the log level of
   `Microsoft.AspNetCore.Components.Web.ErrorBoundary` to `Error`.

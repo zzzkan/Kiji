@@ -122,9 +122,11 @@ before `StaticSite.CreateBuilder`. For the reason or a stack trace, run
 
 ### KIJI1010: Error boundaries caught exceptions
 
-Each line names a page and the exception that an `ErrorBoundary` caught there. The publish
-succeeds, and the page contains the boundary's `ErrorContent`, or an empty element without
-one. If you intend that, hide the warning as described in [Logging](../api-kiji/#logging).
+The warning lists the exceptions that an `ErrorBoundary` caught. Each one starts with its
+page, or with `Outside a page`, for example for a component that `AddArtifact` renders. The
+publish succeeds, and the output contains the boundary's `ErrorContent`, or an empty element
+without one. If you intend that, hide the warning as described in
+[Logging](../api-kiji/#logging).
 
 ### dotnet publish prints no summary
 

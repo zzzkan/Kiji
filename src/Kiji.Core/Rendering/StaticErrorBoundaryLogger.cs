@@ -12,7 +12,7 @@ internal sealed partial class StaticErrorBoundaryLogger(ILogger<ErrorBoundary> l
         ExceptionCaught(logger, exception.Message, exception);
         if (paths?.CaughtExceptionsPath is { } path && logger.IsEnabled(LogLevel.Warning))
         {
-            PublishReport.AddCaughtException(path, PageRenderContext.Current!.RoutePath, exception);
+            PublishReport.AddCaughtException(path, PageRenderContext.Current?.RoutePath ?? "Outside a page", exception);
         }
         return ValueTask.CompletedTask;
     }

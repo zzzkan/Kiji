@@ -9,8 +9,8 @@ internal static class PublishReport
     internal static void WriteFailureOnUnhandledException(string path) =>
         AppDomain.CurrentDomain.UnhandledException += (_, arguments) => Append(path, Describe((Exception)arguments.ExceptionObject));
 
-    internal static void AddCaughtException(string path, string routePath, Exception exception) =>
-        Append(path, $"{routePath}: {Describe(exception)}\n");
+    internal static void AddCaughtException(string path, string source, Exception exception) =>
+        Append(path, $"{source}: {Describe(exception)}\n");
 
     private static void Append(string path, string text)
     {

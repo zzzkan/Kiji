@@ -203,6 +203,18 @@ public sealed class DevServerTests : IAsyncDisposable
         Assert.Equal(WebSocketState.Closed, socket.State);
     }
 
+    [Fact]
+    public async Task Serve_StopsWhileAPageIsOpen()
+    {
+        await using var served = await ServeAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var socket = await served.ConnectReloadAsync(timeout.Token);
+
+        await served.Server.DisposeAsync().AsTask().WaitAsync(timeout.Token);
+
+        await Assert.ThrowsAsync<WebSocketException>(() => socket.ReceiveAsync(new byte[64], timeout.Token));
+    }
+
     [Theory]
     [InlineData("https://attacker.example", false)]
     [InlineData("null", false)]

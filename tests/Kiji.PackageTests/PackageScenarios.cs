@@ -504,6 +504,26 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     }
 
     [Fact]
+    public Task RuntimeConfigTemplate_KeepsItsRuntimeSelection() => fixture.ScenarioAsync(async () =>
+    {
+        fixture.Write("Portable/runtimeconfig.template.json", """{ "rollForwardOnNoCandidateFx": 1 }""");
+        Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
+        await using (var server = RunningCommand.Start(fixture.WorkPath("."),
+            "run", "--project", "Portable/Portable.csproj", "-c", "Release", "--no-build", "--", "--urls", "http://127.0.0.1:0"))
+        {
+            using var client = new HttpClient { BaseAddress = await server.AddressAsync() };
+            Assert.Contains("First", await client.GetStringAsync("/first/"), StringComparison.Ordinal);
+        }
+
+        fixture.Write("Portable/selection.json", """{ "applyPatches": true }""");
+        await PublishPortableAsync("Portable", "-p:UserRuntimeConfig=selection.json");
+
+        fixture.Write("Portable/runtimeconfig.template.json", """{ "rollForward": "Disable" }""");
+        var exactVersion = await Assert.ThrowsAsync<InvalidOperationException>(() => PublishPortableAsync("Portable"));
+        Assert.Contains("You must install or update .NET", exactVersion.Message, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public Task SiteTargetingOlderRuntime_RunsOnNewerRuntimeOnlyWhenItsOwnIsMissing()
     {
         Assert.SkipWhen(fixture.ConsumerFramework == "net10.0", "Needs a consumer SDK newer than .NET 10; see the README.");

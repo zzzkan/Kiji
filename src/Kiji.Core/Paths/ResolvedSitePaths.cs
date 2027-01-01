@@ -8,7 +8,7 @@ internal sealed record ResolvedSitePaths
     internal string? RuntimeConfigPath { get; init; }
     internal string? ServiceWorkerAssetsManifest { get; init; }
     internal string? ServiceWorkerPath { get; init; }
-    internal string? FailurePath { get; init; }
+    internal string? CompletionPath { get; init; }
     internal string? CaughtExceptionsPath { get; init; }
 
     public required string OutputDirectory { get; init; }

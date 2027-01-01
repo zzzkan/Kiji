@@ -21,7 +21,7 @@ internal sealed class SitePublishService(IServiceProvider services, IHostApplica
         {
             await lifetime.WaitForStartedAsync(cancellation.Token);
             await _services.GetRequiredService<SiteEngine>().PublishAsync(cancellation.Token);
-            if (_services.GetRequiredService<ResolvedSitePaths>().FailurePath is { } failurePath) { PublishReport.ClearFailure(failurePath); }
+            if (_services.GetRequiredService<ResolvedSitePaths>().CompletionPath is { } completionPath) { await File.WriteAllBytesAsync(completionPath, [], CancellationToken.None); }
             _published = true;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

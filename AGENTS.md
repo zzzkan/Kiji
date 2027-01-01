@@ -60,5 +60,5 @@ reuse; read them before touching reuse, caching or anything a page reads.
   -warnaserror does not turn into an error. The exit code fails a publish: failed or
   canceled runs make RunAsync throw from the hosted service's StopAsync (avoiding duplicate
   host logs). So does a site that exits with 0 before a publish completes, as error KIJI1002:
-  Kiji.targets creates the failure file, and only a completed publish deletes it.
+  only a completed publish writes the completion file that Kiji.targets requires.
 - Dev and publish share SiteEngine.RenderPageAsync.

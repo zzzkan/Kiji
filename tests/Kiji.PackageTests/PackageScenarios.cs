@@ -158,25 +158,28 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     public Task Publish_SiteThatDoesNotCompleteAPublish_Fails() => fixture.ScenarioAsync(async () =>
     {
         const string run = "await builder.Build().RunAsync();";
+        var program = File.ReadAllText(Path.Combine(fixture.Site, "Program.cs"));
         var index = Path.Combine(fixture.Site, "dist", "index.html");
         await fixture.PublishAsync();
         Assert.Contains("Generated 0 pages", await fixture.PublishAsync(), StringComparison.Ordinal);
 
-        fixture.Replace("Site/Program.cs", run, "builder.Build();");
-        await AssertNotPublishedAsync();
-        Assert.True(File.Exists(index));
-        Directory.Delete(Path.Combine(fixture.Site, "dist"), recursive: true);
-        await AssertNotPublishedAsync("--no-build");
-
-        fixture.Replace("Site/Program.cs", "builder.Build();", $$"""
+        await AssertNotPublishedAsync("""
+            builder.Build();
+            foreach (var cleaned in Directory.GetDirectories("obj", "kiji", SearchOption.AllDirectories)) { Directory.Delete(cleaned, recursive: true); }
+            """);
+        await AssertNotPublishedAsync($$"""
             builder.AddArtifact("failing.txt", (_, _, _) => throw new InvalidOperationException("ignored-failure"));
             try { {{run}} } catch (InvalidOperationException) { }
             """);
-        await AssertNotPublishedAsync();
+        await AssertNotPublishedAsync("builder.Build();");
+        Assert.True(File.Exists(index));
+        Directory.Delete(Path.Combine(fixture.Site, "dist"), recursive: true);
+        await AssertNotPublishedAsync("builder.Build();");
 
-        async Task AssertNotPublishedAsync(params string[] arguments)
+        async Task AssertNotPublishedAsync(string ending)
         {
-            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PublishAsync(arguments));
+            fixture.Write("Site/Program.cs", program.Replace(run, ending, StringComparison.Ordinal));
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PublishAsync());
             Assert.Contains("error KIJI1002", failure.Message, StringComparison.Ordinal);
             Assert.Contains(run, failure.Message, StringComparison.Ordinal);
         }

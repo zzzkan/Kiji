@@ -9,11 +9,6 @@ internal static class PublishReport
     internal static void WriteFailureOnUnhandledException(string path) =>
         AppDomain.CurrentDomain.UnhandledException += (_, arguments) => Append(path, Describe((Exception)arguments.ExceptionObject));
 
-    internal static void ClearFailure(string path)
-    {
-        if (File.Exists(path)) { File.Delete(path); }
-    }
-
     internal static void AddCaughtException(string path, string source, Exception exception) =>
         Append(path, $"{source}: {Describe(exception)}\n");
 

@@ -159,6 +159,7 @@
       <_KijiDerivedOutputs>$(_KijiDir)derived-outputs.$(_KijiPublishDirHash.Substring(0, 10)).txt</_KijiDerivedOutputs>
       <_KijiFailure>$(_KijiRunDir)failure.txt</_KijiFailure>
       <_KijiCaughtExceptions>$(_KijiRunDir)caught-exceptions.txt</_KijiCaughtExceptions>
+      <_KijiCompletion>$(_KijiRunDir)completed</_KijiCompletion>
     </PropertyGroup>
     <Error Condition="!Exists('$(TargetPath)')" Code="KIJI1001"
            Text="Kiji cannot generate the site: '$(TargetPath)' does not exist. Build the project before publishing." />
@@ -168,13 +169,13 @@
       <_KijiHostConfigurationOption Include="Kiji.OutputPath" Value="$(_KijiPublishDir)" />
       <_KijiHostConfigurationOption Include="Kiji.FailurePath" Value="$(_KijiFailure)" />
       <_KijiHostConfigurationOption Include="Kiji.CaughtExceptionsPath" Value="$(_KijiCaughtExceptions)" />
+      <_KijiHostConfigurationOption Include="Kiji.CompletionPath" Value="$(_KijiCompletion)" />
       <_KijiHostConfigurationOption Include="Kiji.DerivedOutputsPath" Value="$(_KijiDerivedOutputs)" />
       <_KijiHostConfigurationOption Include="System.Runtime.TieredPGO" Value="false" Condition="'$(TieredPGO)' == ''" />
       <_KijiHostConfigurationOption Include="Kiji.JitProfileDirectory" Value="$(_KijiDir)" />
       <_KijiHostConfigurationOption Include="Kiji.RuntimeConfigPath" Value="$(_KijiRuntimeConfig)" />
     </ItemGroup>
     <MakeDir Directories="$(_KijiRunDir)" />
-    <Touch Files="$(_KijiFailure)" AlwaysCreate="true" />
     <ItemGroup>
       <_KijiRun Include="$([System.IO.Directory]::GetDirectories('$(_KijiRunsDir)'))" />
       <_KijiStoppedRun Include="@(_KijiRun)" Condition="$([System.IO.Directory]::GetLastWriteTime('%(FullPath)').AddDays(1).Ticks) &lt; $([System.DateTime]::Now.Ticks)" />
@@ -203,9 +204,8 @@
       <Output TaskParameter="ExitCode" PropertyName="_KijiExitCode" />
     </Exec>
     <PropertyGroup>
-      <_KijiCompleted Condition="!Exists('$(_KijiFailure)')">true</_KijiCompleted>
-      <_KijiFailureReason Condition="'$(_KijiCompleted)' != 'true'">$([System.IO.File]::ReadAllText('$(_KijiFailure)'))</_KijiFailureReason>
-      <_KijiFailureReason Condition="'$(_KijiFailureReason)' != ''">%0A$(_KijiFailureReason)</_KijiFailureReason>
+      <_KijiCompleted Condition="Exists('$(_KijiCompletion)')">true</_KijiCompleted>
+      <_KijiFailureReason Condition="Exists('$(_KijiFailure)')">%0A$([System.IO.File]::ReadAllText('$(_KijiFailure)'))</_KijiFailureReason>
       <_KijiCaught Condition="Exists('$(_KijiCaughtExceptions)')">$([System.IO.File]::ReadAllText('$(_KijiCaughtExceptions)').TrimEnd())</_KijiCaught>
     </PropertyGroup>
     <RemoveDir Directories="$(_KijiRunDir)" ContinueOnError="WarnAndContinue" />

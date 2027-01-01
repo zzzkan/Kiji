@@ -12,6 +12,9 @@ internal sealed class StaticNavigationManager : NavigationManager
         var site = services.GetRequiredService<SiteInfo>();
         var page = services.GetRequiredService<PageInfo>();
         Initialize(site.BaseUrl.AbsoluteUri, page.Url.AbsoluteUri);
+        OnNotFound += (_, _) => throw new NotSupportedException(
+            $"NavigationManager.NotFound is not supported during static rendering, but page '{Uri}' called it. "
+            + "Generate pages only for content that exists, and set the 404 page with UseNotFoundPage.");
     }
 
     protected override void EnsureInitialized()

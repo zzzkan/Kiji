@@ -57,7 +57,8 @@ reuse; read them before touching reuse, caching or anything a page reads.
   high-importance message, which a terminal hides, and ignores its error/warning format.
   Kiji.targets repeats what an author must see from files under obj: the unhandled exception
   as error KIJI1009, exceptions caught by an ErrorBoundary as warning KIJI1010, which
-  -warnaserror does not turn into an error. Only the exit code fails a publish: failed or
+  -warnaserror does not turn into an error. The exit code fails a publish: failed or
   canceled runs make RunAsync throw from the hosted service's StopAsync (avoiding duplicate
-  host logs).
+  host logs). So does a site that exits with 0 before a publish completes, as error KIJI1002:
+  Kiji.targets creates the failure file, and only a completed publish deletes it.
 - Dev and publish share SiteEngine.RenderPageAsync.

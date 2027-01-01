@@ -155,6 +155,34 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     });
 
     [Fact]
+    public Task Publish_SiteThatDoesNotCompleteAPublish_Fails() => fixture.ScenarioAsync(async () =>
+    {
+        const string run = "await builder.Build().RunAsync();";
+        var index = Path.Combine(fixture.Site, "dist", "index.html");
+        await fixture.PublishAsync();
+        Assert.Contains("Generated 0 pages", await fixture.PublishAsync(), StringComparison.Ordinal);
+
+        fixture.Replace("Site/Program.cs", run, "builder.Build();");
+        await AssertNotPublishedAsync();
+        Assert.True(File.Exists(index));
+        Directory.Delete(Path.Combine(fixture.Site, "dist"), recursive: true);
+        await AssertNotPublishedAsync("--no-build");
+
+        fixture.Replace("Site/Program.cs", "builder.Build();", $$"""
+            builder.AddArtifact("failing.txt", (_, _, _) => throw new InvalidOperationException("ignored-failure"));
+            try { {{run}} } catch (InvalidOperationException) { }
+            """);
+        await AssertNotPublishedAsync();
+
+        async Task AssertNotPublishedAsync(params string[] arguments)
+        {
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PublishAsync(arguments));
+            Assert.Contains("error KIJI1002", failure.Message, StringComparison.Ordinal);
+            Assert.Contains(run, failure.Message, StringComparison.Ordinal);
+        }
+    });
+
+    [Fact]
     public Task Publish_OverlappingAnotherPublish_ExplainsItsOwnFailure() => fixture.ScenarioAsync(async () =>
     {
         const string project = "Site/PackageSite.csproj";

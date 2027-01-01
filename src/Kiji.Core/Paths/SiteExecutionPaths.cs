@@ -41,6 +41,7 @@ internal sealed class SiteExecutionPaths
         return new ResolvedSitePaths
         {
             OutputDirectory = ResolveAgainstRoot(metadata.OutputPath!),
+            FailurePath = metadata.FailurePath,
             CaughtExceptionsPath = metadata.CaughtExceptionsPath,
             DerivedOutputsPath = metadata.DerivedOutputsPath is null ? null : ResolveAgainstRoot(metadata.DerivedOutputsPath),
             ServiceWorkerAssetsManifest = metadata.ServiceWorkerAssetsManifest,

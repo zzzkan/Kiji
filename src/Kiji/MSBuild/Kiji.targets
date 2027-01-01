@@ -161,6 +161,7 @@
       <_KijiHostConfigurationOption Include="Kiji.JitProfileDirectory" Value="$(_KijiDir)" />
     </ItemGroup>
     <MakeDir Directories="$(_KijiRunDir)" />
+    <Touch Files="$(_KijiFailure)" AlwaysCreate="true" />
     <ItemGroup>
       <_KijiRun Include="$([System.IO.Directory]::GetDirectories('$(_KijiRunsDir)'))" />
       <_KijiStoppedRun Include="@(_KijiRun)" Condition="$([System.IO.Directory]::GetLastWriteTime('%(FullPath)').AddDays(1).Ticks) &lt; $([System.DateTime]::Now.Ticks)" />
@@ -189,7 +190,9 @@
       <Output TaskParameter="ExitCode" PropertyName="_KijiExitCode" />
     </Exec>
     <PropertyGroup>
-      <_KijiFailureReason Condition="Exists('$(_KijiFailure)')">%0A$([System.IO.File]::ReadAllText('$(_KijiFailure)'))</_KijiFailureReason>
+      <_KijiCompleted Condition="!Exists('$(_KijiFailure)')">true</_KijiCompleted>
+      <_KijiFailureReason Condition="'$(_KijiCompleted)' != 'true'">$([System.IO.File]::ReadAllText('$(_KijiFailure)'))</_KijiFailureReason>
+      <_KijiFailureReason Condition="'$(_KijiFailureReason)' != ''">%0A$(_KijiFailureReason)</_KijiFailureReason>
       <_KijiCaught Condition="Exists('$(_KijiCaughtExceptions)')">$([System.IO.File]::ReadAllText('$(_KijiCaughtExceptions)').TrimEnd())</_KijiCaught>
     </PropertyGroup>
     <RemoveDir Directories="$(_KijiRunDir)" ContinueOnError="WarnAndContinue" />
@@ -197,6 +200,8 @@
              Text="Error boundaries caught these exceptions. Run the same command with -v d to see the full log.%0A$(_KijiCaught)" />
     <Error Condition="'$(_KijiExitCode)' != '0'" Code="KIJI1009"
            Text="The site exited with code $(_KijiExitCode) while publishing. Run the same command with -v d to see the full log.$(_KijiFailureReason)" />
+    <Error Condition="'$(_KijiCompleted)' != 'true'" Code="KIJI1002"
+           Text="The site exited successfully without completing a publish into '$(_KijiPublishDir)'. Check that Program.cs ends with 'await builder.Build().RunAsync();'." />
 
     <ReadLinesFromFile File="$(_KijiDerivedOutputs)">
       <Output TaskParameter="Lines" ItemName="_KijiPreviousDerivedFile" />
@@ -207,7 +212,7 @@
     </ItemGroup>
 
     <Error Condition="'@(KijiSiteFile)' == ''" Code="KIJI1002"
-           Text="Kiji generated no files into '$(_KijiPublishDir)'. The site exited successfully without writing anything — check that its entry point awaits StaticSite.RunAsync." />
+           Text="Kiji generated no files into '$(_KijiPublishDir)'. The site has no pages, static files or artifacts." />
   </Target>
 
   <Target Name="KijiGenerateServiceWorker" Condition="'$(ServiceWorkerAssetsManifest)' != ''">

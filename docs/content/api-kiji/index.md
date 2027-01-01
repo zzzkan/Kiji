@@ -11,6 +11,7 @@ section: API reference
 Creates a standard `HostApplicationBuilder` with Kiji's project-local configuration:
 
 ```csharp
+using Kiji;
 using Microsoft.Extensions.Hosting;
 
 var builder = StaticSite.CreateBuilder(args);

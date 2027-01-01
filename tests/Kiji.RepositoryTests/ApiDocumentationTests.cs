@@ -10,14 +10,7 @@ public sealed class ApiDocumentationTests
     [Fact]
     public void EveryPublicTypeIsDocumentedOnItsNamespacePage()
     {
-        var configuration = typeof(ApiDocumentationTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
-        var assemblies = RepositoryFiles.List("src/*/*.csproj")
-            .Select(project => Path.GetFileNameWithoutExtension(project))
-            .Where(name => name != "Kiji.Runtime")
-            .Select(name => Path.Combine(RepositoryFiles.Root, "src", name, "bin", configuration, "net10.0", $"{name}.dll"))
-            .ToList();
-
-        var publicTypes = assemblies.SelectMany(PublicTypes).Distinct().Order().ToList();
+        var publicTypes = LibraryAssemblies.Paths().SelectMany(PublicTypes).Distinct().Order().ToList();
         Assert.Contains(("Kiji", "StaticSite"), publicTypes);
         Assert.Contains(("Kiji.Images", "IImageProcessor"), publicTypes);
 

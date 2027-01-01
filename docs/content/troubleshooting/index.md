@@ -70,6 +70,12 @@ Only `dotnet publish` writes feeds, sitemaps, and other generated files. See
 A route such as `/posts/{Slug}/` needs its values from `AddPageParameters<TPage>`. See
 [Parameterized routes](../routing/#parameterized-routes).
 
+### A page component requires authorization
+
+The page has `[Authorize]`, but anyone can read a published page. Leave the page out, or add
+`[AllowAnonymous]`. See
+[Pages that require authorization](../routing/#pages-that-require-authorization).
+
 ### A page loses its stylesheet or head tags
 
 The page has a second `HeadContent`, which replaces the shared one. See
@@ -77,8 +83,19 @@ The page has a second `HeadContent`, which replaces the shared one. See
 
 ### Failed to deserialize YAML front matter
 
-The front matter has a key your class does not define, a value of the wrong type, or
-malformed YAML. See [Register Markdown content](../markdown/#register-markdown-content).
+The front matter has a key your class does not define, the same key twice, no value for a
+`required` property, a value of the wrong type, or malformed YAML. See [Register Markdown content](../markdown/#register-markdown-content).
+
+### Markdown file cannot be decoded
+
+The file is saved in another encoding, such as Latin-1 or Shift_JIS. Save it as UTF-8 in
+your editor.
+
+### The site publishes no such file
+
+A relative link or image in a Markdown file leads to a file that the site does not publish,
+such as a PDF or an SVG beside the Markdown file, or another post's `.md` file. See
+[Links and deployment paths](../markdown/#links-and-deployment-paths).
 
 ### Contents directory not found
 
@@ -113,9 +130,24 @@ Kiji reuses a page unless something it tracks has changed, and it does not track
 HTTP, or the clock. Mark the component with `[AlwaysRender]`; see
 [Render pages that use external data](../incremental-builds/#render-pages-that-use-external-data).
 
-### dotnet publish prints no Kiji messages
+### KIJI1009: The site exited while publishing
 
-In a terminal, Kiji's messages, including why a publish failed, appear only with
+The lines below the message name the exception that stopped the publish. When there are
+none, the site stopped before Kiji could report it, for example because `Program.cs` threw
+before `StaticSite.CreateBuilder`. For the reason or a stack trace, run
+`dotnet publish -o dist -v d`.
+
+### KIJI1010: Error boundaries caught exceptions
+
+The warning lists the exceptions that an `ErrorBoundary` caught. Each one starts with its
+page, or with `Outside a page`, for example for a component that `AddArtifact` renders. The
+publish succeeds, and the output contains the boundary's `ErrorContent`, or an empty element
+without one. If you intend that, hide the warning as described in
+[Logging](../api-kiji/#logging).
+
+### dotnet publish prints no summary
+
+In a terminal, Kiji's summary and other log messages appear only with
 `dotnet publish -o dist -v d`. See [Logging](../api-kiji/#logging).
 
 ## Frequently asked questions

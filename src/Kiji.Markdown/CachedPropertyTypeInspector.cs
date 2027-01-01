@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using YamlDotNet.Serialization;
 
 namespace Kiji.Markdown;
@@ -6,6 +7,7 @@ namespace Kiji.Markdown;
 internal sealed class CachedPropertyTypeInspector(ITypeInspector inner) : ITypeInspector
 {
     private readonly ConcurrentDictionary<(Type Type, string Name, bool IgnoreUnmatched, bool CaseInsensitive), CachedPropertyDescriptor?> _matches = new();
+    private readonly ConditionalWeakTable<object, HashSet<string>> _writtenProperties = [];
 
     public IEnumerable<IPropertyDescriptor> GetProperties(Type type, object? container) => inner.GetProperties(type, container);
 
@@ -20,7 +22,7 @@ internal sealed class CachedPropertyTypeInspector(ITypeInspector inner) : ITypeI
         if (!_matches.TryGetValue(key, out var match))
         {
             var property = inner.GetProperty(type, null, name, ignoreUnmatched, caseInsensitivePropertyMatching);
-            match = property is null ? null : new CachedPropertyDescriptor(property);
+            match = property is null ? null : new CachedPropertyDescriptor(property, _writtenProperties);
             match = _matches.GetOrAdd(key, match);
         }
 

@@ -113,8 +113,9 @@ errors, and Kiji's summary; `Debug` for `Kiji.Build` lists each generated file:
 
 A `Default` level applies to `Kiji.Build` too, so `"Default": "Warning"` hides the summary.
 
-In a terminal, `dotnet publish` shows these messages only with `-v d`. Inject
-`ILogger<T>` to log from your own components and services. Logs never fail a publish; see
+In a terminal, `dotnet publish` shows these messages only with `-v d`. The reason a publish
+failed and the exceptions caught by an error boundary appear without it. Inject `ILogger<T>`
+to log from your own components and services. Logs never fail a publish; see
 [Logging](../api-kiji/#logging).
 
 ## Settings and incremental builds

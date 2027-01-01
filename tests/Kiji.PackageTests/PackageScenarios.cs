@@ -46,6 +46,10 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         fixture.Replace(project, "\"Microsoft.NET.Sdk\"", "\"Microsoft.NET.Sdk.Razor\"");
 
         fixture.Write("Site/dist/previous.json", "{}");
+        fixture.Write("Site/Runtime.razor", """
+            @page "/runtime/"
+            TieredPGO: @AppContext.GetData("System.Runtime.TieredPGO")
+            """);
         await fixture.DotnetAsync("publish", project, "-c", "Release");
         var (runtimeIdentifier, runtimePackage, images) = await fixture.ResolveRuntimePackageAsync(project);
         var buildDirectory = Path.Combine(fixture.Site, "bin", "Release", fixture.ConsumerFramework, runtimeIdentifier);
@@ -58,9 +62,7 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         Assert.False(File.Exists(Path.Combine(buildDirectory, "dist", "previous.json")));
         Assert.False(File.Exists(Path.Combine(fixture.Site, "dist", "index.html")));
         Assert.False(File.Exists(Path.Combine(buildDirectory, "PackageSite.pdb")));
-        var runtimeConfig = Assert.Single(Directory.GetFiles(Path.Combine(fixture.Site, "obj"), "publish.runtimeconfig.json", SearchOption.AllDirectories));
-        var configProperties = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(runtimeConfig))!["runtimeOptions"]!["configProperties"]!;
-        Assert.False(configProperties["System.Runtime.TieredPGO"]!.GetValue<bool>());
+        Assert.Contains("TieredPGO: False", File.ReadAllText(Path.Combine(buildDirectory, "publish", "runtime", "index.html")), StringComparison.OrdinalIgnoreCase);
 
         if (images is not null)
         {
@@ -109,6 +111,102 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         Assert.Contains("ServiceWorker script", workerFailure.Message, StringComparison.Ordinal);
         Assert.Contains("generated page", workerFailure.Message, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(fixture.Site, "dist", "index.html")));
+    });
+
+    [Fact]
+    public Task Publish_ShowingOnlyErrorsAndWarnings_ExplainsFailuresAndCaughtExceptions() => fixture.ScenarioAsync(async () =>
+    {
+        string[] onlyErrorsAndWarnings = ["-v", "q", "--tl:off"];
+        fixture.Write("Site/BoundaryPage.razor", """
+            @page "/boundary/"
+            <ErrorBoundary><Failing Message="caught-exception" /></ErrorBoundary>
+            """);
+        fixture.Write("Site/Failing.razor", """
+            @code {
+                [Parameter] public string Message { get; set; } = "";
+                protected override void OnInitialized() => throw new InvalidOperationException(Message, new FormatException("inner-reason"));
+            }
+            """);
+
+        var caught = await fixture.PublishAsync([.. onlyErrorsAndWarnings, "-warnaserror"]);
+        Assert.Contains("warning KIJI1010", caught, StringComparison.Ordinal);
+        Assert.Contains("/boundary/: System.InvalidOperationException: caught-exception", caught, StringComparison.Ordinal);
+        Assert.Contains("System.FormatException: inner-reason", caught, StringComparison.Ordinal);
+
+        fixture.Write("Site/FailingPage.razor", """
+            @page "/failing/"
+            <Failing Message="@Reason" />
+            @code { private const string Reason = "100%41 $(OS) @(Compile);'C:\\site\\a.md'\nsecond-line"; }
+            """);
+        var failed = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PublishAsync(onlyErrorsAndWarnings));
+        Assert.Contains("error KIJI1009", failed.Message, StringComparison.Ordinal);
+        Assert.Contains(@"System.InvalidOperationException: 100%41 $(OS) @(Compile);'C:\site\a.md'", failed.Message, StringComparison.Ordinal);
+        Assert.Contains("second-line", failed.Message, StringComparison.Ordinal);
+        Assert.Contains("System.FormatException: inner-reason", failed.Message, StringComparison.Ordinal);
+
+        fixture.Replace("Site/Program.cs", "var builder = StaticSite", """
+            if (args.Length == 0) { throw new InvalidOperationException("before-kiji"); }
+            var builder = StaticSite
+            """);
+        var failedBeforeKiji = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PublishAsync(onlyErrorsAndWarnings));
+        Assert.Matches("error KIJI1009: .*-v d", failedBeforeKiji.Message);
+        Assert.DoesNotContain("second-line", failedBeforeKiji.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("KIJI1010", failedBeforeKiji.Message, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public Task Publish_OverlappingAnotherPublish_ExplainsItsOwnFailure() => fixture.ScenarioAsync(async () =>
+    {
+        const string project = "Site/PackageSite.csproj";
+        fixture.Replace(project, "</Project>", """
+              <ItemGroup><RuntimeHostConfigurationOption Include="Site.Run" Value="$(Run)" /></ItemGroup>
+            </Project>
+            """);
+        fixture.Write("Site/BoundaryPage.razor", """
+            @page "/boundary/"
+            <ErrorBoundary><Failing /></ErrorBoundary>
+            """);
+        fixture.Write("Site/Failing.razor", """
+            @code { protected override void OnInitialized() => throw new InvalidOperationException($"caught-{AppContext.GetData("Site.Run")}"); }
+            """);
+        fixture.Replace("Site/Program.cs", "await builder.Build().RunAsync();", """
+            await builder.Build().RunAsync();
+            if (AppContext.GetData("Site.Run") is "first")
+            {
+                File.WriteAllText("first-generated", "");
+                while (!File.Exists("second-finished")) { await Task.Delay(50); }
+            }
+            throw new InvalidOperationException($"failed-{AppContext.GetData("Site.Run")}");
+            """);
+        await fixture.DotnetAsync("build", project, "-c", "Release");
+
+        var first = PublishAsync("first");
+        while (!File.Exists(Path.Combine(fixture.Site, "first-generated")) && !first.IsCompleted) { await Task.Delay(50); }
+        var firstRun = Directory.GetParent(Assert.Single(
+            Directory.GetFiles(Path.Combine(fixture.Site, "obj"), "publish.runtimeconfig.json", SearchOption.AllDirectories)))!;
+        var runs = firstRun.Parent!;
+        runs.CreateSubdirectory("stopped").LastWriteTime = DateTime.Now.AddDays(-2);
+        var second = await PublishAsync("second");
+        fixture.Write("Site/second-finished", "");
+
+        AssertExplains(await first, "first", other: "second");
+        AssertExplains(second, "second", other: "first");
+        Assert.Empty(runs.GetDirectories());
+
+        async Task<string> PublishAsync(string run)
+        {
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.DotnetAsync(
+                "publish", project, "-c", "Release", "--no-build", "-o", fixture.WorkPath(run), $"-p:Run={run}", "-v", "q", "--tl:off"));
+            return failure.Message;
+        }
+
+        static void AssertExplains(string output, string run, string other)
+        {
+            Assert.Contains($"KIJI1010: /boundary/: System.InvalidOperationException: caught-{run}", output, StringComparison.Ordinal);
+            Assert.Contains($"KIJI1009: System.InvalidOperationException: failed-{run}", output, StringComparison.Ordinal);
+            Assert.DoesNotContain($"caught-{other}", output, StringComparison.Ordinal);
+            Assert.DoesNotContain($"failed-{other}", output, StringComparison.Ordinal);
+        }
     });
 
     [Fact]

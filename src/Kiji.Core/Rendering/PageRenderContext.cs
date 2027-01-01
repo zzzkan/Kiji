@@ -11,6 +11,8 @@ internal sealed class PageRenderContext
 
     internal BuildDependencyRecorder? Dependencies { get; init; }
 
+    internal PublishedFiles? PublishedFiles { get; init; }
+
     internal CancellationToken CancellationToken { get; init; }
 
     internal SharedRenderLifetime? SharedRenders { get; init; }

@@ -1,4 +1,5 @@
 using Kiji.Routing;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Xunit;
 
@@ -66,6 +67,50 @@ public sealed class StaticPagePlannerTests
         Assert.Contains("AddPageParameters<ItemPage>", PlanningError([]).Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(typeof(AuthorizedPage))]
+    [InlineData(typeof(InheritsAuthorizedPage))]
+    [InlineData(typeof(RequirementPage))]
+    public void PlanPages_PageRequiringAuthorization_FailsWithTheComponent(Type page)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => StaticPagePlanner.PlanPages(PageDiscovery.FromType(page), NoParameters()));
+
+        Assert.Contains(page.FullName!, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PlanPages_PageAllowingAnonymous_IsPlanned()
+    {
+        var pages = StaticPagePlanner.PlanPages(PageDiscovery.FromType(typeof(AnonymousPage)), NoParameters());
+
+        Assert.Equal("/admin/", Assert.Single(pages).RoutePath);
+    }
+
+    [Fact]
+    public void PlanPages_ExcludedPageRequiringAuthorization_IsLeftOut()
+    {
+        var parameters = NoParameters();
+        parameters.Add("/admin/", []);
+
+        Assert.Empty(StaticPagePlanner.PlanPages(PageDiscovery.FromType(typeof(AuthorizedPage)), parameters));
+    }
+
+    [Fact]
+    public void PlanPages_FixedRouteThatParametersCannotExclude_FailsWithTheDirectiveToDelete()
+    {
+        var parameters = NoParameters();
+        parameters.Add("/members/{Value}/", []);
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => StaticPagePlanner.PlanPages(PageDiscovery.FromType(typeof(AuthorizedMixedRoutes)), parameters));
+
+        Assert.Contains("('/members/')", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("'@page' directive", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("AddPageParameters", exception.Message, StringComparison.Ordinal);
+    }
+
+    private static Dictionary<string, List<IReadOnlyDictionary<string, object?>>> NoParameters() => [];
+
     private static InvalidOperationException PlanningError(Dictionary<string, List<IReadOnlyDictionary<string, object?>>> parameters)
     {
         var exception = Assert.Throws<InvalidOperationException>(
@@ -77,4 +122,25 @@ public sealed class StaticPagePlannerTests
 
     [Route("/items/{Value}/")]
     private sealed class ItemPage : ComponentBase;
+
+    [Route("/admin/"), Authorize]
+    private class AuthorizedPage : ComponentBase;
+
+    [Route("/admin/")]
+    private sealed class InheritsAuthorizedPage : AuthorizedPage;
+
+    [Route("/admin/"), AllowAnonymous]
+    private sealed class AnonymousPage : AuthorizedPage;
+
+    [Route("/members/"), Route("/members/{Value}/"), Authorize]
+    private sealed class AuthorizedMixedRoutes : ComponentBase;
+
+    [Route("/admin/"), Requirement]
+    private sealed class RequirementPage : ComponentBase;
+
+    [AttributeUsage(AttributeTargets.Class)]
+    private sealed class RequirementAttribute : Attribute, IAuthorizationRequirementData
+    {
+        public IEnumerable<IAuthorizationRequirement> GetRequirements() => [];
+    }
 }

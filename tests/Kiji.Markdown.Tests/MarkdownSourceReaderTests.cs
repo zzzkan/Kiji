@@ -3,32 +3,41 @@ using Xunit;
 
 namespace Kiji.Markdown.Tests;
 
-public sealed class MarkdownSourceReaderTests
+public sealed class MarkdownSourceReaderTests : IDisposable
 {
+    private readonly string _directory = Directory.CreateTempSubdirectory("kiji-markdown-source-").FullName;
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
     [Fact]
-    public void DecodeText_PreservesStreamReaderEncodingAndFallback()
+    public void Read_DecodesUtf8AndEncodingsWithAByteOrderMark()
     {
-        const string content = "---\ntitle: 日本語 🐦\n---\n\n本文\r\n\uFEFF";
+        const string body = "日本語 🐦 \uFFFD\r\n\uFEFF";
         Encoding[] encodings = [new UTF8Encoding(false), new UTF8Encoding(true),
             Encoding.Unicode, Encoding.BigEndianUnicode, Encoding.UTF32, new UTF32Encoding(true, true)];
         foreach (var encoding in encodings)
         {
-            byte[] bytes = [.. encoding.GetPreamble(), .. encoding.GetBytes(content)];
-            Assert.Equal(content, MarkdownSourceReader.DecodeText(bytes));
-            for (var length = 0; length <= bytes.Length; length++)
-            {
-                AssertSameDecoding(bytes[..length]);
-            }
+            Assert.Equal(body, ReadBody([.. encoding.GetPreamble(), .. encoding.GetBytes(body)]));
         }
+    }
 
-        byte[][] malformed = [[0xFF], [0xEF, 0xBB], [0xEF, 0xBB, 0xBF, 0xFF],
-            [0xED, 0xA0, 0x80], [0xF0, 0x80, 0x80, 0xAF], [0xE2, 0x28, 0xA1]];
-        foreach (var bytes in malformed) { AssertSameDecoding(bytes); }
+    [Theory]
+    [InlineData(new byte[] { (byte)'c', (byte)'a', (byte)'f', 0xE9, (byte)'\n' })]
+    [InlineData(new byte[] { 0xEF, 0xBB, 0xBF, 0xFF })]
+    [InlineData(new byte[] { 0xE2, 0x82 })]
+    [InlineData(new byte[] { 0xFF, 0xFE, 0x00, 0xD8 })]
+    [InlineData(new byte[] { 0xFE, 0xFF, 0x00 })]
+    [InlineData(new byte[] { 0xFF, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x11, 0x00 })]
+    public void Read_UndecodableBytes_FailsNamingTheFile(byte[] bytes)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => ReadBody(bytes));
+        Assert.Contains(Path.Combine(_directory, "post.md"), error.Message, StringComparison.Ordinal);
+    }
 
-        static void AssertSameDecoding(byte[] bytes)
-        {
-            using var reader = new StreamReader(new MemoryStream(bytes), detectEncodingFromByteOrderMarks: true);
-            Assert.Equal(reader.ReadToEnd(), MarkdownSourceReader.DecodeText(bytes));
-        }
+    private string ReadBody(byte[] bytes)
+    {
+        var file = new FileInfo(Path.Combine(_directory, "post.md"));
+        File.WriteAllBytes(file.FullName, bytes);
+        return MarkdownSourceReader.Read<Dictionary<string, string>>(file, new MarkdownOptions().CreateDeserializer()).Body;
     }
 }

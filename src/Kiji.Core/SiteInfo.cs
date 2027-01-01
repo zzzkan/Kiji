@@ -42,6 +42,9 @@ public sealed class SiteInfo
         return path.StartsWith('/') ? path[1..] : path;
     }
 
+    internal string GetComparablePath(string path) => string.Join('/', ResolveUrl(path).AbsolutePath.Split('/')
+        .Select(static segment => Uri.EscapeDataString(Uri.UnescapeDataString(segment))));
+
     private static Uri? ParseRelativePath(string path, string parameterName)
     {
         ArgumentNullException.ThrowIfNull(path, parameterName);

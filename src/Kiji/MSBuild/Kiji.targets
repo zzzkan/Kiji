@@ -159,6 +159,7 @@
       <_KijiHostConfigurationOption Include="Kiji.DerivedOutputsPath" Value="$(_KijiDerivedOutputs)" />
       <_KijiHostConfigurationOption Include="System.Runtime.TieredPGO" Value="false" Condition="'$(TieredPGO)' == ''" />
       <_KijiHostConfigurationOption Include="Kiji.JitProfileDirectory" Value="$(_KijiDir)" />
+      <_KijiHostConfigurationOption Include="Kiji.RuntimeConfigPath" Value="$(_KijiRuntimeConfig)" />
     </ItemGroup>
     <MakeDir Directories="$(_KijiRunDir)" />
     <ItemGroup>

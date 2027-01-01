@@ -3,7 +3,6 @@ using Xunit;
 
 namespace Kiji.Tests;
 
-// On Windows, deleting a tree that holds a junction throws, so each test deletes its link first.
 internal sealed class DirectoryLink : IDisposable
 {
     private readonly string _path;

@@ -629,6 +629,70 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     }
 
     [Fact]
+    public Task RuntimeConfigTemplate_KeepsItsRuntimeSelection() => fixture.ScenarioAsync(async () =>
+    {
+        fixture.Write("Portable/runtimeconfig.template.json", """{ /* "} */ "configProperties": { "Site.Mode": "[{\"" }, "rollForwardOnNoCandidateFx": 1 }""");
+        Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
+        await using (var server = RunningCommand.Start(fixture.WorkPath("."),
+            "run", "--project", "Portable/Portable.csproj", "-c", "Release", "--no-build", "--", "--urls", "http://127.0.0.1:0"))
+        {
+            using var client = new HttpClient { BaseAddress = await server.AddressAsync() };
+            Assert.Contains("First", await client.GetStringAsync("/first/"), StringComparison.Ordinal);
+        }
+
+        fixture.Write("Portable/selection.json", """{ "applyPatches": true }""");
+        await PublishPortableAsync("Portable", "-p:UserRuntimeConfig=selection.json");
+        fixture.Write("Portable/selection.json", $$"""
+            { "frameworks": [
+              { "name": "Microsoft.NETCore.App", "version": "{{fixture.ConsumerFramework["net".Length..]}}.0", "rollForwardOnNoCandidateFx": 1 },
+              { "name": "Microsoft.AspNetCore.App", "version": "{{fixture.ConsumerFramework["net".Length..]}}.0" }
+            ] }
+            """);
+        await PublishPortableAsync("Portable", "-p:UserRuntimeConfig=selection.json");
+
+        if (fixture.ConsumerFramework == "net10.0")
+        {
+            foreach (var relaxedJson in (string[])["""{ 'configProperties': { 'a': '"}' }, 'rollForwardOnNoCandidateFx': 1 }""", "{ rollForwardOnNoCandidateFx: 1 }"])
+            {
+                fixture.Write("Portable/selection.json", relaxedJson);
+                await PublishPortableAsync("Portable", "-p:UserRuntimeConfig=selection.json");
+            }
+        }
+
+        fixture.Write("Portable/runtimeconfig.template.json", """{ "rollForward": "Disable" }""");
+        var exactVersion = await Assert.ThrowsAsync<InvalidOperationException>(() => PublishPortableAsync("Portable"));
+        Assert.Contains("You must install or update .NET", exactVersion.Message, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public Task SiteTargetingOlderRuntime_RunsOnNewerRuntimeOnlyWhenItsOwnIsMissing()
+    {
+        Assert.SkipWhen(fixture.ConsumerFramework == "net10.0", "Needs a consumer SDK newer than .NET 10; see the README.");
+        return fixture.ScenarioAsync(async () =>
+        {
+            const string project = "Portable/Portable.csproj";
+            fixture.Replace(project, "<PropertyGroup>", "<PropertyGroup><TargetFramework>net10.0</TargetFramework>");
+            fixture.Replace("Portable/Article.razor", "<small>", "<p>net@(Environment.Version.ToString(2))</p><small>");
+            fixture.Write("Portable/runtimeconfig.template.json", """{ "configProperties": { "Site.Mode": "rollForward", "rollForward": "nested", "applyPatches": true } }""");
+            Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
+            Assert.Contains(">net10.0<", ReadPortable("Portable", "first/index.html"), StringComparison.Ordinal);
+
+            await fixture.UseOnlyConsumerSdkAsync();
+            var expected = $">{fixture.ConsumerFramework}<";
+            Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
+            Assert.Contains(expected, ReadPortable("Portable", "first/index.html"), StringComparison.Ordinal);
+            if (!OperatingSystem.IsMacOS())
+            {
+                await fixture.WatchAsync(async client => Assert.Contains(expected, await client.GetStringAsync("/first/"), StringComparison.Ordinal), project);
+            }
+
+            fixture.Replace(project, "<PropertyGroup>", "<PropertyGroup><RollForward>Minor</RollForward>");
+            var pinned = await Assert.ThrowsAsync<InvalidOperationException>(() => PublishPortableAsync("Portable"));
+            Assert.Contains("Framework: 'Microsoft.NETCore.App', version '10.0.0'", pinned.Message, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public async Task Cleanup_WaitsForFileLockRelease()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows prevents deletion while a file is open without delete sharing.");

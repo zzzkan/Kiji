@@ -107,6 +107,29 @@ constraints (`{id:int}`), catch-all parameters (`{*path}`), and composite segmen
 of the wrong type, unknown names, and duplicate output paths also fail before any page is
 rendered.
 
+## Pages that require authorization
+
+Anyone can read a published page, so Kiji cannot enforce `[Authorize]`. If a page has the
+attribute, publishing fails before any page is rendered and names the component. The
+development server reports the same error. The attribute also counts when it comes from a
+base class or from `@attribute` in `_Imports.razor`.
+
+To leave the page out, do what fits the page:
+
+- Delete its `@page` directive.
+- Register an empty parameter sequence, as in [Fixed routes](#fixed-routes). If the page has
+  fixed and parameterized routes, the sequence leaves out only the parameterized ones.
+- For the not-found page, remove or replace the `UseNotFoundPage` registration.
+
+If everyone may read the page, publish it by adding `[AllowAnonymous]`:
+
+```razor
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+```
+
+Kiji ignores `[Authorize]` on layouts and other components that are not pages, as Blazor
+does. The not-found page is a page even without an `@page` directive.
+
 ## Not-found pages
 
 Create a Razor component for the 404 page. The component can omit the `@page` directive.

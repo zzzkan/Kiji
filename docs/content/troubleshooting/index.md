@@ -17,8 +17,8 @@ and a project targeting `net10.0` or later. Check `dotnet --version` and
 
 The site cannot run on any installed .NET version. Install the version that the message
 names, or a later one. If a later major version is already installed, update the Kiji
-package, because Kiji 0.11.0 and earlier do not use it. Then check that neither the project
-nor `DOTNET_ROLL_FORWARD` limits the version; see
+package, because Kiji 0.11.0 and earlier do not use it. Then check that the project,
+`runtimeconfig.template.json`, and `DOTNET_ROLL_FORWARD` do not limit the version; see
 [Which .NET versions are supported?](#which-net-versions-are-supported).
 
 ### KIJI1003: Kiji sites require Microsoft.NET.Sdk.Razor
@@ -149,6 +149,9 @@ version that the site targets, add this to the project's `<PropertyGroup>`:
 ```xml
 <RollForward>Minor</RollForward>
 ```
+
+If `runtimeconfig.template.json` sets `rollForward`, `rollForwardOnNoCandidateFx`, or
+`applyPatches`, Kiji uses that setting instead of its default.
 
 ### Can I use Razor class libraries?
 

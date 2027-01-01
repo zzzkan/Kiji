@@ -24,7 +24,6 @@
   <PropertyGroup Condition="'$(_KijiIsSiteApp)' == 'true'">
     <_KijiDotNetHost>$(DOTNET_HOST_PATH)</_KijiDotNetHost>
     <_KijiDotNetHost Condition="'$(_KijiDotNetHost)' == ''">dotnet</_KijiDotNetHost>
-    <RollForward Condition="'$(RollForward)' == ''">Major</RollForward>
     <StaticWebAssetsEnabled Condition="'$(StaticWebAssetsEnabled)' == ''">true</StaticWebAssetsEnabled>
     <CompressionEnabled Condition="'$(CompressionEnabled)' == ''">false</CompressionEnabled>
     <EnableDefaultCompressionFormats Condition="'$(EnableDefaultCompressionFormats)' == ''">false</EnableDefaultCompressionFormats>
@@ -39,6 +38,14 @@
     <HotReloadBrowserToolsAssetPrefix>Microsoft.NET.Sdk.BlazorWeb.HotReload</HotReloadBrowserToolsAssetPrefix>
     <HotReloadBrowserToolsInitializerFile>$(MSBuildSDKsPath)/Microsoft.NET.Sdk.Web/Targets/HotReload/Microsoft.NET.Sdk.BlazorWeb.HotReload.lib.module.js</HotReloadBrowserToolsInitializerFile>
   </PropertyGroup>
+
+  <Target Name="KijiDefaultRollForward" BeforeTargets="PrepareForBuild;KijiGenerateSite"
+          Condition="'$(_KijiIsSiteApp)' == 'true' and '$(RollForward)' == ''">
+    <PropertyGroup>
+      <_KijiRuntimeConfigTemplate Condition="Exists('$(UserRuntimeConfig)')">$([System.IO.File]::ReadAllText($([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(UserRuntimeConfig)'))))</_KijiRuntimeConfigTemplate>
+      <RollForward Condition="!$(_KijiRuntimeConfigTemplate.Contains('&quot;rollForward')) and !$(_KijiRuntimeConfigTemplate.Contains('&quot;applyPatches&quot;'))">Major</RollForward>
+    </PropertyGroup>
+  </Target>
 
   <Target Name="KijiRequireRuntimeIdentifier" BeforeTargets="ResolvePackageAssets"
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(RuntimeIdentifier)' == '' and '$(DesignTimeBuild)' != 'true'">

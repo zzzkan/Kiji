@@ -21,6 +21,7 @@ investigate; `KIJI_TEST_TRACE` shows the last step reached.
 | Razor class library package | A library consumed as a NuGet package publishes its assets and scoped CSS under `_content/{PackageId}/` | Package-provided static web assets come from the SDK's package manifests. |
 | Site without its own assets (Razor/Web SDKs) | A site with no `wwwroot` or scoped CSS publishes its pages, uncompressed even with the Web SDK | Covers absent asset manifests and Kiji's compression default. |
 | Site targeting an older .NET | With the .NET 10 runtime installed, a `net10.0` site runs on it; with only the consumer SDK's runtime, the site publishes and is served on that one and the cache from .NET 10 is not reused; a project's own `RollForward` is kept | The .NET host selects the runtime from the files a real build writes. |
+| Runtime selection in the template | With the targeted runtime installed, a site whose `runtimeconfig.template.json`, or the file `UserRuntimeConfig` names, selects the runtime publishes and is served; its `rollForward` wins over Kiji's default | The host rejects or misreads a configuration that combines both, and the .NET 10 and 11 SDKs write it differently. |
 | Windows cleanup | Cleanup waits for a held file lock to be released | Covers the workspace cleanup used after stopping the consumer's process tree. |
 
 The SDK reuses a compressed file only when it is strictly newer than its input.

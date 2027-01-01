@@ -16,6 +16,8 @@ public sealed class PackageFixture : IAsyncLifetime
     private string _root = "";
     private string _globalPackages = "";
     internal string PackageVersion { get; private set; } = "";
+    private string _sdkVersion = "";
+    private string? _dotnetRoot;
     internal string ConsumerFramework { get; private set; } = "";
     private string Work => Path.Combine(_root, "work");
     internal string Site => Path.Combine(Work, "Site");
@@ -52,8 +54,8 @@ public sealed class PackageFixture : IAsyncLifetime
         try
         {
             await DeleteGeneratedFilesAsync();
-            var sdkVersion = await RunningCommand.RunAsync(_root, "--version");
-            var consumerSdk = Version.Parse(sdkVersion.Trim().Split('-')[0]);
+            _sdkVersion = (await RunningCommand.RunAsync(_root, "--version")).Trim();
+            var consumerSdk = Version.Parse(_sdkVersion.Split('-')[0]);
             ConsumerFramework = $"net{consumerSdk.Major}.{consumerSdk.Minor}";
             var feed = Feed;
             Directory.CreateDirectory(feed);
@@ -118,7 +120,12 @@ public sealed class PackageFixture : IAsyncLifetime
             .Select(dependency => new XElement("PackageReference", new XAttribute("Include", dependency.Id), new XAttribute("Version", dependency.Version)));
         Write("restore/dependencies/Dependencies.csproj", new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk.Web"), new XElement("ItemGroup", references)).ToString());
         Write("restore/dependencies/Placeholder.razor", "@* Restore only; this project is never built. *@");
-        await DotnetAsync("restore", "restore/dependencies/Dependencies.csproj", "--packages", _globalPackages, "--configfile", Path.Combine(Work, "NuGet.Config"));
+        string[] restore = ["restore", "restore/dependencies/Dependencies.csproj", "--packages", _globalPackages, "--configfile", Path.Combine(Work, "NuGet.Config")];
+        await DotnetAsync(restore);
+        if (ConsumerFramework != "net10.0")
+        {
+            await DotnetAsync([.. restore, "-p:TargetFramework=net10.0", $"-p:NetCoreTargetingPackRoot={WorkPath("no-installed-packs")}"]);
+        }
         Write("restore/kiji/Kiji.csproj", $"""
             <Project Sdk="Microsoft.NET.Sdk"><ItemGroup>
               <PackageDownload Include="Kiji{string.Concat(_runtimePackages.Values.OfType<string>().Distinct().Select(id => ";" + id))}" Version="[{SecurityElement.Escape(PackageVersion)}]" />
@@ -162,6 +169,7 @@ public sealed class PackageFixture : IAsyncLifetime
         }
         finally
         {
+            _dotnetRoot = null;
             await DeleteOwnedAsync(Work);
             _watchdog?.Trace($"scenario {scenario} ({sdk}) cleaned up");
         }
@@ -223,13 +231,29 @@ public sealed class PackageFixture : IAsyncLifetime
         return (runtimeIdentifier, null, null);
     }
 
-    internal Task<string> DotnetAsync(params string[] arguments) => RunningCommand.RunAsync(Work, arguments);
+    internal async Task UseOnlyConsumerSdkAsync()
+    {
+        var sdks = await RunningCommand.RunAsync(_root, "--list-sdks");
+        var installed = Path.GetDirectoryName(sdks.Split('\n').Single(line => line.StartsWith(_sdkVersion + " [", StringComparison.Ordinal)).Trim()[(_sdkVersion.Length + 2)..^1])!;
+        var root = WorkPath("dotnet");
+        CopySources(Path.Combine(installed, "sdk", _sdkVersion), Path.Combine(root, "sdk", _sdkVersion));
+        var runtimes = ConsumerFramework["net".Length..] + ".*";
+        foreach (var directory in ((string[])[Path.Combine(installed, "host", "fxr"), .. Directory.GetDirectories(Path.Combine(installed, "shared"))])
+            .SelectMany(parent => Directory.GetDirectories(parent, runtimes)))
+        {
+            CopySources(directory, Path.Combine(root, Path.GetRelativePath(installed, directory)));
+        }
+        File.Copy(RunningCommand.HostPath(installed), RunningCommand.HostPath(root));
+        _dotnetRoot = root;
+    }
+
+    internal Task<string> DotnetAsync(params string[] arguments) => RunningCommand.RunFromAsync(_dotnetRoot, Work, arguments);
     internal Task<string> PublishAsync(params string[] options) =>
         DotnetAsync(["publish", "Site/PackageSite.csproj", "-c", "Release", "-o", Path.Combine(Site, "dist"), .. options]);
 
-    internal async Task WatchAsync(Func<HttpClient, Task> check)
+    internal async Task WatchAsync(Func<HttpClient, Task> check, string project = "Site/PackageSite.csproj")
     {
-        await using var command = RunningCommand.Start(Work, "watch", "--project", "Site/PackageSite.csproj", "--non-interactive", "--", "--urls", "http://127.0.0.1:0");
+        await using var command = RunningCommand.StartFrom(_dotnetRoot, Work, "watch", "--project", project, "--non-interactive", "--", "--urls", "http://127.0.0.1:0");
         try
         {
             using var client = new HttpClient

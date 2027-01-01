@@ -107,6 +107,10 @@ function New-Site([string] $site, [string] $repository, [string] $corpus, [strin
     Set-Content -LiteralPath (Join-Path $site 'Program.cs') -Value $program -NoNewline
     Set-Content -LiteralPath (Join-Path $site 'Site.csproj') -NoNewline -Value $project.Replace('__PACKAGES__', $packages).Replace('__FEED__', $feed).Replace('__VERSION__', $version)
     Invoke-In $site @('dotnet', 'publish', '-c', 'Release', '-o', 'dist')
+    $copy = Join-Path $site 'publish.runtimeconfig.json'
+    $config = Get-Content -Raw -LiteralPath $copy | ConvertFrom-Json -AsHashtable
+    $config.runtimeOptions.configProperties.'Kiji.RuntimeConfigPath' = $copy
+    $config | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $copy
 }
 
 function Get-BuildDirectory([string] $site, [string] $kind) {

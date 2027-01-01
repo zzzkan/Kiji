@@ -17,10 +17,13 @@ investigate; `KIJI_TEST_TRACE` shows the last step reached.
 | Failure reasons in a terminal | With only errors and warnings shown, as in a terminal, a failed publish shows its exception, an exception caught by an error boundary is a warning that names the page, also with `-warnaserror`, and an exception before Kiji starts points to `-v d` | The messages come from the shipped MSBuild targets. |
 | Watch and reload (Razor/Web SDKs) | Markdown edits, additions and deletions under Kiji's default `content/**` exclusion update article lists/routes; JS, Razor, scoped CSS and referenced-library CSS edits and new library assets reach the browser with one reload; Razor compilation errors appear on open and newly opened same-origin pages and clear with one reload after the fix; default Host/Origin restrictions block foreign/opaque origins and rebinding hosts | Requires the SDK's `dotnet watch` integration and generated asset manifests; content outside the SDK's items must still reload exactly once. Compilation errors rely on an undocumented `dotnet watch` protocol that SDK updates can change. |
 | Portable cache across checkouts | A copied `.kiji` cache renders no pages in another checkout and revision and publishes identical files; CSS-only edits render nothing, Razor edits render every page, and an edit in a referenced project re-renders its pages | Cache reuse depends on the compiler's deterministic output and Kiji's `PathMap`, which only a real build of a consumer shows. |
+| Translation and runtime setting edits | An edited translation in a referenced project and an edited `runtimeconfig.template.json` each render every page again; an unchanged publish renders none | Satellite assemblies and the runtime configuration of the publish process come from a real build. |
 | Portable cache across CI clones | With `ContinuousIntegrationBuild`, a git clone reuses the cache; a repository-wide `PathMap` and a moved project render again instead of reusing stale source paths | Exercises the SDK's source-root mapping together with Kiji's. |
 | Build modes | Release build, publish and `publish --no-build` keep one assembly identity without symbols; Debug keeps symbols and real paths; libraries and test projects that reference Kiji keep the SDK defaults | Checks the shipped MSBuild properties. |
 | Razor class library package | A library consumed as a NuGet package publishes its assets and scoped CSS under `_content/{PackageId}/` | Package-provided static web assets come from the SDK's package manifests. |
 | Site without its own assets (Razor/Web SDKs) | A site with no `wwwroot` or scoped CSS publishes its pages, uncompressed even with the Web SDK | Covers absent asset manifests and Kiji's compression default. |
+| Site targeting an older .NET | With the .NET 10 runtime installed, a `net10.0` site runs on it; with only the consumer SDK's runtime, the site publishes and is served on that one and the cache from .NET 10 is not reused; a project's own `RollForward` is kept | The .NET host selects the runtime from the files a real build writes. |
+| Runtime selection in the template | With the targeted runtime installed, a site whose `runtimeconfig.template.json`, or the file `UserRuntimeConfig` names, selects the runtime publishes and is served; its `rollForward` wins over Kiji's default | The host rejects or misreads a configuration that combines both, and the .NET 10 and 11 SDKs write it differently. |
 | Windows cleanup | Cleanup waits for a held file lock to be released | Covers the workspace cleanup used after stopping the consumer's process tree. |
 
 The SDK reuses a compressed file only when it is strictly newer than its input.
@@ -32,7 +35,11 @@ scenario backdates both inputs before testing reuse.
 the consumer and cleans up. The consumer uses, and targets, the SDK that
 `artifacts/package-tests/global.json` selects; without that file it uses the repository SDK.
 `dotnet pwsh tests/Kiji.PackageTests/Invoke-PackageScenarios.ps1 -Sdk 11.0.100` writes that
-file and runs the tests as CI does. `Fixture/` holds its source template.
+file and runs the tests as CI does. The scenario for a site targeting an older .NET needs
+such a newer SDK and is skipped without one. The tests themselves need .NET 10, so that
+scenario copies the consumer SDK and its runtimes to a root of their own and runs the site's
+commands from there. It publishes on every system, because the host and the SDK's file layout
+differ between them, and serves on Linux and Windows only, for the macOS reason above. `Fixture/` holds its source template.
 `RunningCommand` runs `dotnet` (and `git`), includes a bounded log tail in failures and
 stops the processes it started. Its waits are bounded: a process that outlives
 the command and keeps its output open is noted in the log tail, never awaited.

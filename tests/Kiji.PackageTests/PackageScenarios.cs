@@ -153,6 +153,56 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     });
 
     [Fact]
+    public Task Publish_OverlappingAnotherPublish_ExplainsItsOwnFailure() => fixture.ScenarioAsync(async () =>
+    {
+        const string project = "Site/PackageSite.csproj";
+        fixture.Replace(project, "</Project>", """
+              <ItemGroup><RuntimeHostConfigurationOption Include="Site.Run" Value="$(Run)" /></ItemGroup>
+            </Project>
+            """);
+        fixture.Write("Site/BoundaryPage.razor", """
+            @page "/boundary/"
+            <ErrorBoundary><Failing /></ErrorBoundary>
+            """);
+        fixture.Write("Site/Failing.razor", """
+            @code { protected override void OnInitialized() => throw new InvalidOperationException($"caught-{AppContext.GetData("Site.Run")}"); }
+            """);
+        fixture.Replace("Site/Program.cs", "await builder.Build().RunAsync();", """
+            await builder.Build().RunAsync();
+            if (AppContext.GetData("Site.Run") is "first")
+            {
+                File.WriteAllText("first-generated", "");
+                while (!File.Exists("second-finished")) { await Task.Delay(50); }
+            }
+            throw new InvalidOperationException($"failed-{AppContext.GetData("Site.Run")}");
+            """);
+        await fixture.DotnetAsync("build", project, "-c", "Release");
+
+        var first = PublishAsync("first");
+        while (!File.Exists(Path.Combine(fixture.Site, "first-generated")) && !first.IsCompleted) { await Task.Delay(50); }
+        var second = await PublishAsync("second");
+        fixture.Write("Site/second-finished", "");
+
+        AssertExplains(await first, "first", other: "second");
+        AssertExplains(second, "second", other: "first");
+
+        async Task<string> PublishAsync(string run)
+        {
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.DotnetAsync(
+                "publish", project, "-c", "Release", "--no-build", "-o", fixture.WorkPath(run), $"-p:Run={run}", "-v", "q", "--tl:off"));
+            return failure.Message;
+        }
+
+        static void AssertExplains(string output, string run, string other)
+        {
+            Assert.Contains($"KIJI1010: /boundary/: System.InvalidOperationException: caught-{run}", output, StringComparison.Ordinal);
+            Assert.Contains($"KIJI1009: System.InvalidOperationException: failed-{run}", output, StringComparison.Ordinal);
+            Assert.DoesNotContain($"caught-{other}", output, StringComparison.Ordinal);
+            Assert.DoesNotContain($"failed-{other}", output, StringComparison.Ordinal);
+        }
+    });
+
+    [Fact]
     public Task Publish_Edit_AndClean() => fixture.ScenarioAsync(async () =>
     {
         fixture.Write("Site/content/nested/source.cs", "This content is not valid C#.");

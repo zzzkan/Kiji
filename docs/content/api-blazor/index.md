@@ -36,6 +36,15 @@ the page's public URL, and `NavLink` marks the current page as active. `Navigate
 `Refresh` throw; configure redirects on your host. In your own components, prefer
 `PageInfo`, `SiteInfo`, and `<a>`.
 
+`NotFound` also throws. The error names the page, and the publish fails. Pass only existing
+items to `AddPageParameters`, and set the 404 page as described in
+[Not-found pages](../routing/#not-found-pages).
+
+## `Virtualize`
+
+`Virtualize` publishes only its empty spacers, without any items. Use a `@foreach` loop
+instead.
+
 ## `IJSRuntime`
 
 `IJSRuntime` can be injected, but its calls throw `InvalidOperationException`.

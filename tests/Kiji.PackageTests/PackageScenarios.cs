@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Net.WebSockets;
@@ -63,6 +64,8 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         Assert.False(File.Exists(Path.Combine(fixture.Site, "dist", "index.html")));
         Assert.False(File.Exists(Path.Combine(buildDirectory, "PackageSite.pdb")));
         Assert.Contains("TieredPGO: False", File.ReadAllText(Path.Combine(buildDirectory, "publish", "runtime", "index.html")), StringComparison.OrdinalIgnoreCase);
+        Assert.All(fixture.LibraryAssemblyFiles, library => Assert.Equal(fixture.PackageVersion,
+            FileVersionInfo.GetVersionInfo(Path.Combine(buildDirectory, Path.GetFileName(library))).ProductVersion?.Split('+')[0]));
 
         if (images is not null)
         {

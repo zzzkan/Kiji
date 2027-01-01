@@ -14,14 +14,14 @@ public sealed class PackageFixture : IAsyncLifetime
     private ScenarioWatchdog? _watchdog;
     private string _repository = "";
     private string _root = "";
-    private string _version = "";
     private string _globalPackages = "";
+    internal string PackageVersion { get; private set; } = "";
     internal string ConsumerFramework { get; private set; } = "";
     private string Work => Path.Combine(_root, "work");
     internal string Site => Path.Combine(Work, "Site");
     private string Packages => Path.Combine(_root, "packages");
     internal IEnumerable<string> LibraryAssemblyFiles => Directory.EnumerateFiles(
-        Path.Combine(Packages, "kiji", _version.ToLowerInvariant(), "lib", "net10.0"), "*.dll");
+        Path.Combine(Packages, "kiji", PackageVersion.ToLowerInvariant(), "lib", "net10.0"), "*.dll");
 
     private readonly Dictionary<string, string?> _runtimePackages = new(StringComparer.Ordinal);
     internal string SkiaSharpVersion { get; private set; } = "";
@@ -78,7 +78,7 @@ public sealed class PackageFixture : IAsyncLifetime
             using var manifest = archive.Entries.Single(entry => entry.FullName.EndsWith(".nuspec", StringComparison.Ordinal)).Open();
             var metadata = XDocument.Load(manifest).Root!.Elements().Single(element => element.Name.LocalName == "metadata");
             Assert.Equal("Kiji", metadata.Elements().Single(element => element.Name.LocalName == "id").Value);
-            _version = metadata.Elements().Single(element => element.Name.LocalName == "version").Value;
+            PackageVersion = metadata.Elements().Single(element => element.Name.LocalName == "version").Value;
             using var graph = archive.GetEntry("runtime.json")!.Open();
             using var runtimeGraph = JsonDocument.Parse(graph);
             foreach (var runtime in runtimeGraph.RootElement.GetProperty("runtimes").EnumerateObject())
@@ -89,7 +89,7 @@ public sealed class PackageFixture : IAsyncLifetime
             SkiaSharpVersion = runtimeGraph.RootElement.GetProperty("runtimes").GetProperty("any").GetProperty("Kiji").GetProperty("SkiaSharp").GetString()!;
             foreach (var runtimePackage in _runtimePackages.Values.OfType<string>().Distinct())
             {
-                Assert.True(File.Exists(Path.Combine(feed, $"{runtimePackage}.{_version}.nupkg")), $"{runtimePackage} was not packed.");
+                Assert.True(File.Exists(Path.Combine(feed, $"{runtimePackage}.{PackageVersion}.nupkg")), $"{runtimePackage} was not packed.");
             }
             await PreparePackagesAsync(metadata, runtimeGraph, feed);
         }
@@ -121,7 +121,7 @@ public sealed class PackageFixture : IAsyncLifetime
         await DotnetAsync("restore", "restore/dependencies/Dependencies.csproj", "--packages", _globalPackages, "--configfile", Path.Combine(Work, "NuGet.Config"));
         Write("restore/kiji/Kiji.csproj", $"""
             <Project Sdk="Microsoft.NET.Sdk"><ItemGroup>
-              <PackageDownload Include="Kiji{string.Concat(_runtimePackages.Values.OfType<string>().Distinct().Select(id => ";" + id))}" Version="[{SecurityElement.Escape(_version)}]" />
+              <PackageDownload Include="Kiji{string.Concat(_runtimePackages.Values.OfType<string>().Distinct().Select(id => ";" + id))}" Version="[{SecurityElement.Escape(PackageVersion)}]" />
             </ItemGroup></Project>
             """);
         await DotnetAsync("restore", "restore/kiji/Kiji.csproj", "--packages", Packages, "--source", feed, "--configfile", Path.Combine(Work, "NuGet.Config"));
@@ -141,7 +141,7 @@ public sealed class PackageFixture : IAsyncLifetime
                   <RestorePackagesPath>{SecurityElement.Escape(Packages)}</RestorePackagesPath>
                   <RestoreFallbackFolders>{SecurityElement.Escape(_globalPackages)}</RestoreFallbackFolders>
                   <CreateHardLinksForCopyLocalIfPossible>true</CreateHardLinksForCopyLocalIfPossible>
-                  <KijiPackageVersion>{SecurityElement.Escape(_version)}</KijiPackageVersion>
+                  <KijiPackageVersion>{SecurityElement.Escape(PackageVersion)}</KijiPackageVersion>
                 </PropertyGroup></Project>
                 """);
             Write("Directory.Packages.props", "<Project><PropertyGroup><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup></Project>");
@@ -213,7 +213,7 @@ public sealed class PackageFixture : IAsyncLifetime
             if (_runtimePackages.TryGetValue(runtime, out var runtimePackage))
             {
                 return (runtimeIdentifier, runtimePackage, runtimePackage is null ? null
-                    : Path.Combine(Packages, runtimePackage.ToLowerInvariant(), _version.ToLowerInvariant(), "runtimes", runtimePackage["Kiji.Runtime.".Length..], "native", "kiji-r2r"));
+                    : Path.Combine(Packages, runtimePackage.ToLowerInvariant(), PackageVersion.ToLowerInvariant(), "runtimes", runtimePackage["Kiji.Runtime.".Length..], "native", "kiji-r2r"));
             }
             if (runtimes.TryGetProperty(runtime, out var entry) && entry.TryGetProperty("#import", out var imports))
             {

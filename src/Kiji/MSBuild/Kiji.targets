@@ -40,6 +40,18 @@
     <HotReloadBrowserToolsInitializerFile>$(MSBuildSDKsPath)/Microsoft.NET.Sdk.Web/Targets/HotReload/Microsoft.NET.Sdk.BlazorWeb.HotReload.lib.module.js</HotReloadBrowserToolsInitializerFile>
   </PropertyGroup>
 
+  <Target Name="KijiDefaultRollForward" BeforeTargets="PrepareForBuild;KijiGenerateSite"
+          Condition="'$(_KijiIsSiteApp)' == 'true' and '$(RollForward)' == ''">
+    <PropertyGroup>
+      <_KijiRuntimeConfigTemplate Condition="Exists('$(UserRuntimeConfig)')">$([System.IO.File]::ReadAllText($([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(UserRuntimeConfig)'))))</_KijiRuntimeConfigTemplate>
+      <_KijiTopLevelRuntimeSelection><![CDATA[(?xs)\A
+        (?> //[^\n]* | /\*.*?\*/ | (?<quote>["']) (?: \\. | (?!\k<quote>). )* \k<quote> | (?<depth>[[{]) | (?<-depth>[]}]) | [^][{}"'/] )*?
+        (?<-depth>)(?(depth)(?!))
+        (?<![\w$]) (?<quote>["']?) (?:rollForward|rollForwardOnNoCandidateFx|applyPatches|frameworks?) \k<quote> \s* :]]></_KijiTopLevelRuntimeSelection>
+      <RollForward Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch($(_KijiRuntimeConfigTemplate), $(_KijiTopLevelRuntimeSelection)))">Major</RollForward>
+    </PropertyGroup>
+  </Target>
+
   <Target Name="KijiRequireRuntimeIdentifier" BeforeTargets="ResolvePackageAssets"
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(RuntimeIdentifier)' == '' and '$(DesignTimeBuild)' != 'true'">
     <Error Code="KIJI1007"

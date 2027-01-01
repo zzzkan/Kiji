@@ -18,9 +18,10 @@ internal sealed class RunningCommand : IAsyncDisposable
 
     private readonly bool _traceOutput;
 
-    private RunningCommand(string program, string directory, string[] arguments, bool traceOutput = false)
+    private RunningCommand(string program, string directory, string[] arguments, bool traceOutput = false, string? dotnetRoot = null)
     {
         _traceOutput = traceOutput;
+        if (dotnetRoot is not null) { program = HostPath(dotnetRoot); }
         _description = $"{program} {string.Join(' ', arguments)} (in {directory})";
         var start = new ProcessStartInfo(program)
         {
@@ -35,6 +36,13 @@ internal sealed class RunningCommand : IAsyncDisposable
         start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
         start.Environment["DOTNET_WATCH_SUPPRESS_LAUNCH_BROWSER"] = "0";
         start.Environment["DOTNET_WATCH_SUPPRESS_BROWSER_REFRESH"] = "0";
+        if (dotnetRoot is not null)
+        {
+            foreach (var name in start.Environment.Keys.Where(name => name.StartsWith("DOTNET_ROOT", StringComparison.OrdinalIgnoreCase)).ToArray()) { start.Environment.Remove(name); }
+            start.Environment["DOTNET_ROOT"] = dotnetRoot;
+            start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+            start.Environment["UseSharedCompilation"] = "false";
+        }
         _process = Process.Start(start)!;
         _process.StandardInput.Close();
         Running.TryAdd(this, 0);
@@ -44,9 +52,20 @@ internal sealed class RunningCommand : IAsyncDisposable
 
     internal string Output { get { lock (_gate) { return _tail.ToString(); } } }
 
-    internal static RunningCommand Start(string directory, params string[] arguments) => new("dotnet", directory, arguments, traceOutput: true);
+    internal static RunningCommand Start(string directory, params string[] arguments) => StartFrom(null, directory, arguments);
 
-    internal static Task<string> RunAsync(string directory, params string[] arguments) => RunProgramAsync("dotnet", directory, arguments);
+    internal static RunningCommand StartFrom(string? dotnetRoot, string directory, params string[] arguments) =>
+        new("dotnet", directory, arguments, traceOutput: true, dotnetRoot);
+
+    internal static Task<string> RunAsync(string directory, params string[] arguments) => RunFromAsync(null, directory, arguments);
+
+    internal static async Task<string> RunFromAsync(string? dotnetRoot, string directory, params string[] arguments)
+    {
+        await using var command = new RunningCommand("dotnet", directory, arguments, dotnetRoot: dotnetRoot);
+        return await command.CompleteAsync();
+    }
+
+    internal static string HostPath(string root) => Path.Combine(root, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
 
     internal static async Task<string> RunProgramAsync(string program, string directory, params string[] arguments)
     {

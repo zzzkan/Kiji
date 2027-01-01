@@ -46,6 +46,10 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         fixture.Replace(project, "\"Microsoft.NET.Sdk\"", "\"Microsoft.NET.Sdk.Razor\"");
 
         fixture.Write("Site/dist/previous.json", "{}");
+        fixture.Write("Site/Runtime.razor", """
+            @page "/runtime/"
+            TieredPGO: @AppContext.GetData("System.Runtime.TieredPGO")
+            """);
         await fixture.DotnetAsync("publish", project, "-c", "Release");
         var (runtimeIdentifier, runtimePackage, images) = await fixture.ResolveRuntimePackageAsync(project);
         var buildDirectory = Path.Combine(fixture.Site, "bin", "Release", fixture.ConsumerFramework, runtimeIdentifier);
@@ -58,9 +62,7 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
         Assert.False(File.Exists(Path.Combine(buildDirectory, "dist", "previous.json")));
         Assert.False(File.Exists(Path.Combine(fixture.Site, "dist", "index.html")));
         Assert.False(File.Exists(Path.Combine(buildDirectory, "PackageSite.pdb")));
-        var runtimeConfig = Assert.Single(Directory.GetFiles(Path.Combine(fixture.Site, "obj"), "publish.runtimeconfig.json", SearchOption.AllDirectories));
-        var configProperties = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(runtimeConfig))!["runtimeOptions"]!["configProperties"]!;
-        Assert.False(configProperties["System.Runtime.TieredPGO"]!.GetValue<bool>());
+        Assert.Contains("TieredPGO: False", File.ReadAllText(Path.Combine(buildDirectory, "publish", "runtime", "index.html")), StringComparison.OrdinalIgnoreCase);
 
         if (images is not null)
         {
@@ -180,11 +182,16 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
 
         var first = PublishAsync("first");
         while (!File.Exists(Path.Combine(fixture.Site, "first-generated")) && !first.IsCompleted) { await Task.Delay(50); }
+        var firstRun = Directory.GetParent(Assert.Single(
+            Directory.GetFiles(Path.Combine(fixture.Site, "obj"), "publish.runtimeconfig.json", SearchOption.AllDirectories)))!;
+        var runs = firstRun.Parent!;
+        runs.CreateSubdirectory("stopped").LastWriteTime = DateTime.Now.AddDays(-2);
         var second = await PublishAsync("second");
         fixture.Write("Site/second-finished", "");
 
         AssertExplains(await first, "first", other: "second");
         AssertExplains(second, "second", other: "first");
+        Assert.Empty(runs.GetDirectories());
 
         async Task<string> PublishAsync(string run)
         {

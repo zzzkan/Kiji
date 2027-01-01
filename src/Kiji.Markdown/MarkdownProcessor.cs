@@ -155,15 +155,13 @@ internal sealed class MarkdownProcessor(
             if (current is LinkInline { IsImage: true, Url: { } imageUrl } && LocalImageUrl.IsLocalImage(imageUrl))
             {
                 imageUrls.Add(imageUrl);
-                continue;
             }
-
-            if (current is LinkInline link && (link.GetDynamicUrl?.Invoke() ?? link.Url) is { } url)
+            else if (current is LinkInline link && (link.GetDynamicUrl?.Invoke() ?? link.Url) is { } url)
             {
                 otherUrls.Add(url);
             }
 
-            if (current is ContainerInline childContainer)
+            if (current is ContainerInline childContainer and not LinkInline { IsImage: true })
             {
                 CollectUrls(childContainer, imageUrls, otherUrls);
             }

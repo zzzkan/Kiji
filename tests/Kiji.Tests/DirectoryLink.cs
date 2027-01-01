@@ -3,14 +3,27 @@ using Xunit;
 
 namespace Kiji.Tests;
 
-internal static class TestLinks
+// On Windows, deleting a tree that holds a junction throws, so each test deletes its link first.
+internal sealed class DirectoryLink : IDisposable
 {
-    internal static async Task CreateDirectoryLinkAsync(string path, string target)
+    private readonly string _path;
+
+    private DirectoryLink(string path)
+    {
+        _path = path;
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_path)) { Directory.Delete(_path); }
+    }
+
+    internal static async Task<DirectoryLink> CreateAsync(string path, string target)
     {
         if (!OperatingSystem.IsWindows())
         {
             Directory.CreateSymbolicLink(path, target);
-            return;
+            return new DirectoryLink(path);
         }
 
         using var command = Process.Start(new ProcessStartInfo("cmd.exe")
@@ -22,5 +35,6 @@ internal static class TestLinks
         await command.StandardOutput.ReadToEndAsync();
         await command.WaitForExitAsync();
         Assert.Equal(0, command.ExitCode);
+        return new DirectoryLink(path);
     }
 }

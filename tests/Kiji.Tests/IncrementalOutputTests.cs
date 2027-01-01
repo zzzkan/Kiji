@@ -113,7 +113,7 @@ public sealed class IncrementalOutputTests : IncrementalTestSite
     [InlineData(false)]
     public async Task OutputLinks_AreRemovedWithoutTouchingWhatTheyPointTo(bool directoryLink)
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
+        Assert.SkipWhen(OperatingSystem.IsWindows() && !directoryLink, "Creating symbolic links requires privileges on Windows.");
         var root = CreateSiteRoot("output-link");
         await BuildAsync(root);
         var outside = Path.Combine(_testDir, "outside");
@@ -125,8 +125,8 @@ public sealed class IncrementalOutputTests : IncrementalTestSite
         await File.WriteAllTextAsync(photo, "keep");
         await File.WriteAllTextAsync(nested, "keep");
         var link = Path.Combine(root, "dist", "linked");
-        if (directoryLink) { Directory.CreateSymbolicLink(link, outside); }
-        else { File.CreateSymbolicLink(link, photo); }
+        using var createdLink = directoryLink ? await DirectoryLink.CreateAsync(link, outside) : null;
+        if (createdLink is null) { File.CreateSymbolicLink(link, photo); }
 
         await BuildAsync(root);
 
@@ -156,8 +156,8 @@ public sealed class IncrementalOutputTests : IncrementalTestSite
         var target = Path.Combine(outside, "target");
         Directory.Move(link, target);
         foreach (var file in Directory.GetFiles(outside, "*", SearchOption.AllDirectories)) { await File.WriteAllTextAsync(file, "keep"); }
-        if (File.Exists(target)) { File.CreateSymbolicLink(link, target); }
-        else { await TestLinks.CreateDirectoryLinkAsync(link, target); }
+        using var directoryLink = Directory.Exists(target) ? await DirectoryLink.CreateAsync(link, target) : null;
+        if (directoryLink is null) { File.CreateSymbolicLink(link, target); }
         await File.WriteAllTextAsync(Path.Combine(distDir, "stray.txt"), "not produced");
         if (cleaned) { Directory.Delete(Path.Combine(root, ".kiji"), recursive: true); }
         await WritePostAsync(root, "changing", "Changing Post", "Edited body.");
@@ -193,7 +193,7 @@ public sealed class IncrementalOutputTests : IncrementalTestSite
     {
         var root = CreateSiteRoot("linked-site");
         var link = Path.Combine(_testDir, "site-link");
-        await TestLinks.CreateDirectoryLinkAsync(link, root);
+        using var siteLink = await DirectoryLink.CreateAsync(link, root);
         await BuildAsync(link);
         await WritePostAsync(root, "changing", "Changing Post", "Edited body.");
 

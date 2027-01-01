@@ -46,6 +46,7 @@ internal sealed class SiteExecutionPaths
             DerivedOutputsPath = metadata.DerivedOutputsPath is null ? null : ResolveAgainstRoot(metadata.DerivedOutputsPath),
             ServiceWorkerAssetsManifest = metadata.ServiceWorkerAssetsManifest,
             ServiceWorkerPath = metadata.ServiceWorkerPath,
+            RuntimeConfigPath = metadata.RuntimeConfigPath,
             ImageCacheDirectory = Path.Combine(ResolveCachePath(), "images"),
             ImageWorkDirectory = Path.Combine(ResolveCachePath(), "work"),
             AssetManifestPath = FindAssetManifest("staticwebassets.publish.runtime.json"),

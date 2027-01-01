@@ -11,10 +11,10 @@ internal static class TestSiteFactory
             values.Select(static pair => new KeyValuePair<string, string?>(pair.Name, pair.Value))).Build();
 
     internal static HostApplicationBuilder CreateSite(string root, string staticDirectory, string? outputPath = "dist",
-        string? derivedOutputsPath = null, IConfiguration? hostConfiguration = null)
+        string? derivedOutputsPath = null, IConfiguration? hostConfiguration = null, string? runtimeConfigPath = null)
     {
         var builder = CreateBuilder(new SiteExecutionPaths(root, Path.Combine(root, "obj", "site")),
-            new SiteRuntimeMetadata(OutputPath: outputPath, DerivedOutputsPath: derivedOutputsPath), hostConfiguration);
+            new SiteRuntimeMetadata(OutputPath: outputPath, DerivedOutputsPath: derivedOutputsPath, RuntimeConfigPath: runtimeConfigPath), hostConfiguration);
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfo());
         TestSiteAssets.Bind(builder.GetSitePaths(), staticDirectory);
         return builder;

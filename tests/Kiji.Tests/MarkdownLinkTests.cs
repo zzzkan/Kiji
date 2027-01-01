@@ -16,6 +16,9 @@ public sealed class MarkdownLinkTests : IncrementalTestSite
     [InlineData("[Paper](missing.pdf#page=2)", "missing.pdf#page=2")]
     [InlineData("[Paper][1]\n\n[1]: paper.pdf", "paper.pdf")]
     [InlineData("[![Red](images/red.png)](images/red.png)", "images/red.png")]
+    [InlineData("[![Red](images/red.png)](missing.pdf)", "missing.pdf")]
+    [InlineData("[![Logo](https://example.org/logo.svg)](missing.pdf)", "missing.pdf")]
+    [InlineData("![Manual [PDF](/manual.pdf)](missing.svg)", "missing.svg")]
     [InlineData("[Post](stable.md)", "stable.md")]
     [InlineData("[Post](../stable/index.md)", "../stable/index.md")]
     [InlineData("[Styles](../../App.css)", "../../App.css")]
@@ -81,6 +84,26 @@ public sealed class MarkdownLinkTests : IncrementalTestSite
         await BuildAsync(root, onRender: () => renders++);
         Assert.Equal(0, renders);
         Assert.Equal([4, 5, 6], await File.ReadAllBytesAsync(Path.Combine(root, "dist", "paper.pdf")));
+    }
+
+    [Theory]
+    [InlineData("![Manual [PDF](ghost.pdf)](https://example.org/logo.svg)")]
+    [InlineData("![Manual [PDF](ghost.pdf)][logo]\n\n[logo]: https://example.org/logo.svg")]
+    [InlineData("![Manual ![PDF](ghost.png)](https://example.org/logo.svg)")]
+    [InlineData("![Manual ![PDF](ghost.svg)](https://example.org/logo.svg)")]
+    [InlineData("![Manual *see [PDF](ghost.pdf)*](../../logo.svg)")]
+    [InlineData("![Manual [PDF](ghost.pdf)](red.png)")]
+    public async Task UrlsInAnImageDescription_AreNotChecked(string body)
+    {
+        var root = CreateSiteRoot("site");
+        await File.WriteAllTextAsync(Path.Combine(root, "static", "logo.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+        TestImages.WritePng(Path.Combine(root, "content", "red.png"), 8, 8, SkiaSharp.SKColors.Red);
+        await WritePostAsync(root, "changing", "Changing Post", body);
+
+        await BuildAsync(root);
+
+        var html = await File.ReadAllTextAsync(Path.Combine(root, "dist", "md", "changing", "index.html"));
+        Assert.DoesNotContain("=\"ghost", html, StringComparison.Ordinal);
     }
 
     [Fact]

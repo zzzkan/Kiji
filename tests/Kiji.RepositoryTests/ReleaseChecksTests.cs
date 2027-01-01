@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
@@ -10,15 +11,15 @@ namespace Kiji.RepositoryTests;
 
 public sealed partial class ReleaseChecksTests : IDisposable
 {
-    private const string Passed = "10:00 push completed success";
+    private const string Passed = "10/1 10:00 push completed success";
 
     private readonly BuildWorkspace workspace = new(Directory.CreateTempSubdirectory("kiji-release-checks-").FullName);
 
     [Theory]
     [InlineData("v1.0.0", Passed)]
     [InlineData("v1.0.0-rc.1", Passed)]
-    [InlineData("v1.0.0", "10:00 push completed failure", "11:00 push completed success")]
-    [InlineData("v1.0.0", "11:00 workflow_dispatch completed success", "10:00 push completed failure")]
+    [InlineData("v1.0.0", "10/1 10:00 push completed failure", "11/1 11:00 push completed success")]
+    [InlineData("v1.0.0", "11/1 11:00 workflow_dispatch completed success", "10/1 10:00 push completed failure")]
     public void TagOnACommitOfMainThatPassedCiIsAccepted(string tag, params string[] runs)
     {
         CommitTwice();
@@ -62,12 +63,13 @@ public sealed partial class ReleaseChecksTests : IDisposable
 
     [Theory]
     [InlineData("CI has not run for")]
-    [InlineData("CI has not run for", "10:00 pull_request completed success")]
-    [InlineData("is queued", "10:00 push queued")]
-    [InlineData("is in_progress", "10:00 push in_progress")]
-    [InlineData("is completed cancelled", "10:00 push completed cancelled")]
-    [InlineData("is completed failure", "10:00 push completed failure")]
-    [InlineData("is completed failure", "11:00 push completed failure", "10:00 push completed success")]
+    [InlineData("CI has not run for", "10/1 10:00 pull_request completed success")]
+    [InlineData("is queued", "10/1 10:00 push queued")]
+    [InlineData("is in_progress", "10/1 10:00 push in_progress")]
+    [InlineData("is completed cancelled", "10/1 10:00 push completed cancelled")]
+    [InlineData("is completed failure", "10/1 10:00 push completed failure")]
+    [InlineData("is completed failure", "11/1 11:00 push completed failure", "10/1 10:00 push completed success")]
+    [InlineData("is completed failure", "11/1 11:00 push completed failure", "10/2 12:00 push completed success")]
     public void TagWithoutPassingCiIsRefused(string reason, params string[] runs)
     {
         CommitTwice();
@@ -243,14 +245,16 @@ public sealed partial class ReleaseChecksTests : IDisposable
         private object Run(string description, int index)
         {
             var words = description.Split(' ');
+            var attempt = words[0].Split('/');
             return new
             {
                 head_sha = commit,
-                run_started_at = $"2026-01-01T{words[0]}:00Z",
-                run_attempt = 1,
-                @event = words[1],
-                status = words[2],
-                conclusion = words.ElementAtOrDefault(3),
+                run_number = int.Parse(attempt[0], CultureInfo.InvariantCulture),
+                run_attempt = int.Parse(attempt[1], CultureInfo.InvariantCulture),
+                run_started_at = $"2026-01-01T{words[1]}:00Z",
+                @event = words[2],
+                status = words[3],
+                conclusion = words.ElementAtOrDefault(4),
                 html_url = $"https://github.com/zzzkan/kiji/actions/runs/{index}",
             };
         }

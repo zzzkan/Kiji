@@ -29,7 +29,7 @@ $response = Invoke-RestMethod "$api/repos/zzzkan/kiji/actions/workflows/ci.yml/r
 # A pull_request run tests a merge commit that GitHub makes, not its head_sha.
 $run = $response.workflow_runs |
     Where-Object event -CIn 'push', 'workflow_dispatch' |
-    Sort-Object run_started_at -Descending |
+    Sort-Object run_number -Descending |
     Select-Object -First 1
 if ($null -eq $run) { throw "CI has not run for $commit." }
 if ($run.status -cne 'completed' -or $run.conclusion -cne 'success') {

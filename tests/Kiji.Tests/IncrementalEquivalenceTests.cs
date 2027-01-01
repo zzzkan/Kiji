@@ -217,7 +217,7 @@ public sealed class IncrementalEquivalenceTests : IDisposable
 
     private sealed class EditableSite
     {
-        internal const string RuntimeSetting = "Equivalence.Setting";
+        internal const string RuntimeSetting = "Kiji.Banner";
 
         private readonly Random _random;
         private readonly Dictionary<string, (string Title, string Body)> _posts = new(StringComparer.Ordinal);

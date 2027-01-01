@@ -32,6 +32,7 @@ internal sealed class SiteEngine(IServiceProvider services, SiteExecutionPaths p
     private readonly PublishJitProfile? _jitProfile = services.GetService<PublishJitProfile>();
     private readonly ComponentRenderer _renderer = new(services);
     private readonly SiteSnapshotFactory _snapshots = new(services, siteOptions);
+    private readonly PublishedFiles _publishedFiles = new(runtime.Dependencies);
     private AssetResources _assetResources = AssetResources.Empty;
 
     internal SiteInfo SiteInfo => ServiceProvider.GetRequiredService<SiteInfo>();
@@ -79,6 +80,8 @@ internal sealed class SiteEngine(IServiceProvider services, SiteExecutionPaths p
 
         var reservedPaths = ReservePageAndStaticFilePaths(options, snapshot, assets);
         var artifactPaths = ReserveArtifactPaths(options, reservedPaths);
+        _publishedFiles.Replace(reservedPaths.Keys.Select(path =>
+            Path.GetRelativePath(options.OutputDirectory, path).Replace(Path.DirectorySeparatorChar, '/')));
         phases.Mark(BuildPhaseTimer.Snapshot);
 
         var site = SiteInfo;
@@ -245,6 +248,7 @@ internal sealed class SiteEngine(IServiceProvider services, SiteExecutionPaths p
         {
             RoutePath = request.RoutePath,
             Dependencies = dependencies,
+            PublishedFiles = _publishedFiles,
             CancellationToken = cancellationToken,
             SharedRenders = sharedRenders,
             Assets = _assetResources,

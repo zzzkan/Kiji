@@ -6,13 +6,33 @@ namespace Kiji.Markdown;
 
 internal static class MarkdownSourceReader
 {
+    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true);
+
+    private static readonly Encoding[] EncodingsWithByteOrderMark =
+    [
+        Utf8,
+        new UTF32Encoding(bigEndian: false, byteOrderMark: true, throwOnInvalidCharacters: true),
+        new UTF32Encoding(bigEndian: true, byteOrderMark: true, throwOnInvalidCharacters: true),
+        new UnicodeEncoding(bigEndian: false, byteOrderMark: true, throwOnInvalidBytes: true),
+        new UnicodeEncoding(bigEndian: true, byteOrderMark: true, throwOnInvalidBytes: true),
+    ];
+
     internal static MarkdownSource<TFrontMatter> Read<TFrontMatter>(
         FileInfo file,
         IDeserializer deserializer)
     {
         var bytes = File.ReadAllBytes(file.FullName);
         var contentHash = BuildFingerprint.HashBytes(bytes);
-        var content = DecodeText(bytes);
+        string content;
+        try
+        {
+            content = DecodeText(bytes);
+        }
+        catch (DecoderFallbackException exception)
+        {
+            throw new InvalidOperationException(
+                $"Markdown file '{file.FullName}' cannot be decoded. Save it as UTF-8. {exception.Message}", exception);
+        }
 
         (TFrontMatter FrontMatter, string Body) parsed;
         string frontMatterText;
@@ -36,12 +56,7 @@ internal static class MarkdownSourceReader
 
     internal static string DecodeText(byte[] bytes)
     {
-        if (bytes is [0xEF, 0xBB, 0xBF, ..]) { return Encoding.UTF8.GetString(bytes.AsSpan(3)); }
-        if (bytes is not ([0xFF, 0xFE, ..] or [0xFE, 0xFF, ..] or [0, 0, 0xFE, 0xFF, ..]))
-        {
-            return Encoding.UTF8.GetString(bytes);
-        }
-        using var reader = new StreamReader(new MemoryStream(bytes), detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
+        var encoding = Array.Find(EncodingsWithByteOrderMark, encoding => bytes.AsSpan().StartsWith(encoding.Preamble));
+        return encoding is null ? Utf8.GetString(bytes) : encoding.GetString(bytes.AsSpan(encoding.Preamble.Length));
     }
 }

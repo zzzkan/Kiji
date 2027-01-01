@@ -36,12 +36,21 @@ internal sealed class SitemapArtifact
         cancellationToken.ThrowIfCancellationRequested();
 
         var site = context.Site;
-        var excludedUrls = _excludedPaths
-            .Select(path => site.ResolveUrl(path).AbsoluteUri)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var pagesByPath = context.Pages.ToLookup(
+            page => site.GetComparablePath(page.RelativePath), StringComparer.OrdinalIgnoreCase);
+        var unmatchedPaths = _excludedPaths
+            .Where(path => !pagesByPath.Contains(site.GetComparablePath(path)))
+            .ToArray();
+        if (unmatchedPaths.Length > 0)
+        {
+            throw new InvalidOperationException(
+                $"The sitemap's excludedPaths match no generated page: {string.Join(", ", unmatchedPaths.Select(static path => $"'{path}'"))}. "
+                + "Write each path as it appears in the page URL, such as 'preview/'.");
+        }
+
         var pages = context.Pages
+            .Except(_excludedPaths.SelectMany(path => pagesByPath[site.GetComparablePath(path)]))
             .Select(page => (page.RelativePath, Url: site.ResolveUrl(page.RelativePath).AbsoluteUri))
-            .Where(page => !excludedUrls.Contains(page.Url))
             .OrderBy(static page => page.RelativePath, StringComparer.OrdinalIgnoreCase);
 
         using var xml = new ChunkedXmlOutput(output);

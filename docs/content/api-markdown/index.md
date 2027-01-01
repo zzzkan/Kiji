@@ -44,7 +44,7 @@ Parsing settings for all Markdown content. Configure them with
 | Property                           | Behavior                                                                                                                                               |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `MarkdownPipelineBuilder Pipeline` | Markdig builder. Defaults: GFM-style tables, task lists, autolinks and strikethrough; footnotes, GitHub heading IDs and generic attributes.            |
-| `DeserializerBuilder Yaml`         | YamlDotNet builder for front matter. Defaults: camelCase keys matched case-insensitively, errors on unknown keys, and UTC for dates without an offset. |
+| `DeserializerBuilder Yaml`         | YamlDotNet builder for front matter. Defaults: camelCase keys matched case-insensitively, errors on unknown and repeated keys and on `required` properties without a value, and UTC for dates without an offset. |
 
 ## `MarkdownContent<TFrontMatter>`
 
@@ -54,7 +54,7 @@ One Markdown file in a collection.
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | `string Id`                                                                    | The collection ID: the path relative to the content directory, using `/`, such as `posts/hello.md`. Not a URL.  |
 | `TFrontMatter FrontMatter`                                                     | The parsed front matter.                                                                                        |
-| `ValueTask<string> RenderAsync(CancellationToken cancellationToken = default)` | Renders the body to HTML. Call it while rendering a page, so Kiji can track the files and images the page uses. A body with local images fails in a projection or a factory. |
+| `ValueTask<string> RenderAsync(CancellationToken cancellationToken = default)` | Renders the body to HTML. Call it while rendering a page, so Kiji can track the files and images the page uses. A body with local images fails in a projection or a factory. Publishing [checks relative links to files](../markdown/#links-and-deployment-paths) only while rendering a page. |
 
 ## `MarkdownBody<TFrontMatter>`
 

@@ -27,20 +27,39 @@ internal sealed class MarkdownProcessor(
         var document = global::Markdig.Markdown.Parse(markdownBody, _pipeline);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var imageInfoLookup = await MaterializeReferencedImagesAsync(filePath, document, cancellationToken);
+        var imageUrls = new HashSet<string>(StringComparer.Ordinal);
+        var otherUrls = new HashSet<string>(StringComparer.Ordinal);
+        CollectUrls(document, imageUrls, otherUrls);
+        RejectUnpublishedFiles(filePath, otherUrls);
+
+        var imageInfoLookup = await MaterializeReferencedImagesAsync(filePath, imageUrls, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
 
         return Render(document, new ResponsiveImageContext(imageInfoLookup, _basePath));
     }
 
+    private void RejectUnpublishedFiles(string filePath, HashSet<string> urls)
+    {
+        if (PageRenderContext.Current is not { PublishedFiles: { } publishedFiles, Dependencies: { } dependencies } page) { return; }
+
+        foreach (var url in urls)
+        {
+            if (RelativeFileLink.FindTarget(url, page.RoutePath, site.BaseUrl) is { } target && !publishedFiles.Contains(target, dependencies))
+            {
+                throw new InvalidOperationException(
+                    $"'{url}' in Markdown file '{filePath}' leads to '/{target}' from page '{page.RoutePath}', but the site publishes no such file. "
+                    + $"Of the files in a content directory, Kiji publishes only images in these formats: {string.Join(", ", LocalImageUrl.ImageExtensions)}. "
+                    + "Link to a page by its URL, not its .md file, and put other files in wwwroot.");
+            }
+        }
+    }
+
     private async Task<IReadOnlyDictionary<string, ProcessedImageInfo>> MaterializeReferencedImagesAsync(
         string filePath,
-        MarkdownDocument document,
+        HashSet<string> imageUrls,
         CancellationToken cancellationToken)
     {
         var imageInfoLookup = new Dictionary<string, ProcessedImageInfo>(StringComparer.Ordinal);
-        var imageUrls = new HashSet<string>(StringComparer.Ordinal);
-        CollectLocalImageUrls(document, imageUrls);
         if (imageUrls.Count == 0)
         {
             return imageInfoLookup;
@@ -112,36 +131,39 @@ internal sealed class MarkdownProcessor(
         return builder.Build();
     }
 
-    private static void CollectLocalImageUrls(Block block, HashSet<string> urls)
+    private static void CollectUrls(Block block, HashSet<string> imageUrls, HashSet<string> otherUrls)
     {
         switch (block)
         {
             case LeafBlock { Inline: not null } leafBlock:
-                CollectLocalImageUrls(leafBlock.Inline, urls);
+                CollectUrls(leafBlock.Inline, imageUrls, otherUrls);
                 break;
 
             case ContainerBlock containerBlock:
                 foreach (var child in containerBlock)
                 {
-                    CollectLocalImageUrls(child, urls);
+                    CollectUrls(child, imageUrls, otherUrls);
                 }
                 break;
         }
     }
 
-    private static void CollectLocalImageUrls(ContainerInline container, HashSet<string> urls)
+    private static void CollectUrls(ContainerInline container, HashSet<string> imageUrls, HashSet<string> otherUrls)
     {
         for (var current = container.FirstChild; current is not null; current = current.NextSibling)
         {
-            switch (current)
+            if (current is LinkInline { IsImage: true, Url: { } imageUrl } && LocalImageUrl.IsLocalImage(imageUrl))
             {
-                case LinkInline { IsImage: true, Url: not null } linkInline when LocalImageUrl.IsLocalImage(linkInline.Url):
-                    urls.Add(linkInline.Url);
-                    break;
+                imageUrls.Add(imageUrl);
+            }
+            else if (current is LinkInline link && (link.GetDynamicUrl?.Invoke() ?? link.Url) is { } url)
+            {
+                otherUrls.Add(url);
+            }
 
-                case ContainerInline childContainer:
-                    CollectLocalImageUrls(childContainer, urls);
-                    break;
+            if (current is ContainerInline childContainer and not LinkInline { IsImage: true })
+            {
+                CollectUrls(childContainer, imageUrls, otherUrls);
             }
         }
     }

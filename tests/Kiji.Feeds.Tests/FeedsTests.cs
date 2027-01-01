@@ -168,7 +168,9 @@ public sealed class FeedsTests
     [Theory]
     [InlineData("posts/日本語/", "posts/%E6%97%A5%E6%9C%AC%E8%AA%9E/")]
     [InlineData("posts/my%20post/?utm=rss#top", "posts/my post/")]
-    [InlineData("Posts/Hello/", "posts/hello/")]
+    [InlineData("posts/%e6%97%a5/", "posts/%E6%97%A5/")]
+    [InlineData("posts/Q&A/", "posts/Q%26A/")]
+    [InlineData("posts/./hello/", "posts/hello/")]
     public async Task WriteAsync_LinksToGeneratedPage_InAnySpelling(string itemPath, string pagePath)
     {
         var artifact = CreateArtifact([new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, itemPath)]);
@@ -181,6 +183,7 @@ public sealed class FeedsTests
     [Theory]
     [InlineData("posts/helo/")]
     [InlineData("posts/hello")]
+    [InlineData("Posts/Hello/")]
     public async Task WriteAsync_RejectsItemWithoutGeneratedPage(string itemPath)
     {
         var artifact = CreateArtifact([new FeedItem("Post", "Description", DateTimeOffset.UnixEpoch, itemPath)]);

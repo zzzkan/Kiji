@@ -123,6 +123,58 @@ public sealed class MarkdownFrontMatterParserTests
         Assert.Contains("created_at", error.Message);
     }
 
+    [Theory]
+    [InlineData("title: First\ntitle: Second")]
+    [InlineData("title: First\nTitle: Second")]
+    public void Parse_RepeatedKey_Fails(string yaml)
+    {
+        var error = Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<FrontMatter>($"---\n{yaml}\n---\nBody"));
+        Assert.Contains("title", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Parse_KeysThatRepeatOnlyInSeparateMappings_AreAccepted()
+    {
+        var (items, _) = Parse<Dictionary<string, FrontMatter>>("---\npost:\n  title: First\nPost:\n  title: Second\n---\nBody");
+        Assert.Equal(["First", "Second"], items.Values.Select(static item => item.Title));
+    }
+
+    [Theory]
+    [InlineData("Body")]
+    [InlineData("---\ndate: 2026-01-02\n---\nBody")]
+    [InlineData("---\nsummary:\ndate: 2026-01-02\n---\nBody")]
+    [InlineData("---\nsummary: ~\ndate: 2026-01-02\n---\nBody")]
+    [InlineData("---\nsummary: Text\n---\nBody")]
+    [InlineData("---\nsummary: Text\ndate:\n---\nBody")]
+    public void Parse_RequiredPropertyWithoutValue_Fails(string markdown)
+    {
+        Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<RequiredFrontMatter>(markdown));
+    }
+
+    [Theory]
+    [InlineData("updated:\nnote:")]
+    [InlineData("updated: ~\nnote: ~")]
+    public void Parse_RequiredNullableProperty_AcceptsAnEmptyValue(string yaml)
+    {
+        var (frontMatter, _) = Parse<RequiredNullableFrontMatter>($"---\n{yaml}\n---\nBody");
+        Assert.Null(frontMatter.Updated);
+        Assert.Null(frontMatter.Note);
+    }
+
+    private sealed class RequiredFrontMatter
+    {
+        public required string Summary { get; init; }
+
+        public required DateTimeOffset Date { get; init; }
+    }
+
+    private sealed class RequiredNullableFrontMatter
+    {
+        public required DateTimeOffset? Updated { get; init; }
+
+        public required string? Note { get; init; }
+    }
+
     [Fact]
     public void Parse_DatesWithoutOffsetsAreUtc()
     {

@@ -506,7 +506,7 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     [Fact]
     public Task RuntimeConfigTemplate_KeepsItsRuntimeSelection() => fixture.ScenarioAsync(async () =>
     {
-        fixture.Write("Portable/runtimeconfig.template.json", """{ "rollForwardOnNoCandidateFx": 1 }""");
+        fixture.Write("Portable/runtimeconfig.template.json", """{ /* "} */ "configProperties": { "Site.Mode": "[{\"" }, "rollForwardOnNoCandidateFx": 1 }""");
         Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
         await using (var server = RunningCommand.Start(fixture.WorkPath("."),
             "run", "--project", "Portable/Portable.csproj", "-c", "Release", "--no-build", "--", "--urls", "http://127.0.0.1:0"))
@@ -532,6 +532,7 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
             const string project = "Portable/Portable.csproj";
             fixture.Replace(project, "<PropertyGroup>", "<PropertyGroup><TargetFramework>net10.0</TargetFramework>");
             fixture.Replace("Portable/Article.razor", "<small>", "<p>net@(Environment.Version.ToString(2))</p><small>");
+            fixture.Write("Portable/runtimeconfig.template.json", """{ "configProperties": { "Site.Mode": "rollForward", "rollForward": "nested", "applyPatches": true } }""");
             Assert.Equal(2, Rendered(await PublishPortableAsync("Portable")));
             Assert.Contains(">net10.0<", ReadPortable("Portable", "first/index.html"), StringComparison.Ordinal);
 

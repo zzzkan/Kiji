@@ -33,7 +33,7 @@ internal sealed class DevServer(SiteEngine app, ResolvedSitePaths options, DevSe
     private bool _disposed;
     private Task _refreshTask = Task.CompletedTask;
     private CancellationTokenSource? _serverStopping;
-    private readonly string _imageOutput = Path.Combine(options.OutputDirectory, "_images");
+    private readonly string _imageOutput = options.ImagesDirectory;
     private readonly HashSet<string> _retiredImages = new(StringComparer.Ordinal);
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("ApiDesign", "RS0030", Justification = "The dev server's watch-style status lines go to the console, as dotnet watch's own do.")]

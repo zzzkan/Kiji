@@ -11,6 +11,7 @@ internal sealed class OutputTree
 {
     private const string Marker = ".kiji-output";
     private readonly BuildManifest? _previous;
+    private readonly string _imagesDirectory;
     private readonly string? _derivedOutputsPath;
     private readonly ILogger _logger;
 
@@ -20,6 +21,7 @@ internal sealed class OutputTree
         Identity = HashIdentity(Path.GetFullPath(paths.OutputDirectory));
         Created = !Directory.Exists(Root);
         _previous = !Created && previous?.OutputDirectoryHash == Identity ? previous : null;
+        _imagesDirectory = PathContainment.Normalize(paths.ImagesDirectory);
         _derivedOutputsPath = paths.DerivedOutputsPath;
         _logger = logger;
     }
@@ -34,6 +36,7 @@ internal sealed class OutputTree
     {
         var tree = new OutputTree(paths, previous, logger);
         tree.Claim(planned.Keys);
+        if (!tree.Created) { tree.RefuseLinksWhereSiteWrites(planned.Keys); }
         if (previous is null) { return tree; }
         if (!tree.Created)
         {
@@ -106,6 +109,29 @@ internal sealed class OutputTree
         return expected.Count == 0 && derived.Paths.Count == 0
             && _previous.Pages.SelectMany(page => page.AdditionalOutputs).All(image =>
                 BuildFingerprint.HashFile(Path.Combine(Root, image.RelativePath)) == image.Hash);
+    }
+
+    private void RefuseLinksWhereSiteWrites(IEnumerable<string> plannedPaths)
+    {
+        var verified = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in plannedPaths.Append(_imagesDirectory))
+        {
+            var current = Root;
+            foreach (var segment in Relative(path).Split('/'))
+            {
+                current = Path.Combine(current, segment);
+                if (verified.Add(current)) { RefuseLink(new DirectoryInfo(current)); }
+            }
+        }
+
+        var images = new DirectoryInfo(_imagesDirectory);
+        if (!images.Exists) { return; }
+        foreach (var entry in images.EnumerateFileSystemInfos("*", SearchOption.AllDirectories)) { RefuseLink(entry); }
+
+        void RefuseLink(FileSystemInfo entry)
+        {
+            if (IsLink(entry)) { throw LinkWhereSiteWrites(Relative(entry.FullName)); }
+        }
     }
 
     private void RemoveBlockingOutputs(IReadOnlyDictionary<string, string> planned)
@@ -296,7 +322,7 @@ internal sealed class OutputTree
                         }
                         continue;
                     }
-                    if (derived.Paths.Contains(relativePath) && entry.LastWriteTimeUtc <= derived.Listed) { continue; }
+                    if (derived.Paths.Contains(relativePath) && !IsLink(entry) && entry.LastWriteTimeUtc <= derived.Listed) { continue; }
 
                     strays.Add((relativePath, entry));
                 }
@@ -329,7 +355,7 @@ internal sealed class OutputTree
 
     private InvalidOperationException LinkWhereSiteWrites(string relativePath)
     {
-        return new InvalidOperationException($"Output directory '{Root}' contains a link at '{relativePath}', where the site writes files. Replace the link with a directory.");
+        return new InvalidOperationException($"Output directory '{Root}' contains a link at '{relativePath}', where the site writes files. Remove the link and publish again.");
     }
 
     private bool MatchesOutputSpelling(string actualPath, string expectedPath)

@@ -11,6 +11,8 @@ internal sealed record ResolvedSitePaths
 
     public required string OutputDirectory { get; init; }
 
+    internal string ImagesDirectory => Path.Combine(OutputDirectory, "_images");
+
     public string? ImageCacheDirectory { get; init; }
 
     public required string ImageWorkDirectory { get; init; }

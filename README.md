@@ -41,8 +41,8 @@ dotnet new kiji-blog -o MyBlog
 cd MyBlog
 ```
 
-In `Program.cs`, edit the values in `SiteInfo` and keep the rest of the file, which
-registers the template's content and pages:
+In `Program.cs`, edit only the values in `SiteInfo`. The rest of the file registers the
+template's content and pages, so keep it:
 
 ```csharp
 //Program.cs

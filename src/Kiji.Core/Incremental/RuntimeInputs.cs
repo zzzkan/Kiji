@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Kiji.Paths;
 
 namespace Kiji.Incremental;
 
@@ -24,7 +25,7 @@ internal static class RuntimeInputs
         if (runtimeConfigPath is null) { return []; }
         using var document = JsonDocument.Parse(File.ReadAllBytes(runtimeConfigPath));
         return [.. document.RootElement.GetProperty("runtimeOptions").GetProperty("configProperties").EnumerateObject()
-            .Where(static setting => !setting.Name.StartsWith("Kiji.", StringComparison.Ordinal))
+            .Where(static setting => !SiteRuntimeMetadata.CheckoutSpecificSettings.Contains(setting.Name, StringComparer.Ordinal))
             .Select(static setting => setting.ToString())
             .Order(StringComparer.Ordinal)];
     }

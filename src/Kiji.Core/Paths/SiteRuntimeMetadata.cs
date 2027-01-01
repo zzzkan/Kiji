@@ -4,6 +4,9 @@ internal sealed record SiteRuntimeMetadata(
     string? ProjectDirectory = null, string? OutputPath = null, string? JitProfileDirectory = null, string? DerivedOutputsPath = null,
     string? ServiceWorkerAssetsManifest = null, string? ServiceWorkerPath = null, string? RuntimeConfigPath = null)
 {
+    internal static readonly string[] CheckoutSpecificSettings =
+        ["Kiji.ProjectDirectory", "Kiji.OutputPath", "Kiji.JitProfileDirectory", "Kiji.DerivedOutputsPath", "Kiji.RuntimeConfigPath", "Kiji.WatchProviderKey"];
+
     internal static SiteRuntimeMetadata Read(Func<string, object?> read)
     {
         return new(

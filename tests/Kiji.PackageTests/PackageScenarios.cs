@@ -517,6 +517,13 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
 
         fixture.Write("Portable/selection.json", """{ "applyPatches": true }""");
         await PublishPortableAsync("Portable", "-p:UserRuntimeConfig=selection.json");
+        fixture.Write("Portable/selection.json", $$"""
+            { "frameworks": [
+              { "name": "Microsoft.NETCore.App", "version": "{{fixture.ConsumerFramework["net".Length..]}}.0", "rollForwardOnNoCandidateFx": 1 },
+              { "name": "Microsoft.AspNetCore.App", "version": "{{fixture.ConsumerFramework["net".Length..]}}.0" }
+            ] }
+            """);
+        await PublishPortableAsync("Portable", "-p:UserRuntimeConfig=selection.json");
 
         fixture.Write("Portable/runtimeconfig.template.json", """{ "rollForward": "Disable" }""");
         var exactVersion = await Assert.ThrowsAsync<InvalidOperationException>(() => PublishPortableAsync("Portable"));

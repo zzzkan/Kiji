@@ -150,8 +150,9 @@ version that the site targets, add this to the project's `<PropertyGroup>`:
 <RollForward>Minor</RollForward>
 ```
 
-If `runtimeconfig.template.json` sets `rollForward`, `rollForwardOnNoCandidateFx`, or
-`applyPatches`, Kiji uses that setting instead of its default.
+If `runtimeconfig.template.json` sets `rollForward`, `rollForwardOnNoCandidateFx`,
+`applyPatches`, or `frameworks` at its top level, Kiji uses that setting instead of its
+default.
 
 ### Can I use Razor class libraries?
 

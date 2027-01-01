@@ -41,8 +41,10 @@ jobs:
               per_page: 100,
             });
             const newest = data.workflow_runs.find(other => other.head_repository?.id === run.head_repository?.id);
-            if (newest?.id !== run.id) {
-              core.info('Not rerunning: the branch has a newer run.');
+            // The rerun API acts on the run's latest attempt, which may not be the one this event describes.
+            if (newest?.id !== run.id || newest.run_attempt !== run.run_attempt ||
+                newest.status !== 'completed' || newest.conclusion !== 'failure') {
+              core.info('Not rerunning: the branch has a newer run or attempt.');
               return;
             }
 

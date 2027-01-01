@@ -31,6 +31,7 @@ Building needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10
 the repository root:
 
 ```powershell
+dotnet tool restore
 dotnet build -c Release
 dotnet test -c Release
 ```

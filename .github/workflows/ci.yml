@@ -37,6 +37,9 @@ jobs:
       - name: Build
         run: dotnet build -c Release
 
+      - name: Restore tools
+        run: dotnet tool restore
+
       - name: Repository checks
         working-directory: tests/Kiji.RepositoryTests
         run: dotnet test -c Release --no-build

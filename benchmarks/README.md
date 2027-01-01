@@ -53,7 +53,9 @@ performance gate.
 - File systems differ far more than Kiji's own time: compare processor time on a memory file
   system and repeat on a disk for writes.
 - By hand, time the command `KijiGenerateSite` runs:
-  `dotnet exec --runtimeconfig obj/Release/net10.0/<rid>/kiji/publish.runtimeconfig.json bin/Release/net10.0/<rid>/<Site>.dll`.
+  `dotnet exec --runtimeconfig publish.runtimeconfig.json bin/Release/net10.0/<rid>/<Site>.dll`.
+  A publish deletes its `obj/Release/net10.0/<rid>/kiji/runs/<run>/publish.runtimeconfig.json`
+  when it ends, so copy the file from the site's `Program.cs`, as `Measure-ColdPublish.ps1` does.
 
 ## Reporting a number
 

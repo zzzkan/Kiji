@@ -16,6 +16,11 @@ using Kiji;
 using Kiji.SyntheticSite;
 using Microsoft.Extensions.Hosting;
 
+if (!File.Exists("publish.runtimeconfig.json"))
+{
+    var directory = AppContext.GetData("Kiji.FailurePath") ?? AppContext.GetData("Kiji.JitProfileDirectory");
+    File.Copy(Path.Combine(Path.GetDirectoryName((string)directory!)!, "publish.runtimeconfig.json"), "publish.runtimeconfig.json");
+}
 var builder = StaticSite.CreateBuilder(args);
 SyntheticSiteDefinition.Configure(builder);
 await builder.Build().RunAsync();
@@ -29,6 +34,7 @@ $project = @'
     <AssemblyName>Kiji.SyntheticSite</AssemblyName>
     <RootNamespace>Kiji.SyntheticSite</RootNamespace>
     <UseCurrentRuntimeIdentifier>true</UseCurrentRuntimeIdentifier>
+    <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
     <InvariantTimezone>true</InvariantTimezone>
     <DefaultItemExcludes>$(DefaultItemExcludes);contents/**</DefaultItemExcludes>
@@ -110,7 +116,7 @@ function Get-BuildDirectory([string] $site, [string] $kind) {
 function Get-KijiDirectory([string] $site) { Join-Path (Get-BuildDirectory $site 'obj') 'kiji' }
 
 function Get-Output([string] $site) {
-    $config = Get-Content -Raw -LiteralPath (Join-Path (Get-KijiDirectory $site) 'publish.runtimeconfig.json') | ConvertFrom-Json
+    $config = Get-Content -Raw -LiteralPath (Join-Path $site 'publish.runtimeconfig.json') | ConvertFrom-Json
     $config.runtimeOptions.configProperties.'Kiji.OutputPath'
 }
 
@@ -137,7 +143,7 @@ function Get-Phases([string[]] $lines) {
 
 function Invoke-Generation([string] $site, [string] $hook) {
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new('dotnet')
-    foreach ($argument in @('exec', '--runtimeconfig', (Join-Path (Get-KijiDirectory $site) 'publish.runtimeconfig.json'), (Join-Path (Get-BuildDirectory $site 'bin') 'Kiji.SyntheticSite.dll'))) {
+    foreach ($argument in @('exec', '--runtimeconfig', (Join-Path $site 'publish.runtimeconfig.json'), (Join-Path (Get-BuildDirectory $site 'bin') 'Kiji.SyntheticSite.dll'))) {
         $startInfo.ArgumentList.Add($argument)
     }
     $startInfo.WorkingDirectory = $site

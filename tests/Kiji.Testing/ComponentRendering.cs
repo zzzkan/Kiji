@@ -6,12 +6,13 @@ namespace Kiji.Testing;
 
 internal static class ComponentRendering
 {
-    internal static ServiceProvider CreateServices()
+    internal static ServiceProvider CreateServices(Action<IServiceCollection>? configure = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(new SiteInfo { Name = "Components", BaseUrl = new Uri("https://example.test/") });
         ComponentRenderer.AddComponentRenderingServices(services);
+        configure?.Invoke(services);
         return services.BuildServiceProvider(validateScopes: true);
     }
 

@@ -43,7 +43,10 @@
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(RollForward)' == ''">
     <PropertyGroup>
       <_KijiRuntimeConfigTemplate Condition="Exists('$(UserRuntimeConfig)')">$([System.IO.File]::ReadAllText($([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(UserRuntimeConfig)'))))</_KijiRuntimeConfigTemplate>
-      <_KijiTopLevelRuntimeSelection><![CDATA[(?s)\A(?>//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|[^][{}"/]|(?<depth>[[{])|(?<-depth>[]}]))*?(?<-depth>)(?(depth)(?!))"(?:rollForward|rollForwardOnNoCandidateFx|applyPatches|frameworks?)"\s*:]]></_KijiTopLevelRuntimeSelection>
+      <_KijiTopLevelRuntimeSelection><![CDATA[(?xs)\A
+        (?> //[^\n]* | /\*.*?\*/ | (?<quote>["']) (?: \\. | (?!\k<quote>). )* \k<quote> | (?<depth>[[{]) | (?<-depth>[]}]) | [^][{}"'/] )*?
+        (?<-depth>)(?(depth)(?!))
+        (?<![\w$]) (?<quote>["']?) (?:rollForward|rollForwardOnNoCandidateFx|applyPatches|frameworks?) \k<quote> \s* :]]></_KijiTopLevelRuntimeSelection>
       <RollForward Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch($(_KijiRuntimeConfigTemplate), $(_KijiTopLevelRuntimeSelection)))">Major</RollForward>
     </PropertyGroup>
   </Target>

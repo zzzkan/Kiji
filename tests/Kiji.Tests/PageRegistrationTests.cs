@@ -5,6 +5,7 @@ using Kiji.Feeds;
 using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Sitemaps;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -186,6 +187,18 @@ public sealed class PageRegistrationTests
     }
 
     [Fact]
+    public async Task NotFound_RequiringAuthorization_FailsWithARemedyTheBuilderAccepts()
+    {
+        var builder = CreateBuilder();
+        builder.UseNotFoundPage<ProtectedNotFound>();
+        await using var site = builder.BuildSite();
+        var exception = Assert.Throws<InvalidOperationException>(() => site.CreateSnapshot());
+        Assert.Contains(typeof(ProtectedNotFound).FullName!, exception.Message, StringComparison.Ordinal);
+        Assert.Contains("UseNotFoundPage", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("AddPageParameters", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task NotFound_CannotOverwriteDirectoryRequiredByAnotherPage()
     {
         var builder = CreateBuilder();
@@ -325,6 +338,9 @@ public sealed class PageRegistrationTests
 
     [Route("/fixed/")]
     private sealed class Fixed : ComponentBase;
+
+    [Authorize]
+    private sealed class ProtectedNotFound : ComponentBase;
 
     private sealed class ChainedFrontMatter;
 

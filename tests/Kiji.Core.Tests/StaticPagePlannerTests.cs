@@ -95,6 +95,20 @@ public sealed class StaticPagePlannerTests
         Assert.Empty(StaticPagePlanner.PlanPages(PageDiscovery.FromType(typeof(AuthorizedPage)), parameters));
     }
 
+    [Fact]
+    public void PlanPages_FixedRouteThatParametersCannotExclude_FailsWithTheDirectiveToDelete()
+    {
+        var parameters = NoParameters();
+        parameters.Add("/members/{Value}/", []);
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => StaticPagePlanner.PlanPages(PageDiscovery.FromType(typeof(AuthorizedMixedRoutes)), parameters));
+
+        Assert.Contains("('/members/')", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("'@page' directive", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("AddPageParameters", exception.Message, StringComparison.Ordinal);
+    }
+
     private static Dictionary<string, List<IReadOnlyDictionary<string, object?>>> NoParameters() => [];
 
     private static InvalidOperationException PlanningError(Dictionary<string, List<IReadOnlyDictionary<string, object?>>> parameters)
@@ -117,6 +131,9 @@ public sealed class StaticPagePlannerTests
 
     [Route("/admin/"), AllowAnonymous]
     private sealed class AnonymousPage : AuthorizedPage;
+
+    [Route("/members/"), Route("/members/{Value}/"), Authorize]
+    private sealed class AuthorizedMixedRoutes : ComponentBase;
 
     [Route("/admin/"), Requirement]
     private sealed class RequirementPage : ComponentBase;

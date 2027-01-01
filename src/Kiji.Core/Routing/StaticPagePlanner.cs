@@ -24,7 +24,7 @@ internal static class StaticPagePlanner
             if (parameterSets.Count > 0 && RequiresAuthorization(page.ComponentType))
             {
                 throw new InvalidOperationException(
-                    $"Page component '{page.ComponentType.FullName}' ('{page.SourceIdentifier}') requires authorization, but anyone can read a published page. Add [AllowAnonymous] to publish it, or call AddPageParameters<{page.ComponentType.Name}>(_ => []) to leave it out.");
+                    $"Page component '{page.ComponentType.FullName}' ('{page.SourceIdentifier}') requires authorization, but anyone can read a published page. To leave it out, {HowToLeaveOut(page, pages)}. To publish it for everyone, add [AllowAnonymous].");
             }
             plannedPages.AddRange(CreatePages(page, parameterSets));
         }
@@ -40,6 +40,19 @@ internal static class StaticPagePlanner
         var attributes = componentType.GetCustomAttributes(inherit: true);
         return attributes.Any(static attribute => attribute is IAuthorizeData or IAuthorizationRequirementData)
             && !attributes.Any(static attribute => attribute is IAllowAnonymous);
+    }
+
+    private static string HowToLeaveOut(PageDiscovery.DiscoveredPage page, IReadOnlyList<PageDiscovery.DiscoveredPage> pages)
+    {
+        if (page.PageDefinition == StaticPageDefinition.NotFound)
+        {
+            return "remove or replace its UseNotFoundPage registration";
+        }
+        var receivesParameters = page.PageDefinition.IsDynamic
+            || !pages.Any(other => other.ComponentType == page.ComponentType && other.PageDefinition.IsDynamic);
+        return receivesParameters
+            ? $"return an empty sequence from AddPageParameters<{page.ComponentType.Name}>"
+            : "delete this route's '@page' directive";
     }
 
     private static IEnumerable<PageRenderRequest> CreatePages(

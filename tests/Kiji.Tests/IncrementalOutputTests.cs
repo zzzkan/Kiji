@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+using SkiaSharp;
 using Xunit;
 
 namespace Kiji.Tests;
@@ -136,26 +136,70 @@ public sealed class IncrementalOutputTests : IncrementalTestSite
         Assert.True(Directory.Exists(empty));
     }
 
-    [Fact]
-    public async Task OutputLinkWhereTheSiteWrites_IsRefusedBeforeAnythingIsRemoved()
+    public static MatrixTheoryData<string, bool> WrittenPaths { get; } = new(
+        ["app.css", "md/stable/index.html", "md/stable", "md", "_images", "_images/*.webp"], [false, true]);
+
+    [Theory]
+    [MemberData(nameof(WrittenPaths))]
+    public async Task OutputLinkWhereTheSiteWrites_IsRefusedBeforeAnythingChanges(string path, bool cleaned)
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
+        Assert.SkipWhen(OperatingSystem.IsWindows() && Path.HasExtension(path), "Creating symbolic links requires privileges on Windows.");
         var root = CreateSiteRoot("output-link-written");
         var distDir = Path.Combine(root, "dist");
-        var outside = Path.Combine(_testDir, "outside-md");
-        var stray = Path.Combine(distDir, "stray.txt");
-        var link = Path.Combine(distDir, "md");
-        Directory.CreateDirectory(outside);
+        TestImages.WritePng(Path.Combine(root, "content", "photo.png"), 32, 32, SKColors.Red);
+        await WritePostAsync(root, "photo", "Photo", "![Photo](photo.png)");
         await BuildAsync(root);
-        Directory.Delete(link, recursive: true);
-        await File.WriteAllTextAsync(stray, "not produced");
-        Directory.CreateSymbolicLink(link, outside);
+        var link = path.Contains('*')
+            ? Assert.Single(Directory.GetFiles(Path.Combine(distDir, "_images"), "*.webp", SearchOption.AllDirectories))
+            : Path.Combine(distDir, path);
+        var outside = Directory.CreateDirectory(Path.Combine(_testDir, "outside")).FullName;
+        var target = Path.Combine(outside, "target");
+        Directory.Move(link, target);
+        foreach (var file in Directory.GetFiles(outside, "*", SearchOption.AllDirectories)) { await File.WriteAllTextAsync(file, "keep"); }
+        if (File.Exists(target)) { File.CreateSymbolicLink(link, target); }
+        else { await TestLinks.CreateDirectoryLinkAsync(link, target); }
+        await File.WriteAllTextAsync(Path.Combine(distDir, "stray.txt"), "not produced");
+        if (cleaned) { Directory.Delete(Path.Combine(root, ".kiji"), recursive: true); }
+        await WritePostAsync(root, "changing", "Changing Post", "Edited body.");
+        var outsideBefore = DirectorySnapshot.Read(outside);
+        var outputBefore = DirectorySnapshot.Read(distDir);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
 
-        Assert.Contains("'md'", error.Message, StringComparison.Ordinal);
-        Assert.Equal(outside, new DirectoryInfo(link).LinkTarget);
-        Assert.Equal("not produced", await File.ReadAllTextAsync(stray));
+        Assert.Contains($"'{Path.GetRelativePath(distDir, link).Replace('\\', '/')}'", error.Message, StringComparison.Ordinal);
+        outsideBefore.AssertMatches(outside);
+        outputBefore.AssertMatches(distDir);
+    }
+
+    [Fact]
+    public async Task OutputLinkToAMissingFile_IsRefusedWithoutCreatingTheFile()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
+        var root = CreateSiteRoot("output-link-missing");
+        await BuildAsync(root);
+        var link = Path.Combine(root, "dist", "app.css");
+        var missing = Path.Combine(_testDir, "missing.css");
+        File.Delete(link);
+        File.CreateSymbolicLink(link, missing);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
+
+        Assert.Contains("'app.css'", error.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(missing));
+    }
+
+    [Fact]
+    public async Task OutputBelowALink_IsUpdated()
+    {
+        var root = CreateSiteRoot("linked-site");
+        var link = Path.Combine(_testDir, "site-link");
+        await TestLinks.CreateDirectoryLinkAsync(link, root);
+        await BuildAsync(link);
+        await WritePostAsync(root, "changing", "Changing Post", "Edited body.");
+
+        await BuildAsync(link);
+
+        Assert.Contains("Edited body.", await File.ReadAllTextAsync(Path.Combine(root, "dist", "md", "changing", "index.html")), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -233,6 +277,27 @@ public sealed class IncrementalOutputTests : IncrementalTestSite
 
         Assert.Equal("derived", await File.ReadAllTextAsync(unchanged));
         Assert.False(File.Exists(edited));
+    }
+
+    [Fact]
+    public async Task DerivedOutputs_ReplacedByALink_AreRemoved()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Creating symbolic links requires privileges on Windows.");
+        var root = CreateSiteRoot("derived-link");
+        var list = Path.Combine(root, "obj", "derived-outputs.txt");
+        var outside = Path.Combine(_testDir, "outside.gz");
+        var link = Path.Combine(root, "dist", "index.html.gz");
+        await BuildAsync(root, derivedOutputs: list);
+        await File.WriteAllTextAsync(outside, "keep");
+        File.CreateSymbolicLink(link, outside);
+        Directory.CreateDirectory(Path.GetDirectoryName(list)!);
+        await File.WriteAllLinesAsync(list, [link]);
+        File.SetLastWriteTimeUtc(list, DateTime.UtcNow.AddHours(1));
+
+        await BuildAsync(root, derivedOutputs: list);
+
+        Assert.False(Path.Exists(link));
+        Assert.Equal("keep", await File.ReadAllTextAsync(outside));
     }
 
     [Theory]

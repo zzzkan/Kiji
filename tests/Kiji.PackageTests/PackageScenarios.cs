@@ -525,6 +525,15 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
             """);
         await PublishPortableAsync("Portable", "-p:UserRuntimeConfig=selection.json");
 
+        if (fixture.ConsumerFramework == "net10.0")
+        {
+            foreach (var relaxedJson in (string[])["""{ 'configProperties': { 'a': '"}' }, 'rollForwardOnNoCandidateFx': 1 }""", "{ rollForwardOnNoCandidateFx: 1 }"])
+            {
+                fixture.Write("Portable/selection.json", relaxedJson);
+                await PublishPortableAsync("Portable", "-p:UserRuntimeConfig=selection.json");
+            }
+        }
+
         fixture.Write("Portable/runtimeconfig.template.json", """{ "rollForward": "Disable" }""");
         var exactVersion = await Assert.ThrowsAsync<InvalidOperationException>(() => PublishPortableAsync("Portable"));
         Assert.Contains("You must install or update .NET", exactVersion.Message, StringComparison.Ordinal);

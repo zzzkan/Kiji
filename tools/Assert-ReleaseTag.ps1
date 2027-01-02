@@ -36,4 +36,14 @@ if ($run.status -cne 'completed' -or $run.conclusion -cne 'success') {
     throw "CI has not passed for $commit. Attempt $($run.run_attempt) is $($run.status) $($run.conclusion): $($run.html_url)"
 }
 
+# nuget.org can accept a package before it serves it, so its downloads cannot rule out another commit.
+$releases = Invoke-RestMethod "$api/repos/zzzkan/kiji/actions/workflows/release.yml/runs?branch=$Tag&per_page=100" -Headers $headers
+foreach ($release in $releases.workflow_runs | Where-Object head_sha -CNE $commit) {
+    $attempts = Invoke-RestMethod "$api/repos/zzzkan/kiji/actions/runs/$($release.id)/jobs?filter=all&per_page=100" -Headers $headers
+    $pushes = $attempts.jobs | ForEach-Object { $_.steps } | Where-Object { $_.name -ceq 'Push to NuGet.org' -and $_.conclusion -cne 'skipped' }
+    if ($pushes) {
+        throw "$Tag belongs to $($release.head_sha), which may have published packages in $($release.html_url). Release the fix as the next version."
+    }
+}
+
 "$Tag may be released: CI passed for $commit in $($run.html_url)"

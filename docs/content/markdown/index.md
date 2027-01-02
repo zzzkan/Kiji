@@ -140,8 +140,8 @@ copying HTML rendered for another page.
 ## Customize parsing and HTML
 
 `MarkdownOptions` applies to every source. Defaults include GFM-style tables, task lists,
-autolinks and strikethrough, footnotes, GitHub heading IDs, and `{.class}` attributes.
-Other Markdig extensions, such as math and diagrams, are opt-in:
+autolinks and strikethrough, and GitHub heading IDs. Other Markdig extensions, such as
+footnotes, math, and diagrams, are opt-in:
 
 ```csharp
 using Markdig;
@@ -201,10 +201,6 @@ the site's `_images/` directory: 320, 640, 960, and 1280 pixels wide when the so
 plus one at the source width, up to 1920 pixels. The `<img>` gets a `srcset` and the source
 dimensions, and every image after the first loads lazily. To change the widths or the
 quality, see [`ImageProcessorOptions`](../api-images/#imageprocessoroptions).
-
-Attributes such as `![Photo](photo.jpg){width=300 loading=eager}` replace the ones Kiji
-generates. When only `width` or `height` is a positive integer, Kiji computes the other from
-the source aspect ratio: for a 1920×1080 source, `width=300` gives `height="169"`.
 
 The output is static: animated images keep only their first frame, metadata such as EXIF
 is removed, and colors are converted to sRGB. Kiji applies the EXIF orientation first, so

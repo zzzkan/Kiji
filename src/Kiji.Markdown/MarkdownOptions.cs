@@ -12,15 +12,13 @@ public sealed class MarkdownOptions
 {
     private readonly Lock _yamlLock = new();
 
-    /// <summary>The Markdig pipeline: GitHub-style tables, task lists, autolinks, strikethrough, footnotes, heading IDs and attributes by default.</summary>
+    /// <summary>The Markdig pipeline: GitHub-style tables, task lists, autolinks, strikethrough and heading IDs by default.</summary>
     public MarkdownPipelineBuilder Pipeline { get; } = new MarkdownPipelineBuilder()
         .UseAutoIdentifiers(AutoIdentifierOptions.GitHub)
         .UsePipeTables()
         .UseTaskLists()
         .UseAutoLinks()
-        .UseEmphasisExtras(EmphasisExtraOptions.Strikethrough)
-        .UseFootnotes()
-        .UseGenericAttributes();
+        .UseEmphasisExtras(EmphasisExtraOptions.Strikethrough);
 
     /// <summary>The front matter deserializer: camelCase, case-insensitive, unknown and repeated keys rejected, <c>required</c> properties enforced, dates without offset in UTC.</summary>
     public DeserializerBuilder Yaml { get; } = new DeserializerBuilder()

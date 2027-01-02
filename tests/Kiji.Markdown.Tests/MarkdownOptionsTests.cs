@@ -14,10 +14,33 @@ public sealed class MarkdownOptionsTests
         Assert.Contains("<del>gone</del>", html);
     }
 
-    [Fact]
-    public async Task Pipeline_ExtensionsAddedAfterDefaultsStillParseAttributes()
+    [Theory]
+    [InlineData("## GET /users/{id}", ">GET /users/{id}</h2>")]
+    [InlineData("## Targets {.NET}", ">Targets {.NET}</h2>")]
+    [InlineData("Dear {name}, LaTeX \\frac{a}{b}.", "<p>Dear {name}, LaTeX \\frac{a}{b}.</p>")]
+    [InlineData("| Route |\n|---|\n| /users/{id} and \\frac{a}{b} |", "<td>/users/{id} and \\frac{a}{b}</td>")]
+    public async Task Defaults_KeepTextInBraces(string markdown, string expected)
     {
-        var processor = TestMarkdownProcessor.Create(static options => options.Pipeline.UseCustomContainers());
+        var html = await TestMarkdownProcessor.Create().ProcessBodyAsync("post.md", markdown);
+
+        Assert.Contains(expected, html);
+    }
+
+    [Fact]
+    public async Task Pipeline_FootnotesAndAttributesCanBeEnabled()
+    {
+        var processor = TestMarkdownProcessor.Create(static options => options.Pipeline.UseFootnotes().UseGenericAttributes());
+
+        var html = await processor.ProcessBodyAsync("post.md", "Text[^1]\n\n![Photo](https://example.com/a.png){width=300}\n\n[^1]: A note.");
+
+        Assert.Contains("class=\"footnotes\"", html);
+        Assert.Contains("width=\"300\"", html);
+    }
+
+    [Fact]
+    public async Task Pipeline_ExtensionsAddedAfterAttributesStillParseAttributes()
+    {
+        var processor = TestMarkdownProcessor.Create(static options => options.Pipeline.UseGenericAttributes().UseCustomContainers());
 
         var html = await processor.ProcessBodyAsync("post.md", "::: note {#tip}\nBody\n:::");
 

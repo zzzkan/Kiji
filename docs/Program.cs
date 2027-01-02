@@ -4,6 +4,7 @@ using Kiji.Docs.Models;
 using Kiji.Docs.Pages;
 using Kiji.Markdown;
 using Kiji.Sitemaps;
+using Markdig;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -18,6 +19,7 @@ builder.UseSiteInfo(new SiteInfo
 });
 builder.UseDefaultLayout<MainLayout>();
 builder.UseNotFoundPage<NotFoundPage>();
+builder.Services.Configure<MarkdownOptions>(static options => options.Pipeline.UseGenericAttributes());
 builder.AddMarkdownContent<FrontMatter, Article>(select: static content => new Article(content));
 builder.AddPageParameters<ArticlePage>(static services =>
 {

@@ -38,7 +38,11 @@ jobs:
             // even if it renames its workflow to Release.
             if (run.name === 'Release' && run.event === 'push' &&
                 headRepo?.id === context.payload.repository.id) {
-              core.setOutput('command', 'deploy --config wrangler.jsonc');
+              if (/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(run.head_branch)) {
+                core.setOutput('command', 'deploy --config wrangler.jsonc');
+              } else {
+                core.info(`${JSON.stringify(run.head_branch)} is not a stable version tag; skipping`);
+              }
               return;
             }
             if (run.name !== 'CI' || run.event !== 'pull_request') {

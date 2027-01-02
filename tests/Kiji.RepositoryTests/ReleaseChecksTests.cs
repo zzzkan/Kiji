@@ -89,6 +89,30 @@ public sealed partial class ReleaseChecksTests : IDisposable
         AssertRefused(CheckTag("v1.0.0", runs), reason);
     }
 
+    [Theory]
+    [InlineData("HEAD~1", "failure", true)]
+    [InlineData("HEAD~1", "cancelled", true)]
+    [InlineData("HEAD~1", "success", true)]
+    [InlineData("HEAD~1", null, true)]
+    [InlineData("HEAD~1", "skipped", false)]
+    [InlineData("HEAD", "failure", false)]
+    public void TagBelongsToTheCommitThatStartedToPublishIt(string released, string? push, bool refused)
+    {
+        CommitTwice();
+        Git("tag", "v1.0.0");
+
+        var result = CheckTag("v1.0.0", [Passed], release: new(Git("rev-parse", released), [push, "skipped"]));
+
+        if (refused)
+        {
+            AssertRefused(result, $"v1.0.0 belongs to {Git("rev-parse", released)}");
+        }
+        else
+        {
+            AssertAccepted(result);
+        }
+    }
+
     [Fact]
     public void TagIsRefusedWhenGitHubCannotSayWhetherCiPassed()
     {
@@ -195,9 +219,9 @@ public sealed partial class ReleaseChecksTests : IDisposable
         Assert.Contains(reason, ErrorLayout().Replace(result.Output, " "), StringComparison.Ordinal);
     }
 
-    private (int ExitCode, string Output) CheckTag(string tag, string[] runs, string tested = "HEAD", string apiPath = "")
+    private (int ExitCode, string Output) CheckTag(string tag, string[] runs, string tested = "HEAD", string apiPath = "", ReleaseRun? release = null)
     {
-        using var api = new GitHubApi(Git("rev-parse", tested), runs);
+        using var api = new GitHubApi(Git("rev-parse", tested), runs, tag, release);
         return RunScript("Assert-ReleaseTag.ps1", new() { ["GITHUB_API_URL"] = api.Url + apiPath }, "-Tag", tag);
     }
 
@@ -299,16 +323,25 @@ public sealed partial class ReleaseChecksTests : IDisposable
     [GeneratedRegex(@"[\s|]+", RegexOptions.CultureInvariant)]
     private static partial Regex ErrorLayout();
 
+    [GeneratedRegex(@"- name: (?<name>[^\r\n]+)(?:(?!- name:)[\s\S])*?Push-ReleasePackages\.ps1", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
+    private static partial Regex PushStep();
+
+    private sealed record ReleaseRun(string Commit, string?[] PushConclusions);
+
     private sealed class GitHubApi : IDisposable
     {
         private readonly HttpListener listener = new();
         private readonly string commit;
         private readonly string[] runs;
+        private readonly string tag;
+        private readonly ReleaseRun? release;
 
-        public GitHubApi(string commit, string[] runs)
+        public GitHubApi(string commit, string[] runs, string tag, ReleaseRun? release)
         {
             this.commit = commit;
             this.runs = runs;
+            this.tag = tag;
+            this.release = release;
             Url = $"http://localhost:{FreePort()}";
             listener.Prefixes.Add(Url + "/");
             listener.Start();
@@ -325,19 +358,41 @@ public sealed partial class ReleaseChecksTests : IDisposable
             {
                 var context = await listener.GetContextAsync();
                 using var response = context.Response;
-                if (context.Request.Url!.AbsolutePath != "/repos/zzzkan/kiji/actions/workflows/ci.yml/runs")
+                var query = context.Request.QueryString;
+                object? answer = context.Request.Url!.AbsolutePath switch
+                {
+                    "/repos/zzzkan/kiji/actions/workflows/ci.yml/runs" => new
+                    {
+                        workflow_runs = runs.Where(_ => query["head_sha"] is null || query["head_sha"] == commit).Select(Run),
+                    },
+                    "/repos/zzzkan/kiji/actions/workflows/release.yml/runs" => new
+                    {
+                        workflow_runs = release is not null && query["branch"] == tag
+                            ? new[] { new { id = 7, head_sha = release.Commit, html_url = "https://github.com/zzzkan/kiji/actions/runs/7" } }
+                            : [],
+                    },
+                    "/repos/zzzkan/kiji/actions/runs/7/jobs" => new { jobs = Attempts(all: query["filter"] == "all") },
+                    _ => null,
+                };
+                if (answer is null)
                 {
                     response.StatusCode = 404;
                     continue;
                 }
 
-                var requested = context.Request.QueryString["head_sha"];
                 response.ContentType = "application/json";
-                await JsonSerializer.SerializeAsync(response.OutputStream, new
-                {
-                    workflow_runs = runs.Where(_ => requested is null || requested == commit).Select(Run),
-                });
+                await JsonSerializer.SerializeAsync(response.OutputStream, answer);
             }
+        }
+
+        private IEnumerable<object> Attempts(bool all)
+        {
+            var step = PushStep().Match(File.ReadAllText(Path.Combine(RepositoryFiles.Root, ".github/workflows/release.yml"))).Groups["name"].Value;
+            var attempts = release!.PushConclusions.Select(conclusion => new
+            {
+                steps = new[] { new { name = "Build", conclusion = (string?)"success" }, new { name = step, conclusion } },
+            });
+            return all ? attempts : attempts.TakeLast(1);
         }
 
         private object Run(string description, int index)

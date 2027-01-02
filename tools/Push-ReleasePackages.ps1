@@ -2,6 +2,8 @@
 .DESCRIPTION
 Once nuget.org has a package of a version, the version belongs to the build of that package. A rerun
 publishes the rest only if it built the same content. A fix gets the next version.
+It cannot see a package that nuget.org accepted but does not serve yet. Assert-ReleaseTag.ps1 keeps
+another commit from getting this far.
 #>
 [CmdletBinding()]
 param(

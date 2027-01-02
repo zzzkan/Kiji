@@ -19,7 +19,7 @@ internal sealed class MarkdownProcessor(
 {
     private readonly MarkdownPipeline _pipeline = BuildPipeline(contentOptions);
     private readonly ConcurrentBag<PooledMarkdigRenderer> _rendererPool = [];
-    private readonly string _outputPath = Path.Combine(options.OutputDirectory, "_images");
+    private readonly string _outputPath = options.ImagesDirectory;
     private readonly string _basePath = new Uri(site.BaseUrl, "_images/").AbsolutePath;
 
     public async Task<string> ProcessBodyAsync(string filePath, string markdownBody, CancellationToken cancellationToken = default)

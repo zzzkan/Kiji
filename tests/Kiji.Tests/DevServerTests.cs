@@ -286,6 +286,33 @@ public sealed class DevServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Serve_AssetLookupFollowsAddedAndDeletedFiles()
+    {
+        await using var served = await ServeAsync(site: TestArticleContents.CreateSiteInfoWithBasePath(), configureAssets: static builder =>
+        {
+            builder.Services.AddSingleton(new ContentRenderLog());
+            builder.AddPageParameters<AssetPage>(static _ => [new { Kind = "assets", Path = "new logo.svg" }]);
+        });
+        const string page = "/kiji/assets/assets/";
+        const string unknown = "href=\"new logo.svg\"";
+        Assert.Contains(unknown, await served.Client.GetStringAsync(page), StringComparison.Ordinal);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var socket = await served.ConnectReloadAsync(timeout.Token);
+
+        var logo = Path.Combine(_staticDir, "new logo.svg");
+        await File.WriteAllTextAsync(logo, "<svg/>", timeout.Token);
+        await File.WriteAllTextAsync(Path.Combine(_staticDir, "case.css"), "", timeout.Token);
+        await File.WriteAllTextAsync(Path.Combine(_staticDir, "CASE.css"), "", timeout.Token);
+        await socket.ReceiveAsync(new byte[64], timeout.Token);
+        Assert.Contains("href=\"/kiji/new%20logo.svg\"", await served.Client.GetStringAsync(page), StringComparison.Ordinal);
+        Assert.Equal("<svg/>", await served.Client.GetStringAsync("/kiji/new%20logo.svg"));
+
+        File.Delete(logo);
+        await socket.ReceiveAsync(new byte[64], timeout.Token);
+        Assert.Contains(unknown, await served.Client.GetStringAsync(page), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Serve_WithoutAssetManifest_Throws()
     {
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => ServeAsync(

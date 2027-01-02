@@ -82,10 +82,12 @@ jobs:
     runs-on: ubuntu-latest
     environment: nuget
     permissions:
+      actions: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           sparse-checkout: tools
           persist-credentials: false
 
@@ -101,6 +103,12 @@ jobs:
       - name: Check downloaded packages
         shell: pwsh
         run: ./tools/Assert-ReleasePackages.ps1 -Tag $env:GITHUB_REF_NAME -Directory artifacts/packages
+
+      - name: Check release tag
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: ./tools/Assert-ReleaseTag.ps1 -Tag $env:GITHUB_REF_NAME
 
       - name: NuGet login
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0

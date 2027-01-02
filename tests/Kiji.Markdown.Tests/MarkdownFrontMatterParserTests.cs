@@ -113,6 +113,17 @@ public sealed class MarkdownFrontMatterParserTests
         Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<DatedFrontMatter>("---\ntitle: &d\nday: *d\n---\n"));
     }
 
+    [Theory]
+    [InlineData("optionalDay: 'null'")]
+    [InlineData("optionalDay: !!str null")]
+    [InlineData("title: &d 'null'\noptionalDay: *d")]
+    [InlineData("title: &d '~'\noptionalDay: *d")]
+    [InlineData("title: &d ''\noptionalDay: *d")]
+    public void Parse_TextThatLooksLikeNull_IsNotAMissingDate(string yaml)
+    {
+        Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<DatedFrontMatter>($"---\n{yaml}\n---\n"));
+    }
+
     private sealed class DatedFrontMatter
     {
         public string? Title { get; init; }

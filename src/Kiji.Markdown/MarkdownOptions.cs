@@ -1,6 +1,7 @@
 using Markdig;
 using Markdig.Extensions.AutoIdentifiers;
 using Markdig.Extensions.EmphasisExtras;
+using YamlDotNet.Helpers;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -32,6 +33,7 @@ public sealed class MarkdownOptions
 
     internal IDeserializer CreateDeserializer()
     {
-        lock (_yamlLock) { return Yaml.Build(); }
+        FsharpHelper.Instance ??= new DefaultFsharpHelper();
+        lock (_yamlLock) { return Deserializer.FromValueDeserializer(new MarkdownDateValueDeserializer(Yaml.BuildValueDeserializer())); }
     }
 }

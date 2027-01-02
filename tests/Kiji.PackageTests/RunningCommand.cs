@@ -34,6 +34,7 @@ internal sealed class RunningCommand : IAsyncDisposable
         };
         foreach (var argument in arguments) { start.ArgumentList.Add(argument); }
         start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
+        start.Environment["LC_ALL"] = "de_DE.UTF-8";
         start.Environment["DOTNET_WATCH_SUPPRESS_LAUNCH_BROWSER"] = "0";
         start.Environment["DOTNET_WATCH_SUPPRESS_BROWSER_REFRESH"] = "0";
         if (dotnetRoot is not null)

@@ -78,6 +78,70 @@ public sealed class MarkdownFrontMatterParserTests
         Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<Dictionary<string, DateTime?>>(markdown));
     }
 
+    [Theory]
+    [InlineData("2/1/2026")]
+    [InlineData("2026-1-2")]
+    [InlineData("2026-01-02T10:00:00Z")]
+    public void Parse_DateOnlyOtherThanAnIsoDate_Fails(string value)
+    {
+        Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<Dictionary<string, DateOnly>>($"---\ndate: {value}\n---\n"));
+    }
+
+    [Theory]
+    [InlineData("day: !!str VALUE")]
+    [InlineData("optionalDay: !!str VALUE")]
+    [InlineData("offset: !!str VALUE")]
+    [InlineData("dateTime: !!str VALUE")]
+    [InlineData("title: &d VALUE\nday: *d")]
+    [InlineData("title: &d VALUE\noptionalDay: *d")]
+    [InlineData("title: &d VALUE\noffset: *d")]
+    [InlineData("title: &d VALUE\noptionalOffset: *d")]
+    [InlineData("title: &d VALUE\ndateTime: *d")]
+    public void Parse_DateThatYamlReadsAsAStringFirst_FollowsTheSameRules(string yaml)
+    {
+        var (read, _) = Parse<DatedFrontMatter>($"---\n{yaml.Replace("VALUE", "2026-01-02", StringComparison.Ordinal)}\n---\n");
+        Assert.Contains(new DateOnly(2026, 1, 2), new DateOnly?[] { read.Day, read.OptionalDay, DateOnly.FromDateTime(read.Offset.UtcDateTime),
+            read.OptionalOffset is { } offset ? DateOnly.FromDateTime(offset.UtcDateTime) : null, DateOnly.FromDateTime(read.DateTime) });
+        Assert.Throws<YamlDotNet.Core.YamlException>(() =>
+            Parse<DatedFrontMatter>($"---\n{yaml.Replace("VALUE", "2/1/2026", StringComparison.Ordinal)}\n---\n"));
+    }
+
+    [Fact]
+    public void Parse_NoDate_StaysNoDateThroughAnAlias()
+    {
+        Assert.Null(Parse<DatedFrontMatter>("---\ntitle: &d\noptionalDay: *d\n---\n").FrontMatter.OptionalDay);
+        Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<DatedFrontMatter>("---\ntitle: &d\nday: *d\n---\n"));
+    }
+
+    [Theory]
+    [InlineData("optionalDay: 'null'")]
+    [InlineData("optionalDay: !!str null")]
+    [InlineData("title: &d 'null'\noptionalDay: *d")]
+    [InlineData("title: &d '~'\noptionalDay: *d")]
+    [InlineData("title: &d ''\noptionalDay: *d")]
+    public void Parse_TextThatLooksLikeNull_IsNotAMissingDate(string yaml)
+    {
+        Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<DatedFrontMatter>($"---\n{yaml}\n---\n"));
+    }
+
+    private sealed class DatedFrontMatter
+    {
+        public string? Title { get; init; }
+        public DateOnly Day { get; init; }
+        public DateOnly? OptionalDay { get; init; }
+        public DateTimeOffset Offset { get; init; }
+        public DateTimeOffset? OptionalOffset { get; init; }
+        public DateTime DateTime { get; init; }
+    }
+
+    [Fact]
+    public void Parse_DateOnly_ReadsAnIsoDate()
+    {
+        var (dates, _) = Parse<Dictionary<string, DateOnly?>>("---\ndate: 2026-01-02\nempty:\n---\n");
+        Assert.Equal(new DateOnly(2026, 1, 2), dates["date"]);
+        Assert.Null(dates["empty"]);
+    }
+
     [Fact]
     public void Parse_RequestedFrontMatterType_ParsesYaml()
     {

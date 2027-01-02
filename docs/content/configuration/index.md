@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: Read settings from appsettings.json, vary them by environment, and control logging.
+description: Read settings from appsettings.json, vary them by environment, choose the culture, and control logging.
 order: 45
 section: Guides
 ---
@@ -101,6 +101,27 @@ builder.Configuration.AddEnvironmentVariables("MYSITE_");
 
 `MYSITE_Site__RepositoryUrl` then overrides `Site:RepositoryUrl`. The published site is
 public, so do not render secrets into pages.
+
+## Culture
+
+Dates, numbers, and `.resx` translations use the invariant culture, whatever the language
+of the operating system. To choose another culture, set it in `Program.cs`:
+
+```csharp
+using System.Globalization;
+
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("ja-JP");
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("ja-JP");
+```
+
+The first line changes formats: `@(new DateTime(2026, 1, 2).ToString("d"))` renders
+`2026/01/02` instead of `01/02/2026`. The second selects the translations. Neither follows
+`SiteInfo.Language`. Do not set `CultureInfo.CurrentCulture` instead: the development server
+renders pages on threads that it does not reach.
+
+The formats of a named culture come from the ICU library of the machine and can differ
+between ICU versions. Pass `CultureInfo.InvariantCulture` for text that a program reads,
+such as a `datetime` attribute.
 
 ## Logging
 

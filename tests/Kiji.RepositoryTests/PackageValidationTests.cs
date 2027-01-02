@@ -17,8 +17,9 @@ public sealed class PackageValidationTests
             .ToDictionary(group => group.Key, group => group.Last().Value.Trim(), StringComparer.Ordinal);
 
         Assert.True(properties.GetValueOrDefault("EnablePackageValidation") == "true"
-            && !string.IsNullOrEmpty(properties.GetValueOrDefault("PackageValidationBaselineVersion")),
-            $"{Project} must keep EnablePackageValidation and PackageValidationBaselineVersion: pack is what fails a public API break. List an intentional break in {Suppressions} instead.");
+            && !string.IsNullOrEmpty(properties.GetValueOrDefault("PackageValidationBaselineVersion"))
+            && properties.GetValueOrDefault("ApiCompatEnableRuleCannotChangeParameterName") == "true",
+            $"{Project} must keep EnablePackageValidation, PackageValidationBaselineVersion and ApiCompatEnableRuleCannotChangeParameterName: pack is what fails a public API break. List an intentional break in {Suppressions} instead.");
         Assert.False(properties.GetValueOrDefault("NoWarn", "").Contains("CP", StringComparison.Ordinal)
             || properties.ContainsKey("ApiCompatGenerateSuppressionFile"),
             $"{Project} may not silence package validation. List each intentional break in {Suppressions} instead.");

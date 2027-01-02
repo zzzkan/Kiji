@@ -26,14 +26,14 @@ Preconditions:
 
 - **Full render.** Run `dotnet clean docs -c Release` and
   `dotnet publish docs -c Release -o artifacts/verify/<run>/full`. The log says
-  `Generated 19 pages (0 unchanged, ...)`.
+  `Generated 20 pages (0 unchanged, ...)`.
 - **No change.** Run `dotnet publish docs -c Release -o artifacts/verify/<run>/again`. The log
-  says `Generated 0 pages (19 unchanged, skipped, 0 re-rendered but unchanged)`, and
+  says `Generated 0 pages (20 unchanged, skipped, 0 re-rendered but unchanged)`, and
   `diff -r artifacts/verify/<run>/full artifacts/verify/<run>/again` prints nothing.
 - **One edit.** Copy `docs/content/routing/index.md` to `artifacts/verify/<run>/`, append
-  `<marker>` to it, and run `dotnet publish docs -c Release -o artifacts/verify/<run>/edited`.
-  The log says `Generated 1 pages (16 unchanged, skipped, 2 re-rendered but unchanged)`, and
-  `grep -rl <marker> artifacts/verify/<run>/edited` lists only `artifacts/verify/<run>/edited/docs/routing/index.html`.
+  `<marker>` to it, and run `dotnet publish docs -c Release -o artifacts/verify/<run>/again`.
+  The log says `Generated 1 pages (17 unchanged, skipped, 2 re-rendered but unchanged)`, and
+  `grep -rl <marker> artifacts/verify/<run>/again` lists only `artifacts/verify/<run>/again/docs/routing/index.html`.
 - **Restore.** Copy the saved file back and publish once more. The marker is gone from the new
   output.
 

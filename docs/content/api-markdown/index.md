@@ -46,6 +46,9 @@ Parsing settings for all Markdown content. Configure them with
 | `MarkdownPipelineBuilder Pipeline` | Markdig builder. Defaults: GFM-style tables, task lists, autolinks and strikethrough, and GitHub heading IDs.                                          |
 | `DeserializerBuilder Yaml`         | YamlDotNet builder for front matter. Defaults: camelCase keys matched case-insensitively, errors on unknown and repeated keys and on `required` properties without a value, and UTC for dates without an offset. |
 
+The types of Markdig and YamlDotNet are outside the compatibility promise of Kiji 1.x. See
+[What can change in any release](../versions/#what-can-change-in-any-release).
+
 ## `MarkdownContent<TFrontMatter>`
 
 One Markdown file in a collection.

@@ -25,8 +25,8 @@ dotnet publish docs -c Release -o artifacts/verify/<run>/site
 ```
 
 It is done when the output contains `Kiji.Build` and
-`Generated N pages (M unchanged, skipped, K re-rendered but unchanged)`. The docs site has 19
-pages (17 under `/docs/`, `/`, and `404.html`). A publish to a new directory still reuses
+`Generated N pages (M unchanged, skipped, K re-rendered but unchanged)`. The docs site has 20
+pages (18 under `/docs/`, `/`, and `404.html`). A publish to a new directory still reuses
 `.kiji/cache`; run `dotnet clean docs -c Release` first when a journey needs a full render.
 
 Serve:

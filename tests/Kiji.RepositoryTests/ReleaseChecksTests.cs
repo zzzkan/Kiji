@@ -13,6 +13,17 @@ public sealed partial class ReleaseChecksTests : IDisposable
 {
     private const string Passed = "10/1 10:00 push completed success";
 
+    private static readonly string[] Release =
+    [
+        "Kiji.Runtime.linux-arm64 1.0.0",
+        "Kiji.Runtime.linux-x64 1.0.0",
+        "Kiji.Runtime.osx-arm64 1.0.0",
+        "Kiji.Runtime.osx-x64 1.0.0",
+        "Kiji.Runtime.win-arm64 1.0.0",
+        "Kiji.Runtime.win-x64 1.0.0",
+        "Kiji 1.0.0",
+    ];
+
     private readonly BuildWorkspace workspace = new(Directory.CreateTempSubdirectory("kiji-release-checks-").FullName);
 
     [Theory]
@@ -94,17 +105,7 @@ public sealed partial class ReleaseChecksTests : IDisposable
     [InlineData(null, "Kiji.Runtime.linux-musl-x64 1.0.0", "unexpected Kiji.Runtime.linux-musl-x64 1.0.0")]
     public void PackagesMustBeExactlyThoseOfTheTag(string? removed, string? added, string? refusal)
     {
-        string[] release =
-        [
-            "Kiji 1.0.0",
-            "Kiji.Runtime.linux-arm64 1.0.0",
-            "Kiji.Runtime.linux-x64 1.0.0",
-            "Kiji.Runtime.osx-arm64 1.0.0",
-            "Kiji.Runtime.osx-x64 1.0.0",
-            "Kiji.Runtime.win-arm64 1.0.0",
-            "Kiji.Runtime.win-x64 1.0.0",
-        ];
-        foreach (var package in release.Where(package => package != removed).Concat(added is null ? [] : [added]))
+        foreach (var package in Release.Where(package => package != removed).Concat(added is null ? [] : [added]))
         {
             WritePackage(package);
         }
@@ -119,6 +120,68 @@ public sealed partial class ReleaseChecksTests : IDisposable
         {
             AssertRefused(result, refusal);
         }
+    }
+
+    [Fact]
+    public void FirstReleasePublishesTheRuntimePackagesBeforeKiji()
+    {
+        WriteRelease("A");
+        using var feed = new PackageFeed(workspace.Root);
+
+        AssertAccepted(Push(feed));
+
+        Assert.Equal([.. Release.Select(package => $"{package} A"), "Kiji 1.0.0 symbols"], feed.Received);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    public void RerunOfTheSameBuildPublishesWhatIsMissing(int alreadyPublished)
+    {
+        WriteRelease("A");
+        using var feed = new PackageFeed(workspace.Root);
+        feed.Publish(Release[..alreadyPublished], "A");
+
+        AssertAccepted(Push(feed));
+
+        Assert.Equal([.. Release.Select(package => $"{package} A"), "Kiji 1.0.0 symbols"], feed.Received);
+    }
+
+    [Theory]
+    [InlineData("Kiji.Runtime.linux-arm64 1.0.0")]
+    [InlineData("Kiji 1.0.0")]
+    public void AnotherBuildPublishesNothingOnceTheVersionHasAPackage(string published)
+    {
+        WriteRelease("B");
+        using var feed = new PackageFeed(workspace.Root);
+        feed.Publish([published], "A");
+
+        AssertRefused(Push(feed), "is already published from another build, so nothing was pushed");
+
+        Assert.Equal([$"{published} A"], feed.Received);
+    }
+
+    [Fact]
+    public void AnotherBuildStopsAtAPackageTheFeedDoesNotServeYet()
+    {
+        WriteRelease("B");
+        using var feed = new PackageFeed(workspace.Root) { DownloadStatus = 404 };
+        feed.Publish(Release[..1], "A");
+
+        AssertRefused(Push(feed), "Cannot push Kiji.Runtime.linux-arm64.1.0.0.nupkg");
+
+        Assert.Equal([$"{Release[0]} A"], feed.Received);
+    }
+
+    [Fact]
+    public void NothingIsPublishedWhenTheFeedCannotSayWhatItHas()
+    {
+        WriteRelease("A");
+        using var feed = new PackageFeed(workspace.Root) { DownloadStatus = 503 };
+
+        AssertRefused(Push(feed), "Cannot tell whether Kiji.Runtime.linux-arm64.1.0.0.nupkg is published: status 503");
+
+        Assert.Empty(feed.Received);
     }
 
     public void Dispose() => workspace.Dispose();
@@ -156,6 +219,10 @@ public sealed partial class ReleaseChecksTests : IDisposable
         return (exitCode, output + error);
     }
 
+    private (int ExitCode, string Output) Push(PackageFeed feed) =>
+        RunScript("Push-ReleasePackages.ps1", new() { ["NUGET_API_KEY"] = "key" },
+            "-Tag", "v1.0.0", "-Directory", Path.Combine(workspace.Root, "packages"), "-Source", feed.Source);
+
     private void CommitTwice()
     {
         Git("init", "--quiet");
@@ -174,21 +241,59 @@ public sealed partial class ReleaseChecksTests : IDisposable
         return exitCode == 0 ? output.Trim() : throw new InvalidOperationException($"git {arguments[0]} failed: {error}");
     }
 
-    private void WritePackage(string package)
+    private void WritePackage(string package) =>
+        File.WriteAllBytes(Path.Combine(workspace.Root, FileName(package) + ".nupkg"), PackageBytes(package, "A"));
+
+    private void WriteRelease(string build)
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(workspace.Root, "packages")).FullName;
+        foreach (var package in Release)
+        {
+            File.WriteAllBytes(Path.Combine(directory, FileName(package) + ".nupkg"), PackageBytes(package, build));
+        }
+
+        File.WriteAllBytes(Path.Combine(directory, "Kiji.1.0.0.snupkg"), PackageBytes("Kiji 1.0.0", build));
+    }
+
+    private static string FileName(string package) => package.Replace(' ', '.');
+
+    private static byte[] PackageBytes(string package, string build, bool signed = false)
     {
         var words = package.Split(' ');
         var (id, version) = (words[0], words[1]);
-        using var archive = ZipFile.Open(Path.Combine(workspace.Root, $"{id}.{version}.nupkg"), ZipArchiveMode.Create);
-        using var nuspec = new StreamWriter(archive.CreateEntry($"{id}.nuspec").Open());
-        nuspec.Write($"""
-            <?xml version="1.0" encoding="utf-8"?>
-            <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
-              <metadata>
-                <id>{id}</id>
-                <version>{version}</version>
-              </metadata>
-            </package>
-            """);
+        using var bytes = new MemoryStream();
+        using (var archive = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            WriteEntry(archive, $"{id}.nuspec", $"""
+                <?xml version="1.0" encoding="utf-8"?>
+                <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+                  <metadata>
+                    <id>{id}</id>
+                    <version>{version}</version>
+                  </metadata>
+                </package>
+                """);
+            WriteEntry(archive, "build.txt", build);
+            if (signed)
+            {
+                WriteEntry(archive, ".signature.p7s", "signature");
+            }
+        }
+
+        return bytes.ToArray();
+    }
+
+    private static void WriteEntry(ZipArchive archive, string name, string content)
+    {
+        using var entry = new StreamWriter(archive.CreateEntry(name).Open());
+        entry.Write(content);
+    }
+
+    private static int FreePort()
+    {
+        using var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        return ((IPEndPoint)probe.LocalEndpoint).Port;
     }
 
     [GeneratedRegex(@"[\s|]+", RegexOptions.CultureInvariant)]
@@ -213,13 +318,6 @@ public sealed partial class ReleaseChecksTests : IDisposable
         public string Url { get; }
 
         public void Dispose() => listener.Close();
-
-        private static int FreePort()
-        {
-            using var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            return ((IPEndPoint)probe.LocalEndpoint).Port;
-        }
 
         private async Task ServeAsync()
         {
@@ -257,6 +355,111 @@ public sealed partial class ReleaseChecksTests : IDisposable
                 conclusion = words.ElementAtOrDefault(4),
                 html_url = $"https://github.com/zzzkan/kiji/actions/runs/{index}",
             };
+        }
+    }
+
+    private sealed class PackageFeed : IDisposable
+    {
+        private readonly HttpListener listener = new();
+        private readonly string url = $"http://localhost:{FreePort()}";
+
+        public PackageFeed(string directory)
+        {
+            File.WriteAllText(Path.Combine(directory, "nuget.config"), $"""
+                <configuration>
+                  <packageSources>
+                    <clear />
+                    <add key="feed" value="{Source}" allowInsecureConnections="true" />
+                  </packageSources>
+                </configuration>
+                """);
+            listener.Prefixes.Add(url + "/");
+            listener.Start();
+            _ = ServeAsync();
+        }
+
+        public string Source => url + "/index.json";
+
+        public int? DownloadStatus { get; init; }
+
+        public List<string> Received { get; } = [];
+
+        public void Publish(IEnumerable<string> packages, string build) =>
+            Received.AddRange(packages.Select(package => $"{package} {build}"));
+
+        public void Dispose() => listener.Close();
+
+        private async Task ServeAsync()
+        {
+            while (true)
+            {
+                var context = await listener.GetContextAsync();
+                using var response = context.Response;
+                var path = context.Request.Url!.AbsolutePath;
+                if (path == "/index.json")
+                {
+                    response.ContentType = "application/json";
+                    await JsonSerializer.SerializeAsync(response.OutputStream, new
+                    {
+                        version = "3.0.0",
+                        resources = new[]
+                        {
+                            Resource("/download/", "PackageBaseAddress/3.0.0"),
+                            Resource("/push", "PackagePublish/2.0.0"),
+                            Resource("/symbols", "SymbolPackagePublish/4.9.0"),
+                        },
+                    });
+                }
+                else if (context.Request.HttpMethod == "PUT")
+                {
+                    response.StatusCode = Receive(await ReadPackageAsync(context.Request), path.StartsWith("/symbols", StringComparison.Ordinal));
+                }
+                else
+                {
+                    await DownloadAsync(path, response);
+                }
+            }
+        }
+
+        private Dictionary<string, string> Resource(string path, string type) =>
+            new() { ["@id"] = url + path, ["@type"] = type };
+
+        private int Receive((string Package, string Build) pushed, bool symbols)
+        {
+            if (!symbols && Received.Any(package => package.StartsWith(pushed.Package + " ", StringComparison.Ordinal)))
+            {
+                return 409;
+            }
+
+            Received.Add($"{pushed.Package} {(symbols ? "symbols" : pushed.Build)}");
+            return 201;
+        }
+
+        private async Task DownloadAsync(string path, HttpListenerResponse response)
+        {
+            var words = Received.Select(package => package.Split(' ')).FirstOrDefault(words =>
+            {
+                var (id, version) = (words[0].ToLowerInvariant(), words[1]);
+                return path == $"/download/{id}/{version}/{id}.{version}.nupkg";
+            });
+            response.StatusCode = DownloadStatus ?? (words is null ? 404 : 200);
+            if (response.StatusCode == 200)
+            {
+                await response.OutputStream.WriteAsync(PackageBytes($"{words![0]} {words[1]}", words[2], signed: true));
+            }
+        }
+
+        private static async Task<(string Package, string Build)> ReadPackageAsync(HttpListenerRequest request)
+        {
+            using var body = new MemoryStream();
+            await request.InputStream.CopyToAsync(body);
+            var bytes = body.ToArray();
+            var start = bytes.AsSpan().IndexOf("PK\u0003\u0004"u8);
+            var end = bytes.AsSpan().LastIndexOf("PK\u0005\u0006"u8) + 22;
+            using var archive = new ZipArchive(new MemoryStream(bytes[start..end]));
+            var id = Path.GetFileNameWithoutExtension(archive.Entries.Single(entry => entry.Name.EndsWith(".nuspec", StringComparison.Ordinal)).Name);
+            using var build = new StreamReader(archive.GetEntry("build.txt")!.Open());
+            return ($"{id} 1.0.0", await build.ReadToEndAsync());
         }
     }
 }

@@ -202,6 +202,25 @@ public sealed class IncrementalOutputTests : IncrementalTestSite
         Assert.Contains("Edited body.", await File.ReadAllTextAsync(Path.Combine(root, "dist", "md", "changing", "index.html")), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task SyncedOutput_IsUpdated()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows marks synced files as reparse points.");
+        var root = CreateSiteRoot("synced-output");
+        await BuildAsync(root);
+        using var synced = SyncedDirectory.Create(Path.Combine(root, "dist"));
+        await WritePostAsync(root, "added", "Added Post", "Added body.");
+        await WritePostAsync(root, "changing", "Changing Post", "Edited body.");
+        File.Delete(Path.Combine(root, "content", "stable.md"));
+
+        await BuildAsync(root);
+
+        var posts = Path.Combine(root, "dist", "md");
+        Assert.Contains("Added body.", await File.ReadAllTextAsync(Path.Combine(posts, "added", "index.html")), StringComparison.Ordinal);
+        Assert.Contains("Edited body.", await File.ReadAllTextAsync(Path.Combine(posts, "changing", "index.html")), StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(posts, "stable")));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

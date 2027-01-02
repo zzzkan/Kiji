@@ -65,12 +65,12 @@ public sealed class PublishTimingLogger : ILogger
             if (name == "Copy") return (target.Contains("Publish", StringComparison.Ordinal) ? "PublishCopy" : "BuildCopy", 90);
             return ("", 0);
         }
-        if (name == "KijiGenerateSite") return ("KijiGeneration", 80);
+        if (name is "_KijiGenerateSite" or "KijiGenerateSite") return ("KijiGeneration", 80);
         if (name.StartsWith("_CopyResolvedFilesToPublish", StringComparison.Ordinal)) return ("PublishCopy", 80);
         if (name == "CoreCompile") return ("Compilation", 80);
         if (name.Contains("StaticWebAsset", StringComparison.Ordinal) || name.Contains("ScopedCss", StringComparison.Ordinal)
-            || name.Contains("JSModule", StringComparison.Ordinal) || name.StartsWith("Kiji", StringComparison.Ordinal)
-                && (name.Contains("Asset", StringComparison.Ordinal) || name == "KijiComputeFilesToPublish"))
+            || name.Contains("JSModule", StringComparison.Ordinal) || name.TrimStart('_').StartsWith("Kiji", StringComparison.Ordinal)
+                && (name.Contains("Asset", StringComparison.Ordinal) || name.EndsWith("KijiComputeFilesToPublish", StringComparison.Ordinal)))
             return ("AssetsAndIntegration", 40);
         return ("", 0);
     }

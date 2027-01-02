@@ -40,7 +40,7 @@
     <HotReloadBrowserToolsInitializerFile>$(MSBuildSDKsPath)/Microsoft.NET.Sdk.Web/Targets/HotReload/Microsoft.NET.Sdk.BlazorWeb.HotReload.lib.module.js</HotReloadBrowserToolsInitializerFile>
   </PropertyGroup>
 
-  <Target Name="KijiDefaultRollForward" BeforeTargets="PrepareForBuild;KijiGenerateSite"
+  <Target Name="_KijiDefaultRollForward" BeforeTargets="PrepareForBuild;_KijiGenerateSite"
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(RollForward)' == ''">
     <PropertyGroup>
       <_KijiRuntimeConfigTemplate Condition="Exists('$(UserRuntimeConfig)')">$([System.IO.File]::ReadAllText($([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(UserRuntimeConfig)'))))</_KijiRuntimeConfigTemplate>
@@ -52,13 +52,13 @@
     </PropertyGroup>
   </Target>
 
-  <Target Name="KijiRequireRuntimeIdentifier" BeforeTargets="ResolvePackageAssets"
+  <Target Name="_KijiRequireRuntimeIdentifier" BeforeTargets="ResolvePackageAssets"
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(RuntimeIdentifier)' == '' and '$(DesignTimeBuild)' != 'true'">
     <Error Code="KIJI1007"
            Text="Kiji sites build for the current runtime. Add &lt;UseCurrentRuntimeIdentifier&gt;true&lt;/UseCurrentRuntimeIdentifier&gt; to the project's PropertyGroup, or set a RuntimeIdentifier." />
   </Target>
 
-  <Target Name="KijiSelectReadyToRunImages" AfterTargets="ResolvePackageAssets" Condition="'$(_KijiIsSiteApp)' == 'true'">
+  <Target Name="_KijiSelectReadyToRunImages" AfterTargets="ResolvePackageAssets" Condition="'$(_KijiIsSiteApp)' == 'true'">
     <ItemGroup>
       <_KijiReadyToRunImage Include="@(NativeCopyLocalItems)"
                             Condition="$([System.String]::Copy('%(NativeCopyLocalItems.NuGetPackageId)').StartsWith('Kiji.Runtime.'))
@@ -74,7 +74,7 @@
     </PropertyGroup>
   </Target>
 
-  <Target Name="KijiUseReadyToRunImages" BeforeTargets="_CopyFilesMarkedCopyLocal"
+  <Target Name="_KijiUseReadyToRunImages" BeforeTargets="_CopyFilesMarkedCopyLocal"
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(KijiReadyToRunDependencies)' != 'false' and '$(_KijiReadyToRunDirectory)' != ''">
     <ItemGroup>
       <_KijiReadyToRunReference Include="@(ReferenceCopyLocalPaths)"
@@ -85,7 +85,7 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="KijiSelectSkiaSharp" AfterTargets="ResolvePackageAssets" Condition="'$(_KijiIsSiteApp)' == 'true'">
+  <Target Name="_KijiSelectSkiaSharp" AfterTargets="ResolvePackageAssets" Condition="'$(_KijiIsSiteApp)' == 'true'">
     <ItemGroup>
       <_KijiRuntimeSkiaSharp Include="@(RuntimeCopyLocalItems)"
                              Condition="$([System.String]::Copy('%(NuGetPackageId)').StartsWith('Kiji.Runtime.')) and '%(Filename)%(Extension)' == 'SkiaSharp.dll'" />
@@ -114,7 +114,7 @@
     <ProjectCapability Include="AspNetCore" />
   </ItemGroup>
 
-  <Target Name="KijiValidateAssetSdk" BeforeTargets="PrepareForBuild;KijiGenerateSite"
+  <Target Name="_KijiValidateAssetSdk" BeforeTargets="PrepareForBuild;_KijiGenerateSite"
           Condition="'$(_KijiIsSiteApp)' == 'true'">
     <Error Condition="'$(UsingMicrosoftNETSdkRazor)' != 'true'" Code="KIJI1003"
            Text="Kiji sites require Microsoft.NET.Sdk.Razor (or Microsoft.NET.Sdk.Web) to resolve CSS isolation and static web assets." />
@@ -124,7 +124,7 @@
            Code="KIJI1004" Text="Set SiteInfo.BaseUrl to host a Kiji site under a path prefix. StaticWebAssetBasePath is supported on libraries, not on the site project." />
   </Target>
 
-  <Target Name="KijiResolveServiceWorker" BeforeTargets="KijiGenerateSite" Condition="'$(ServiceWorkerAssetsManifest)' != ''">
+  <Target Name="_KijiResolveServiceWorker" BeforeTargets="_KijiGenerateSite" Condition="'$(ServiceWorkerAssetsManifest)' != ''">
     <PropertyGroup>
       <_KijiParentPath>..$([System.IO.Path]::DirectorySeparatorChar)</_KijiParentPath>
       <_KijiWorkerSource>@(ServiceWorker->'%(FullPath)')</_KijiWorkerSource>
@@ -143,7 +143,7 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="KijiGenerateSite"
+  <Target Name="_KijiGenerateSite"
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(DesignTimeBuild)' != 'true'" Returns="@(KijiSiteFile)">
     <PropertyGroup>
       <_KijiDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'kiji'))</_KijiDir>
@@ -232,7 +232,7 @@
     <_KijiStagedSuffix>.kiji-tmp</_KijiStagedSuffix>
   </PropertyGroup>
 
-  <Target Name="KijiGenerateServiceWorker" Condition="'$(ServiceWorkerAssetsManifest)' != ''">
+  <Target Name="_KijiGenerateServiceWorker" Condition="'$(ServiceWorkerAssetsManifest)' != ''">
     <GetFileHash Files="@(KijiSiteFile)" Algorithm="SHA256" HashEncoding="base64" MetadataName="Integrity">
       <Output TaskParameter="Items" ItemName="_KijiWorkerAsset" />
     </GetFileHash>
@@ -263,7 +263,7 @@
     <Move SourceFiles="%(_KijiWorkerFile.Staged)" DestinationFiles="%(_KijiWorkerFile.Final)" Condition="Exists('%(Staged)')" />
   </Target>
 
-  <Target Name="KijiCompressSite" Condition="'$(CompressionEnabled)' == 'true'">
+  <Target Name="_KijiCompressSite" Condition="'$(CompressionEnabled)' == 'true'">
     <ItemGroup>
       <_KijiCompressible Include="@(KijiSiteFile)"
                          Condition="'%(Extension)' == '.html' or '%(Extension)' == '.css' or '%(Extension)' == '.js' or
@@ -289,8 +289,8 @@
           DestinationFiles="@(_KijiChangedGzipFile);@(_KijiChangedBrotliFile)" />
   </Target>
 
-  <Target Name="KijiComputeFilesToPublish" AfterTargets="ComputeFilesToPublish"
-          DependsOnTargets="KijiGenerateSite;KijiGenerateServiceWorker;KijiCompressSite"
+  <Target Name="_KijiComputeFilesToPublish" AfterTargets="ComputeFilesToPublish"
+          DependsOnTargets="_KijiGenerateSite;_KijiGenerateServiceWorker;_KijiCompressSite"
           Condition="'$(_KijiIsSiteApp)' == 'true' and '$(DesignTimeBuild)' != 'true'">
     <ItemGroup>
       <_KijiDerivedFile Include="@(_KijiWorkerFile);@(_KijiGzipFile);@(_KijiBrotliFile)" />
@@ -300,7 +300,7 @@
     <WriteLinesToFile File="$(_KijiDerivedOutputs)" Lines="@(_KijiDerivedFile->'%(FullPath)')" Overwrite="true" />
   </Target>
 
-  <Target Name="KijiClean" AfterTargets="Clean" Condition="'$(_KijiIsSiteApp)' == 'true'">
+  <Target Name="_KijiClean" AfterTargets="Clean" Condition="'$(_KijiIsSiteApp)' == 'true'">
     <RemoveDir Directories="$(MSBuildProjectDirectory)/.kiji;$(IntermediateOutputPath)kiji" ContinueOnError="WarnAndContinue" />
   </Target>
 </Project>

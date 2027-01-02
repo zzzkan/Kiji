@@ -208,7 +208,7 @@ function Invoke-Publish([string] $variant, [string] $scenario, [int] $round) {
     $record = [pscustomobject]@{
         Variant=$variant; Scenario=$scenario; Round=$round; Measured=($round -gt 0); ElapsedMs=$elapsed
         Categories=$categories; Kiji=$kiji
-        KijiExecMs=($msbuild.Tasks | Where-Object { $_.Name -eq 'Exec' -and $_.Target -eq 'KijiGenerateSite' } | Measure-Object Milliseconds -Sum).Sum
+        KijiExecMs=($msbuild.Tasks | Where-Object { $_.Name -eq 'Exec' -and $_.Target -in '_KijiGenerateSite', 'KijiGenerateSite' } | Measure-Object Milliseconds -Sum).Sum
         CompilerInvocations=[int]($msbuild.Tasks | Where-Object Name -EQ 'Csc' | Measure-Object Count -Sum).Sum
         AppHostInvocations=[int]($msbuild.Tasks | Where-Object Name -EQ 'CreateAppHost' | Measure-Object Count -Sum).Sum
         PublishedFiles=$after.Count; PublishedWrites=(Get-WriteCount $after.Keys $before $after); OutputKinds=@($outputKinds)

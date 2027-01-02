@@ -15,8 +15,8 @@ internal static class MarkdownFrontMatterParser
         out string frontMatterText)
     {
         var extracted = ExtractFrontMatter(content, out var yaml, out var body);
-        frontMatterText = extracted ? content[..yaml.End] : string.Empty;
-        var frontMatter = deserializer.Deserialize<TFrontMatter>(extracted ? frontMatterText : "{}")
+        frontMatterText = extracted ? content[yaml] : string.Empty;
+        var frontMatter = deserializer.Deserialize<TFrontMatter>(extracted ? "\n" + frontMatterText : "{}")
             ?? deserializer.Deserialize<TFrontMatter>("{}")
             ?? throw new InvalidOperationException("Failed to deserialize YAML front matter.");
         return (frontMatter, extracted ? content[body] : content);

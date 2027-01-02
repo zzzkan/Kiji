@@ -42,6 +42,7 @@ public sealed class MarkdownSourceReaderTests : IDisposable
     [InlineData("---\ntags: [a]\ntitle:\ncount: 1\n---\nBody", 3)]
     [InlineData("---\ntitle: Post\ncount: many\ntags: [a]\n---\nBody", 3)]
     [InlineData("---\ntitle: Post\ntags: a: b\n---\nBody", 3)]
+    [InlineData("---\n%YAML 1.2\n--- # metadata\ntitle: Post\nlayout: post\n---\nBody", 5)]
     public void Read_InvalidFrontMatter_FailsNamingTheLineInTheFile(string content, int line)
     {
         var error = Assert.Throws<InvalidOperationException>(() => Read<Post>(Encoding.UTF8.GetBytes(content)));
@@ -56,6 +57,16 @@ public sealed class MarkdownSourceReaderTests : IDisposable
     {
         var error = Assert.Throws<InvalidOperationException>(() => Read<Post>(Encoding.UTF8.GetBytes(content)));
         Assert.Contains($"'{Path.Combine(_directory, "post.md")}'. Missing", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("---\n%YAML 1.2\n--- # metadata\ntitle: Post\n---\nBody")]
+    [InlineData("---\r\n--- {title: Post}\r\n---\r\nBody")]
+    public void Read_FrontMatterWithItsOwnDocumentMarker_IsRead(string content)
+    {
+        var source = Read<Post>(Encoding.UTF8.GetBytes(content));
+        Assert.Equal("Post", source.FrontMatter.Title);
+        Assert.Equal("Body", source.Body);
     }
 
     private string ReadBody(byte[] bytes) => Read<Dictionary<string, string>>(bytes).Body;

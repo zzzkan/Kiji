@@ -93,9 +93,10 @@ If you leave them off, a heading with braces gets a new ID. Update links to the 
 
 ### Set the culture
 
-Dates, numbers, and `.resx` translations no longer follow the language of the operating
-system. They use the invariant culture, such as `01/02/2026` for January 2. To keep another
-format or language, [set the culture](../configuration/#culture).
+Dates, numbers, the order of sorted text, and `.resx` translations no longer follow the
+language of the operating system. They use the invariant culture, such as `01/02/2026` for
+January 2. To keep another format, order, or language,
+[set the culture](../configuration/#culture).
 
 ### Correct front matter and encodings
 

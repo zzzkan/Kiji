@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Kiji.Tests.TestSite;
 using Xunit;
 
 namespace Kiji.Tests;

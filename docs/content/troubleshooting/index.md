@@ -88,6 +88,12 @@ The page has `[Authorize]`, but anyone can read a published page. Leave the page
 `[AllowAnonymous]`. See
 [Pages that require authorization](../routing/#pages-that-require-authorization).
 
+### A page cannot be rendered
+
+An exception stopped the page. The message names the page's address and component, such as
+`Page '/reports/summer/' ('MySite.Pages.Report')`, so you can tell which of a component's pages
+failed. The exception after `--->` is the cause.
+
 ### A page loses its stylesheet or head tags
 
 The page has a second `HeadContent`, which replaces the shared one. See
@@ -144,9 +150,10 @@ HTTP, or the clock. Mark the component with `[AlwaysRender]`; see
 
 ### KIJI1009: The site exited while publishing
 
-The lines below the message name the exception that stopped the publish. When there are
-none, the site stopped before Kiji could report it, for example because `Program.cs` threw
-before `StaticSite.CreateBuilder`. For the reason or a stack trace, run
+The lines below the message name the exception that stopped the publish, and the page if
+[a page failed](#a-page-cannot-be-rendered). When there are none, the site stopped before
+Kiji could report it, for example because `Program.cs` threw before
+`StaticSite.CreateBuilder`. For the reason or a stack trace, run
 `dotnet publish -o dist -v d`.
 
 ### KIJI1010: Error boundaries caught exceptions

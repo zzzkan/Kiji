@@ -143,6 +143,7 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
             """);
         var failed = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.PublishAsync(onlyErrorsAndWarnings));
         Assert.Contains("error KIJI1009", failed.Message, StringComparison.Ordinal);
+        Assert.Contains("System.InvalidOperationException: Page '/failing/' ('PackageSite.FailingPage') cannot be rendered.", failed.Message, StringComparison.Ordinal);
         Assert.Contains(@"System.InvalidOperationException: 100%41 $(OS) @(Compile);'C:\site\a.md'", failed.Message, StringComparison.Ordinal);
         Assert.Contains("second-line", failed.Message, StringComparison.Ordinal);
         Assert.Contains("System.FormatException: inner-reason", failed.Message, StringComparison.Ordinal);

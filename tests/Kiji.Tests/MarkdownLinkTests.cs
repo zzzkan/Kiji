@@ -34,8 +34,8 @@ public sealed class MarkdownLinkTests : IncrementalTestSite
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
 
-        Assert.Contains($"'{url}'", exception.Message, StringComparison.Ordinal);
-        Assert.Contains(Path.Combine(root, "content", "changing.md"), exception.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{url}'", exception.InnerException!.Message, StringComparison.Ordinal);
+        Assert.Contains(Path.Combine(root, "content", "changing.md"), exception.InnerException.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -77,7 +77,7 @@ public sealed class MarkdownLinkTests : IncrementalTestSite
 
         File.Delete(paper);
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => BuildAsync(root));
-        Assert.Contains("'../../paper.pdf'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("'../../paper.pdf'", exception.InnerException!.Message, StringComparison.Ordinal);
 
         await File.WriteAllBytesAsync(paper, [4, 5, 6]);
         var renders = 0;

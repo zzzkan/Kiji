@@ -236,30 +236,35 @@ internal sealed class SiteEngine(IServiceProvider services, SiteExecutionPaths p
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (dependencies is not null)
-        {
-            foreach (var value in request.Parameters.Values)
-            {
-                if (value is not null && _runtime.ResolveItem(value) is { } identity)
-                {
-                    dependencies.AddValue(identity.DependencyKey, identity.Digest);
-                }
-            }
-        }
-
-        PageRenderContext.SetCurrent(new PageRenderContext
-        {
-            RoutePath = request.RoutePath,
-            Dependencies = dependencies,
-            PublishedFiles = _publishedFiles,
-            CancellationToken = cancellationToken,
-            SharedRenders = sharedRenders,
-            Assets = _assetResources,
-        });
         try
         {
+            if (dependencies is not null)
+            {
+                foreach (var value in request.Parameters.Values)
+                {
+                    if (value is not null && _runtime.ResolveItem(value) is { } identity)
+                    {
+                        dependencies.AddValue(identity.DependencyKey, identity.Digest);
+                    }
+                }
+            }
+
+            PageRenderContext.SetCurrent(new PageRenderContext
+            {
+                RoutePath = request.RoutePath,
+                Dependencies = dependencies,
+                PublishedFiles = _publishedFiles,
+                CancellationToken = cancellationToken,
+                SharedRenders = sharedRenders,
+                Assets = _assetResources,
+            });
             await _renderer.RenderComponentToAsync<KijiRoot>(output, CreateRootParameters(request));
             cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new InvalidOperationException(
+                $"Page '{request.RoutePath}' ('{request.ComponentType.FullName}') cannot be rendered.", exception);
         }
         finally
         {

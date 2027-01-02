@@ -4,6 +4,7 @@ using System.Text;
 using Kiji.Markdown;
 using Kiji.Paths;
 using Kiji.Tests.TestSite;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -471,6 +472,21 @@ public sealed class DevServerTests : IAsyncDisposable
         var html = await response.Content.ReadAsStringAsync();
         Assert.Contains("broken.md", html, StringComparison.Ordinal);
         Assert.Contains("<script src=\"/kiji/_kiji/livereload.js\" defer></script>", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Serve_ExceptionPageNamesThePageAndKeepsItsException()
+    {
+        await using var served = await ServeAsync(configureAssets: static builder => builder.AddPageParameters<NavigationTestPage>(static _ =>
+            [new { Id = "summer", Navigate = (Action<NavigationManager>)(static _ => throw new KeyNotFoundException("missing-author")) }]));
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/navigation/summer/");
+        request.Headers.Accept.ParseAdd("text/html");
+        using var response = await served.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Contains("Page '/navigation/summer/'", html, StringComparison.Ordinal);
+        Assert.Contains("KeyNotFoundException: missing-author", html, StringComparison.Ordinal);
     }
 
     [Fact]

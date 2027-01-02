@@ -31,7 +31,7 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task PublishAsync_NavigationFailsWithoutPublishingPage(bool refresh)
+    public async Task PublishAsync_NavigationFailsNamingThePageWithoutPublishingIt(bool refresh)
     {
         var builder = TestSiteFactory.CreateBuilder(new SiteExecutionPaths(_testDir), outputPath: _outputDir);
         builder.UseSiteInfo(TestArticleContents.CreateSiteInfoWithBasePath());
@@ -49,8 +49,11 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
         builder.AddPageParameters<NavigationTestPage>(_ => [new { Id = "original", Navigate = (Action<NavigationManager>)Navigate }]);
 
         await using var app = builder.BuildSite();
-        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => app.PublishAsync(_outputDir));
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => app.PublishAsync(_outputDir));
+        var exception = Assert.IsType<NotSupportedException>(failure.InnerException);
 
+        Assert.Contains("'/navigation/original/'", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(typeof(NavigationTestPage).FullName!, failure.Message, StringComparison.Ordinal);
         Assert.Contains("NavigationManager", exception.Message, StringComparison.Ordinal);
         Assert.Contains("static rendering", exception.Message, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(_outputDir, "navigation", "original", "index.html")));
@@ -65,7 +68,8 @@ public sealed class StaticSiteGenerationRuntimeTests : IDisposable
             [new { Id = "missing", Navigate = (Action<NavigationManager>)(static navigation => navigation.NotFound()) }]);
 
         await using var app = builder.BuildSite();
-        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => app.PublishAsync(_outputDir));
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => app.PublishAsync(_outputDir));
+        var exception = Assert.IsType<NotSupportedException>(failure.InnerException);
 
         Assert.Contains("NotFound", exception.Message, StringComparison.Ordinal);
         Assert.Contains("/navigation/missing/", exception.Message, StringComparison.Ordinal);

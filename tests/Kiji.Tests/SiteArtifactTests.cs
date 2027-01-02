@@ -80,6 +80,20 @@ public sealed class SiteArtifactTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_outputDir, "archive", "post.txt")));
     }
 
+    [Fact]
+    public async Task Republish_DoesNotFollowALinkInABlockingDirectory()
+    {
+        await PublishArtifactAsync("archive/2026/post.txt");
+        var link = Path.Combine(_outputDir, "archive", "2026");
+        var outside = Path.Combine(_testDir, "outside");
+        Directory.Move(link, outside);
+        using var directoryLink = await DirectoryLink.CreateAsync(link, outside);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => PublishArtifactAsync("archive"));
+
+        Assert.True(File.Exists(Path.Combine(outside, "post.txt")));
+    }
+
     [Theory]
     [InlineData("stage")]
     [InlineData("stage/output")]

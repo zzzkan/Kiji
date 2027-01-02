@@ -78,6 +78,23 @@ public sealed class MarkdownFrontMatterParserTests
         Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<Dictionary<string, DateTime?>>(markdown));
     }
 
+    [Theory]
+    [InlineData("2/1/2026")]
+    [InlineData("2026-1-2")]
+    [InlineData("2026-01-02T10:00:00Z")]
+    public void Parse_DateOnlyOtherThanAnIsoDate_Fails(string value)
+    {
+        Assert.Throws<YamlDotNet.Core.YamlException>(() => Parse<Dictionary<string, DateOnly>>($"---\ndate: {value}\n---\n"));
+    }
+
+    [Fact]
+    public void Parse_DateOnly_ReadsAnIsoDate()
+    {
+        var (dates, _) = Parse<Dictionary<string, DateOnly?>>("---\ndate: 2026-01-02\nempty:\n---\n");
+        Assert.Equal(new DateOnly(2026, 1, 2), dates["date"]);
+        Assert.Null(dates["empty"]);
+    }
+
     [Fact]
     public void Parse_RequestedFrontMatterType_ParsesYaml()
     {

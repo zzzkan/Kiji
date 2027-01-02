@@ -483,6 +483,25 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     });
 
     [Fact]
+    public Task Publish_FormatsWithTheCultureOfTheSite_NotOfTheSystem() => fixture.ScenarioAsync(async () =>
+    {
+        fixture.Write("Portable/Culture.razor", """
+            @page "/culture/"
+            <p>@(1234.5) on @(new DateTime(2026, 1, 2).ToString("d")), UI '@System.Globalization.CultureInfo.CurrentUICulture.Name'</p>
+            """);
+        Assert.Equal(3, Rendered(await PublishPortableAsync("Portable")));
+        Assert.Contains("<p>1234.5 on 01/02/2026, UI ''</p>", System.Net.WebUtility.HtmlDecode(ReadPortable("Portable", "culture/index.html")), StringComparison.Ordinal);
+
+        fixture.Replace("Portable/Program.cs", "var builder", """
+            System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+            System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("ja");
+            var builder
+            """);
+        Assert.Equal(3, Rendered(await PublishPortableAsync("Portable")));
+        Assert.Contains("<p>1234,5 on 02/01/2026, UI 'ja'</p>", System.Net.WebUtility.HtmlDecode(ReadPortable("Portable", "culture/index.html")), StringComparison.Ordinal);
+    });
+
+    [Fact]
     public Task PortableCache_ReusesPagesAcrossContinuousIntegrationClones() => fixture.ScenarioAsync(async () =>
     {
         const string ci = "-p:ContinuousIntegrationBuild=true";

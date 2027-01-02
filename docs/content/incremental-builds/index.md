@@ -26,7 +26,7 @@ removes the old page from the publish directory.
 | Code, packages, `SiteInfo`, the environment name, or [configuration](../api-kiji/#configuration) changes | All pages. |
 | A resource translation such as `Strings.ja.resx` changes, in the site or a library it uses | All pages. |
 | A .NET runtime setting changes, such as `InvariantGlobalization` or a value in `runtimeconfig.template.json` | All pages. |
-| The culture or the local time zone of the publish process changes | All pages. |
+| The [culture](../configuration/#culture) of the site or the local time zone of the machine changes | All pages. |
 
 Pages that contain an `AlwaysRender` component or an error boundary render on every
 publish, so an error boundary in a shared layout affects every page that uses it. Feeds,
@@ -107,7 +107,7 @@ renders. The profile never changes output, and an outdated profile only does les
 publish records a new one when the site's code changed or it rendered more pages than the
 kept profile covers; otherwise it keeps the profile it replayed. The
 page cache lets unchanged pages skip rendering, but code and package changes render every
-page anyway, as does restoring it on a machine with another culture or time zone, and
+page anyway, as does restoring it on a machine with another time zone or ICU version, and
 restoring it costs more. Cache `.kiji/jit` first, add `.kiji/cache` only
 when measurements show it pays off, and use `dotnet clean` to remove both.
 

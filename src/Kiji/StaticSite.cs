@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Reflection;
 using Kiji.Definition;
 using Kiji.Diagnostics;
@@ -25,11 +26,13 @@ public static class StaticSite
     /// <summary>Creates a site host builder.</summary>
     public static HostApplicationBuilder CreateBuilder() => CreateBuilder([]);
 
-    /// <summary>Creates a site host builder; <paramref name="args"/> reach only the dev server.</summary>
+    /// <summary>Creates a site host builder and makes the invariant culture the default unless the site set one; <paramref name="args"/> reach only the dev server.</summary>
     [SuppressMessage("ApiDesign", "RS0030", Justification = "Host configuration reads only the environment name.")]
     public static HostApplicationBuilder CreateBuilder(string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
+        CultureInfo.DefaultThreadCurrentCulture ??= CultureInfo.InvariantCulture;
+        CultureInfo.DefaultThreadCurrentUICulture ??= CultureInfo.InvariantCulture;
         var runtimeMetadata = SiteRuntimeMetadata.Read(AppContext.GetData);
         if (runtimeMetadata.FailurePath is { } failurePath) { PublishReport.WriteFailureOnUnhandledException(failurePath); }
         var jitProfile = PublishJitProfile.Start(runtimeMetadata);

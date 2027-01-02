@@ -44,7 +44,7 @@ itself; map items to pages with `AddPageParameters<TPage>` as in
 Keys are camel case, such as `publishedAt` for `PublishedAt`, and match case-insensitively.
 Unknown keys, repeated keys, malformed YAML, and values that do not fit your class fail the
 build. Dates must start with a complete `yyyy-MM-dd` date and can add a time and offset;
-dates without an offset are read as UTC.
+dates without an offset are read as UTC. A `DateOnly` property accepts only `yyyy-MM-dd`.
 
 To make a key mandatory, declare its property with the C# `required` modifier. The build
 fails when a file leaves the key out, or leaves its value empty, as in `title:`. An empty

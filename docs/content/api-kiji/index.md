@@ -30,7 +30,11 @@ await builder.Build().RunAsync();
 | `static HostApplicationBuilder CreateBuilder()`              | Creates a builder without development server arguments.                                                                                                      |
 | `static HostApplicationBuilder CreateBuilder(string[] args)` | Creates a builder for the current project. While serving, arguments configure ASP.NET Core, including `--environment` and `--urls`. Publishing ignores them. |
 
-It serves during `dotnet watch` and generates during `dotnet publish`. A publish or
+Both make the invariant culture the default for formats and translations, unless the site
+has already set `CultureInfo.DefaultThreadCurrentCulture` or `DefaultThreadCurrentUICulture`.
+See [Culture](../configuration/#culture).
+
+The site serves during `dotnet watch` and generates during `dotnet publish`. A publish or
 development server failure logs the error under `Kiji.Build`, and `RunAsync` then throws
 it, so the process exits with a failure code. A canceled publish, or one still running at
 the host's shutdown timeout, throws `OperationCanceledException` because the output is
@@ -201,7 +205,7 @@ Site metadata, set with `builder.UseSiteInfo(...)` and injectable into component
 | `Uri BaseUrl`        | Required | The site's public URL, such as `https://example.com/blog/`. Its path is the base path of every page. |
 | `string Name`        | Required | Site name, also the RSS channel title.                                                               |
 | `string Description` | `""`     | Site description, also the RSS channel description.                                                  |
-| `string Language`    | `"en"`   | Written to `<html lang>` and the RSS channel.                                                        |
+| `string Language`    | `"en"`   | Written to `<html lang>` and the RSS channel. Does not set the [culture](../configuration/#culture). |
 | `string Author`      | `""`     | For your components; Kiji does not write it.                                                         |
 
 `Uri ResolveUrl(string path)` returns the absolute URL of a site-relative path. A leading

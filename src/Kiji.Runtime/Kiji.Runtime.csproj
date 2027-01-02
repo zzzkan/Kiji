@@ -10,7 +10,6 @@
     <IncludeSymbols>false</IncludeSymbols>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
-    <MinVerSkip>true</MinVerSkip>
     <NoWarn>$(NoWarn);NU5128</NoWarn>
   </PropertyGroup>
 

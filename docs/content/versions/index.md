@@ -103,9 +103,11 @@ January 2. To keep another format, order, or language,
 
 These Markdown files now stop the build:
 
-- A file without a value for a front matter property that is `required` in C#. Add the value,
-  make the property nullable to allow an empty value, or remove `required` to allow a missing
-  key.
+- A file that leaves out the key of a property that is `required` in C#. Add the key, or remove
+  `required`.
+- A file that has the key of a `required` property but no value, as in `title:`. Add the value,
+  or make the property nullable. This does not find an empty number or `bool`: they read as `0`
+  and `false`, so an empty `draft:` means `false`.
 - A file with the same key twice, also in different letter case, such as `title` and `Title`.
 - A file with a `DateOnly` value in another form than `yyyy-MM-dd`.
 - A file that Kiji cannot decode, such as one saved as Latin-1. Save it as UTF-8.
@@ -114,8 +116,8 @@ See [Register Markdown content](../markdown/#register-markdown-content).
 
 ### Correct links to files
 
-A relative link or image in Markdown, such as `paper.pdf` or `../second-post/index.md`, now
-stops the publish when the site does not publish that file. Link to a page by its URL, and move
+A relative link or image in Markdown with a file extension, such as `paper.pdf` or
+`../second-post/index.md`, now stops the publish when the site does not publish that file. Link to a page by its URL, and move
 other files to `wwwroot/`. See
 [Links and deployment paths](../markdown/#links-and-deployment-paths).
 

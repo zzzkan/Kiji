@@ -7,7 +7,9 @@ namespace Kiji.Markdown;
 
 internal sealed class MarkdownDateTimeConverter : IYamlTypeConverter
 {
-    public bool Accepts(Type type)
+    public bool Accepts(Type type) => IsDate(type);
+
+    internal static bool IsDate(Type type)
     {
         var valueType = Nullable.GetUnderlyingType(type) ?? type;
         return valueType == typeof(DateTimeOffset) || valueType == typeof(DateTime) || valueType == typeof(DateOnly);

@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.Serialization;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 
@@ -48,12 +49,12 @@ internal sealed class CachedPropertyDescriptor(
     {
         if (!writtenProperties.GetOrCreateValue(target).Add(Name))
         {
-            throw new YamlException($"Encountered duplicate key {Name}. Keys match case-insensitively.");
+            throw new SerializationException($"Encountered duplicate key {Name}. Keys match case-insensitively.");
         }
 
         if (value is null && Required && !Type.IsValueType && !AllowNulls)
         {
-            throw new YamlException($"The value of the required property '{Name}' is empty.");
+            throw new SerializationException($"The value of the required property '{Name}' is empty.");
         }
 
         inner.Write(target, value);

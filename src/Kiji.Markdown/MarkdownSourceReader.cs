@@ -1,5 +1,6 @@
 using System.Text;
 using Kiji.Incremental;
+using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 
 namespace Kiji.Markdown;
@@ -42,8 +43,9 @@ internal static class MarkdownSourceReader
         }
         catch (Exception exception)
         {
+            var position = exception is YamlException { Start: { Index: > 0 } start } ? $" at line {start.Line}" : string.Empty;
             throw new InvalidOperationException(
-                $"Failed to parse YAML front matter of '{file.FullName}'. {exception.Message}",
+                $"Failed to parse YAML front matter of '{file.FullName}'{position}. {exception.Message}",
                 exception);
         }
 

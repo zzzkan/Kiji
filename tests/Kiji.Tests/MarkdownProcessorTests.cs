@@ -237,6 +237,19 @@ public sealed class MarkdownProcessorTests : IDisposable
     }
 
     [Fact]
+    public async Task DamagedImage_ReportsMarkdownAndReference()
+    {
+        var path = Path.Combine(_testFilesDir, "broken.png");
+        TestImages.WritePng(path, 320, 240, SKColors.Red);
+        await File.WriteAllBytesAsync(path, File.ReadAllBytes(path)[..^40]);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => RenderAsync("damaged.md", "![Damaged](./broken.png)"));
+        Assert.Contains("'./broken.png'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(Path.Combine(_testFilesDir, "damaged.md"), exception.Message, StringComparison.Ordinal);
+        Assert.IsType<InvalidDataException>(exception.InnerException);
+    }
+
+    [Fact]
     public async Task UnpairedSurrogateName_CanBeRenderedOnWindows()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "NTFS supports unpaired UTF-16 surrogates.");

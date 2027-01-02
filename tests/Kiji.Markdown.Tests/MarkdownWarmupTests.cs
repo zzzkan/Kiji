@@ -14,8 +14,6 @@ public sealed class MarkdownWarmupTests
         Assert.Contains("<a href=\"https://example.com/\">https://example.com/</a>", html, StringComparison.Ordinal);
         Assert.Contains("type=\"checkbox\"", html, StringComparison.Ordinal);
         Assert.Contains("<table>", html, StringComparison.Ordinal);
-        Assert.Contains("class=\"wide\"", html, StringComparison.Ordinal);
-        Assert.Contains("class=\"footnotes\"", html, StringComparison.Ordinal);
         Assert.Contains("<code class=\"language-csharp\">", html, StringComparison.Ordinal);
         Assert.DoesNotContain("title: Title", html, StringComparison.Ordinal);
     }

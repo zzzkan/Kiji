@@ -20,7 +20,7 @@ internal static class MarkdownWarmup
         # Heading
 
         A paragraph with *emphasis*, **strong** text, `code`, ~~strikethrough~~, a
-        [link](https://example.com/ "title"), <https://example.com/> and a footnote[^1].
+        [link](https://example.com/ "title") and <https://example.com/>.
 
         - item
         - [x] task
@@ -38,11 +38,9 @@ internal static class MarkdownWarmup
         |---|---|
         | 1 | 2 |
 
-        ![image](https://example.com/image.png){.wide}
+        ![image](https://example.com/image.png)
 
         ---
-
-        [^1]: A note.
 
         """;
 

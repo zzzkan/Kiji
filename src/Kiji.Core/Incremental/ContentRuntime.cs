@@ -10,6 +10,8 @@ internal sealed class ContentRuntime
 
     internal ContentFileRegistry Files { get; } = new();
 
+    internal event Action? CodeUpdated;
+
     private readonly HashSet<(Type Type, string? ServiceKey)> _registrations = [];
     private readonly ConcurrentDictionary<object, object> _materialized = new();
     private readonly Lock _materializationLock = new();
@@ -46,6 +48,15 @@ internal sealed class ContentRuntime
             _materialized.Clear();
             Dependencies.Invalidate();
             Files.Invalidate();
+        }
+    }
+
+    internal void InvalidateAfterCodeUpdate()
+    {
+        lock (_materializationLock)
+        {
+            Invalidate();
+            CodeUpdated?.Invoke();
         }
     }
 

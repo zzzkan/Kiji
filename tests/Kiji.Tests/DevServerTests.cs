@@ -307,9 +307,25 @@ public sealed class DevServerTests : IAsyncDisposable
         Assert.Contains("href=\"/kiji/new%20logo.svg\"", await served.Client.GetStringAsync(page), StringComparison.Ordinal);
         Assert.Equal("<svg/>", await served.Client.GetStringAsync("/kiji/new%20logo.svg"));
 
-        File.Delete(logo);
+        await DeleteOnceSentAsync(logo, timeout.Token);
         await socket.ReceiveAsync(new byte[64], timeout.Token);
         Assert.Contains(unknown, await served.Client.GetStringAsync(page), StringComparison.Ordinal);
+    }
+
+    private static async Task DeleteOnceSentAsync(string path, CancellationToken token)
+    {
+        while (true)
+        {
+            try
+            {
+                File.Delete(path);
+                return;
+            }
+            catch (IOException) when (!token.IsCancellationRequested)
+            {
+                await Task.Delay(10, CancellationToken.None);
+            }
+        }
     }
 
     [Fact]

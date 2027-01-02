@@ -55,8 +55,9 @@ performance gate.
 - By hand, time the command `KijiGenerateSite` runs:
   `dotnet exec --runtimeconfig publish.runtimeconfig.json bin/Release/net10.0/<rid>/<Site>.dll`.
   A publish deletes its `obj/Release/net10.0/<rid>/kiji/runs/<run>/publish.runtimeconfig.json`
-  when it ends, so copy the file from the site's `Program.cs` and set `Kiji.RuntimeConfigPath`
-  in the copy to the copy's own path, as `Measure-ColdPublish.ps1` does.
+  when it ends, so copy the file from the site's `Program.cs` and set, in the
+  copy, `Kiji.RuntimeConfigPath` to the copy's own path and `Kiji.CompletionPath` to a file in
+  an existing directory, as `Measure-ColdPublish.ps1` does.
 
 ## Reporting a number
 

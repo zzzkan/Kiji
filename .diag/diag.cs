@@ -1,8 +1,9 @@
 #:property AllowUnsafeBlocks=true
 using System.Runtime.InteropServices;
 
+Console.WriteLine();
 Console.WriteLine($"{Environment.OSVersion} mode={Native.RtlQueryProcessPlaceholderCompatibilityMode()} process={Environment.ProcessPath}");
-foreach (var (hydration, population, flags) in new (ushort, ushort, int)[] { (3, 3, 1), (2, 2, 1), (2, 2, 0), (2, 3, 1), (2, 2, 5) })
+foreach (var (hydration, population, flags) in new (ushort, ushort, int)[] { (3, 3, 1) })
 {
     var root = Directory.CreateTempSubdirectory("diag-").FullName;
     Directory.CreateDirectory(Path.Combine(root, "empty"));
@@ -14,12 +15,18 @@ foreach (var (hydration, population, flags) in new (ushort, ushort, int)[] { (3,
     Console.WriteLine($"== hydration={hydration} population={population} flags={flags} register={Native.CfRegisterSyncRoot(root, in registration, in policies, 0):x}");
     foreach (var entry in Directory.GetFileSystemEntries(root, "*", SearchOption.AllDirectories))
     {
+        if (File.Exists(entry))
+        {
+            using var file = File.OpenHandle(entry, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Console.WriteLine($"  {Path.GetRelativePath(root, entry)} convert={Native.CfConvertToPlaceholder(file.DangerousGetHandle(), 0, 0, 1, 0, 0):x}");
+            continue;
+        }
         var open = Native.CfOpenFileWithOplock(entry, 2, out var handle);
         var convert = Native.CfConvertToPlaceholder(handle, 0, 0, Directory.Exists(entry) ? flags : flags & 1, 0, 0);
         Native.CfCloseHandle(handle);
         Console.WriteLine($"  {Path.GetRelativePath(root, entry)} open={open:x} convert={convert:x}");
     }
-    foreach (var mode in new sbyte[] { 0, 1, 2 })
+    foreach (var mode in args.Length > 0 ? new sbyte[] { 0, 2 } : [0])
     {
         var previous = Native.RtlSetProcessPlaceholderCompatibilityMode(mode);
         Console.WriteLine($" mode {mode} (was {previous})");
@@ -32,7 +39,11 @@ foreach (var (hydration, population, flags) in new (ushort, ushort, int)[] { (3,
         }
         catch (Exception e) { Console.WriteLine($"  {e.GetType().Name} {e.Message}"); }
     }
-    Native.RtlSetProcessPlaceholderCompatibilityMode(0);
+    Native.RtlSetProcessPlaceholderCompatibilityMode(2);
+    File.WriteAllText(Path.Combine(root, "file.txt"), "changed");
+    File.WriteAllText(Path.Combine(root, "dir", "new.txt"), "new");
+    File.Move(Path.Combine(root, "dir", "new.txt"), Path.Combine(root, "dir", "nested", "file.txt"), overwrite: true);
+    Console.WriteLine($" after writes: {File.ReadAllText(Path.Combine(root, "file.txt"))} {File.GetAttributes(Path.Combine(root, "file.txt"))} {File.ReadAllText(Path.Combine(root, "dir", "nested", "file.txt"))}");
     Console.WriteLine($" unregister={Native.CfUnregisterSyncRoot(root):x}");
 }
 

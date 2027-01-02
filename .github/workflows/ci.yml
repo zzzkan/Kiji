@@ -14,4 +14,6 @@ jobs:
       - run: |
           Copy-Item .diag $env:RUNNER_TEMP\diag -Recurse
           Set-Location $env:RUNNER_TEMP\diag
-          dotnet run diag.cs
+          dotnet build diag.cs -o out
+          ./out/diag.exe all
+          dotnet out/diag.dll all

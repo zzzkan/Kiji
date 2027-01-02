@@ -34,6 +34,10 @@ publishing stops. Publish to a new directory in that case.
 A publish that fails can leave `dist/` partly updated, so deploy only after a successful
 publish. The next successful publish brings `dist/` back in line with the site.
 
+Publishing replaces a changed file with a new one instead of writing into it. A program
+that reads `dist/` never sees part of a file, and a backup made with hard links keeps the old
+content. A read-only file in `wwwroot/` is published as a writable file.
+
 ## Publish under a subpath
 
 When the site is not at the domain root, such as a GitHub Pages project site, include the

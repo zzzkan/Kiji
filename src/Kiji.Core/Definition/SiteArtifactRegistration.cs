@@ -18,22 +18,13 @@ internal sealed record SiteArtifactRegistration(
         {
             await pagesRendered;
             Directory.CreateDirectory(directory);
-            var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
-            var output = OpenOutput(temporary, FileMode.CreateNew);
-            try
+            using var file = new AtomicFile(path);
+            await using (var output = OpenOutput(file.TemporaryPath))
             {
-                await using (output)
-                {
-                    await WriteAsync(output, context, cancellationToken);
-                }
-                cancellationToken.ThrowIfCancellationRequested();
-                File.Move(temporary, path, overwrite: true);
+                await WriteAsync(output, context, cancellationToken);
             }
-            catch
-            {
-                File.Delete(temporary);
-                throw;
-            }
+            cancellationToken.ThrowIfCancellationRequested();
+            file.Commit();
             return;
         }
 
@@ -48,10 +39,14 @@ internal sealed record SiteArtifactRegistration(
         if (BuildFingerprint.HashFile(path) == Convert.ToHexStringLower(hash.Hash!)) { return; }
 
         Directory.CreateDirectory(directory);
-        await using var changedOutput = OpenOutput(path, FileMode.Create);
-        await buffer.DrainBufferAsync(changedOutput, cancellationToken);
+        using var changed = new AtomicFile(path);
+        await using (var output = OpenOutput(changed.TemporaryPath))
+        {
+            await buffer.DrainBufferAsync(output, cancellationToken);
+        }
+        changed.Commit();
     }
 
-    private static FileStream OpenOutput(string path, FileMode mode) =>
-        new(path, mode, FileAccess.Write, FileShare.None, bufferSize: 64 * 1024, useAsync: true);
+    private static FileStream OpenOutput(string path) =>
+        new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 64 * 1024, useAsync: true);
 }

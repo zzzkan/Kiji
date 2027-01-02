@@ -23,7 +23,7 @@ releases the lease, the remaining publish must still be able to advance.
 | --- | --- |
 | `Acquire` | [SiteEngine](../../src/Kiji.Hosting/SiteEngine.cs) takes the [exclusive file handle](../../src/Kiji.Core/Incremental/CacheLease.cs) before loading the previous manifest. |
 | `BeginBundle`, `FinishBundle` | [BuildCache.SaveManifest](../../src/Kiji.Core/Incremental/BuildCache.cs) writes a fresh HTML bundle and closes the stream. |
-| `ReplaceManifest` | `WriteManifest` calls [ArtifactCache.WriteAtomic](../../src/Kiji.Core/Incremental/ArtifactCache.cs), which moves a temporary file over `manifest.json`. |
+| `ReplaceManifest` | `WriteManifest` calls [AtomicFile.Write](../../src/Kiji.Core/Incremental/AtomicFile.cs), which moves a temporary file over `manifest.json`. |
 | `ReuseBundle` | When options, code dependencies and entries match, `SaveManifest` keeps `previous.HtmlFile` and calls `WriteManifest` only when [OutputTree.Reconcile](../../src/Kiji.Core/Generation/OutputTree.cs) reported a changed stamp or the output directory differs. |
 | `CollectOne`, `Release` | `BuildCache.Collect` keeps the bundle its manifest names and deletes the others one at a time; `SiteEngine` holds the lease until publication exits. |
 | `Crash` | Process termination closes the handle; `CacheLease.AcquireAsync` reopens the existing lock file with exclusive sharing. |

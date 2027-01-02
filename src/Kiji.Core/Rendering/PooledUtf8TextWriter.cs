@@ -68,14 +68,7 @@ internal sealed class PooledUtf8TextWriter(int initialCapacity = 64 * 1024) : Te
     public void WriteToFile(string path)
     {
         FlushPendingSurrogate();
-
-        using var handle = File.OpenHandle(
-            path,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            FileOptions.None);
-        RandomAccess.Write(handle, _buffer.AsSpan(0, _written), fileOffset: 0);
+        AtomicFile.Write(path, _buffer.AsSpan(0, _written));
     }
 
     protected override void Dispose(bool disposing)

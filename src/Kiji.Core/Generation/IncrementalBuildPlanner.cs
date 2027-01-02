@@ -139,8 +139,7 @@ internal sealed class IncrementalBuildPlanner(
         if (!output.StampMatches(outputPath, oldPage.Stamp)
             && (output.Created || !BuildFingerprint.FileEquals(outputPath, html.Span)))
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
-            File.WriteAllBytes(outputPath, html.Span);
+            AtomicFile.Write(outputPath, html.Span);
         }
         return true;
     }

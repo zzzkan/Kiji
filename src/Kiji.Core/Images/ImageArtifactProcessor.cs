@@ -36,7 +36,7 @@ internal static class ImageArtifactProcessor
 
         var result = await GenerateAsync(processor, sourceBytes, sourceHash, output, cache, sourceName, workDirectory, cancellationToken);
         var payload = JsonSerializer.Serialize(result, ImageCacheJsonContext.Default.CachedImageResult);
-        ArtifactCache.WriteAtomic(recordPath, JsonSerializer.SerializeToUtf8Bytes(
+        AtomicFile.Write(recordPath, JsonSerializer.SerializeToUtf8Bytes(
             new ImageCacheEnvelope(BuildFingerprint.HashText(payload), payload), ImageCacheJsonContext.Default.ImageCacheEnvelope));
         return result.Info;
     }
@@ -117,7 +117,7 @@ internal static class ImageArtifactProcessor
                     if (existing == hash) { continue; }
                     try
                     {
-                        ArtifactCache.WriteAtomic(destination, await File.ReadAllBytesAsync(
+                        AtomicFile.Write(destination, await File.ReadAllBytesAsync(
                             Path.Combine(generated, variant.FileName), cancellationToken), overwrite: existing != BuildFingerprint.Missing);
                     }
                     catch (IOException) when (BuildFingerprint.HashFile(destination) == hash)

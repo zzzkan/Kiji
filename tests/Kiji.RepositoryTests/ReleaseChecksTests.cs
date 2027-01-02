@@ -225,13 +225,16 @@ public sealed partial class ReleaseChecksTests : IDisposable
     public void Dispose() => workspace.Dispose();
 
     private static void AssertAccepted((int ExitCode, string Output) result) =>
-        Assert.True(result.ExitCode == 0, result.Output);
+        AssertExitCode(0, result);
 
     private static void AssertRefused((int ExitCode, string Output) result, string reason)
     {
-        Assert.Equal(1, result.ExitCode);
+        AssertExitCode(1, result);
         Assert.Contains(reason, ErrorLayout().Replace(result.Output, " "), StringComparison.Ordinal);
     }
+
+    private static void AssertExitCode(int expected, (int ExitCode, string Output) result) =>
+        Assert.True(result.ExitCode == expected, $"Expected exit code {expected}, got {result.ExitCode}. Output: {result.Output}");
 
     private (int ExitCode, string Output) CheckTag(string tag, string[] runs, string tested = "HEAD", string apiPath = "", ReleaseRun? release = null)
     {

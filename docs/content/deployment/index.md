@@ -35,9 +35,8 @@ A publish that fails can leave `dist/` partly updated, so deploy only after a su
 publish. The next successful publish brings `dist/` back in line with the site.
 
 Publishing replaces a changed file with a new one instead of writing into it. A program
-that reads `dist/` sees the old file or the new one, never part of a file, and a backup made
-with hard links keeps the old content. A read-only file in `wwwroot/` is published as a
-writable file.
+that reads `dist/` never sees part of a file, and a backup made with hard links keeps the old
+content. A read-only file in `wwwroot/` is published as a writable file.
 
 ## Publish under a subpath
 

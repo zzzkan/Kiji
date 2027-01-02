@@ -228,6 +228,10 @@
            Text="Kiji generated no files into '$(_KijiPublishDir)'. The site has no pages, static files or artifacts." />
   </Target>
 
+  <PropertyGroup>
+    <_KijiStagedSuffix>.kiji-tmp</_KijiStagedSuffix>
+  </PropertyGroup>
+
   <Target Name="KijiGenerateServiceWorker" Condition="'$(ServiceWorkerAssetsManifest)' != ''">
     <GetFileHash Files="@(KijiSiteFile)" Algorithm="SHA256" HashEncoding="base64" MetadataName="Integrity">
       <Output TaskParameter="Items" ItemName="_KijiWorkerAsset" />
@@ -237,17 +241,26 @@
       <_KijiWorkerFile Include="$(_KijiPublishDir)$(ServiceWorkerAssetsManifest)" RelativePath="$(ServiceWorkerAssetsManifest)" />
       <_KijiWorkerFile Include="$(_KijiPublishDir)$(_KijiWorkerPath)" RelativePath="$(_KijiWorkerPath)" Condition="'$(_KijiWorkerPath)' != ''" />
       <KijiSiteFile Include="@(_KijiWorkerFile)" />
+      <_KijiWorkerFile Final="%(FullPath)" Staged="%(FullPath)$(_KijiStagedSuffix)" />
     </ItemGroup>
     <MakeDir Directories="@(_KijiWorkerFile->'%(RootDir)%(Directory)')" />
 
     <GenerateServiceWorkerAssetsManifest Version="$(ServiceWorkerAssetsManifestVersion)" Assets="@(_KijiWorkerAsset)"
-                                         OutputPath="$(_KijiPublishDir)$(ServiceWorkerAssetsManifest)">
+                                         OutputPath="$(_KijiPublishDir)$(ServiceWorkerAssetsManifest)$(_KijiStagedSuffix)">
       <Output TaskParameter="CalculatedVersion" PropertyName="_KijiWorkerVersion" />
     </GenerateServiceWorkerAssetsManifest>
     <UpdateServiceWorkerFileWithVersion Condition="'$(_KijiWorkerPath)' != ''"
                                         ServiceWorkerSource="$(_KijiWorkerPublishedSource)"
-                                        ServiceWorkerDestination="$(_KijiPublishDir)$(_KijiWorkerPath)"
+                                        ServiceWorkerDestination="$(_KijiPublishDir)$(_KijiWorkerPath)$(_KijiStagedSuffix)"
                                         ManifestVersion="$(_KijiWorkerVersion)" />
+    <GetFileHash Files="@(_KijiWorkerFile->'%(Staged)')" MetadataName="StagedHash">
+      <Output TaskParameter="Items" ItemName="_KijiStagedWorkerFile" />
+    </GetFileHash>
+    <GetFileHash Files="@(_KijiStagedWorkerFile->'%(Final)')" MetadataName="FinalHash" Condition="Exists('%(Final)')">
+      <Output TaskParameter="Items" ItemName="_KijiPublishedWorkerFile" />
+    </GetFileHash>
+    <Delete Files="%(_KijiPublishedWorkerFile.Staged)" Condition="'%(StagedHash)' == '%(FinalHash)'" />
+    <Move SourceFiles="%(_KijiWorkerFile.Staged)" DestinationFiles="%(_KijiWorkerFile.Final)" Condition="Exists('%(Staged)')" />
   </Target>
 
   <Target Name="KijiCompressSite" Condition="'$(CompressionEnabled)' == 'true'">
@@ -258,14 +271,22 @@
                                     '%(Extension)' == '.svg' or '%(Extension)' == '.txt'" />
       <_KijiCompressible RelatedAsset="%(FullPath)" />
       <_KijiGzipFile Include="@(_KijiCompressible->'$(_KijiPublishDir)%(RelativePath).gz')" />
-      <_KijiGzipFile RelativePath="%(RelativePath).gz" />
+      <_KijiGzipFile RelativePath="%(RelativePath).gz">
+        <Staged Condition="!Exists('%(FullPath)') or $([System.IO.File]::GetLastWriteTime('%(FullPath)').ToUniversalTime().Ticks) &lt;= $([System.IO.File]::GetLastWriteTime('%(RelatedAsset)').ToUniversalTime().Ticks)">%(FullPath)$(_KijiStagedSuffix)</Staged>
+      </_KijiGzipFile>
       <_KijiBrotliFile Include="@(_KijiCompressible->'$(_KijiPublishDir)%(RelativePath).br')" />
-      <_KijiBrotliFile RelativePath="%(RelativePath).br" />
+      <_KijiBrotliFile RelativePath="%(RelativePath).br">
+        <Staged Condition="!Exists('%(FullPath)') or $([System.IO.File]::GetLastWriteTime('%(FullPath)').ToUniversalTime().Ticks) &lt;= $([System.IO.File]::GetLastWriteTime('%(RelatedAsset)').ToUniversalTime().Ticks)">%(FullPath)$(_KijiStagedSuffix)</Staged>
+      </_KijiBrotliFile>
+      <_KijiChangedGzipFile Include="@(_KijiGzipFile->HasMetadata('Staged'))" />
+      <_KijiChangedBrotliFile Include="@(_KijiBrotliFile->HasMetadata('Staged'))" />
     </ItemGroup>
-    <GZipCompress Condition="'@(_KijiGzipFile)' != ''" FilesToCompress="@(_KijiGzipFile)" />
-    <BrotliCompress Condition="'@(_KijiBrotliFile)' != ''" FilesToCompress="@(_KijiBrotliFile)"
+    <GZipCompress Condition="'@(_KijiChangedGzipFile)' != ''" FilesToCompress="@(_KijiChangedGzipFile->'%(Staged)')" />
+    <BrotliCompress Condition="'@(_KijiChangedBrotliFile)' != ''" FilesToCompress="@(_KijiChangedBrotliFile->'%(Staged)')"
                     CompressionLevel="$(BrotliCompressionLevel)" ToolAssembly="$(_StaticWebAssetsSdkToolAssembly)"
                     ToolExe="$(_DotNetHostFileName)" ToolPath="$(_DotNetHostDirectory)" />
+    <Move SourceFiles="@(_KijiChangedGzipFile->'%(Staged)');@(_KijiChangedBrotliFile->'%(Staged)')"
+          DestinationFiles="@(_KijiChangedGzipFile);@(_KijiChangedBrotliFile)" />
   </Target>
 
   <Target Name="KijiComputeFilesToPublish" AfterTargets="ComputeFilesToPublish"

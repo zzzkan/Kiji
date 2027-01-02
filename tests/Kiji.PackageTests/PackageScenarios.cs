@@ -392,6 +392,45 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     });
 
     [Fact]
+    public Task Republish_ReplacesCompressedFilesAndServiceWorkerAndLeavesAHardLinkedBackupAlone() => fixture.ScenarioAsync(async () =>
+    {
+        var dist = Path.Combine(fixture.Site, "dist");
+        string[] changing = ["index.html", "index.html.gz", "index.html.br", "service-worker-assets.js", "service-worker-assets.js.gz", "service-worker.js", "service-worker.js.br"];
+        await fixture.PublishAsync("-p:CompressionEnabled=true");
+        foreach (var (readOnly, before, after) in new[] { (false, "Original body.", "Second body."), (true, "Second body.", "Third body.") })
+        {
+            var published = changing.ToDictionary(file => file, file => File.ReadAllBytes(Path.Combine(dist, file)));
+            var backup = Directory.CreateDirectory(fixture.WorkPath(readOnly ? "read-only-backup" : "backup")).FullName;
+            foreach (var file in changing)
+            {
+                var (link, output) = (Path.Combine(backup, file), Path.Combine(dist, file));
+                await (OperatingSystem.IsWindows()
+                    ? RunningCommand.RunProgramAsync("cmd", backup, "/d", "/c", "mklink", "/H", link, output)
+                    : RunningCommand.RunProgramAsync("ln", backup, output, link));
+                new FileInfo(output).IsReadOnly = readOnly;
+            }
+            fixture.Replace("Site/content/article.md", before, after);
+
+            await fixture.PublishAsync("-p:CompressionEnabled=true");
+
+            Assert.Contains(after, Read("index.html"), StringComparison.Ordinal);
+            Assert.Equal(Read("index.html"), Decompress("index.html.gz"));
+            Assert.Equal(Read("service-worker-assets.js"), Decompress("service-worker-assets.js.gz"));
+            Assert.Contains(Convert.ToBase64String(SHA256.HashData(File.ReadAllBytes(Path.Combine(dist, "index.html")))),
+                Regex.Unescape(Read("service-worker-assets.js")), StringComparison.Ordinal);
+            Assert.Empty(Directory.GetFiles(dist, "*tmp", SearchOption.AllDirectories));
+            foreach (var file in changing)
+            {
+                var copy = new FileInfo(Path.Combine(backup, file));
+                Assert.NotEqual(published[file], await File.ReadAllBytesAsync(Path.Combine(dist, file)));
+                Assert.Equal(published[file], await File.ReadAllBytesAsync(copy.FullName));
+                Assert.Equal(readOnly, copy.IsReadOnly);
+                copy.IsReadOnly = false;
+            }
+        }
+    });
+
+    [Fact]
     public Task Publish_SiteReferencingSkiaSharp_UsesItsSkiaSharp() => fixture.ScenarioAsync(async () =>
     {
         const string project = "Site/PackageSite.csproj";

@@ -321,7 +321,8 @@ internal sealed class OutputTree
                         }
                         continue;
                     }
-                    if (derived.Paths.Contains(relativePath) && !IsLink(entry) && entry.LastWriteTimeUtc <= derived.Listed) { continue; }
+                    if (derived.Paths.Contains(relativePath) && !IsLink(entry) && entry.LastWriteTimeUtc <= derived.Listed
+                        && !entry.Attributes.HasFlag(FileAttributes.ReadOnly)) { continue; }
 
                     strays.Add((relativePath, entry));
                 }

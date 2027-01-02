@@ -21,8 +21,8 @@ internal sealed class AtomicFile(string path) : IDisposable
 
     internal static void Delete(FileSystemInfo entry)
     {
-        if (OperatingSystem.IsWindows() && entry is FileInfo { IsReadOnly: true }) { Write(entry.FullName, []); }
-        entry.Delete();
+        if (OperatingSystem.IsWindows() && entry is FileInfo { IsReadOnly: true }) { WindowsFile.Delete(entry.FullName); }
+        else { entry.Delete(); }
     }
 
     internal void Commit(bool overwrite = true)

@@ -95,6 +95,28 @@ public sealed class OutputReplacementTests : IncrementalTestSite
     }
 
     [Fact]
+    public async Task ReadOnlyOutputLink_IsRemovedWithoutTouchingWhatItPointsTo()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() && !Environment.IsPrivilegedProcess, "Creating symbolic links requires privileges on Windows.");
+        var root = CreateSiteRoot("read-only-link");
+        await PublishAsync(root);
+        var target = new FileInfo(Path.Combine(root, "outside.txt"));
+        await File.WriteAllTextAsync(target.FullName, "keep");
+        target.IsReadOnly = true;
+        var link = Path.Combine(root, "dist", "stray.txt");
+        File.CreateSymbolicLink(link, target.FullName);
+        File.SetAttributes(link, FileAttributes.ReadOnly);
+
+        await PublishAsync(root);
+
+        Assert.DoesNotContain(link, Directory.GetFiles(Path.Combine(root, "dist")));
+        Assert.Equal("keep", await File.ReadAllTextAsync(target.FullName));
+        target.Refresh();
+        Assert.True(target.IsReadOnly);
+        target.IsReadOnly = false;
+    }
+
+    [Fact]
     public async Task FailedReplacement_KeepsTheOldOutputAndItsBackupAndLeavesNoTemporaryFile()
     {
         Assert.SkipWhen(!OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess, "Root can write to a read-only directory.");

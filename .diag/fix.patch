@@ -1,0 +1,24 @@
+diff --git a/src/Kiji.Core/Generation/OutputTree.cs b/src/Kiji.Core/Generation/OutputTree.cs
+index 6d03948..e36e461 100644
+--- a/src/Kiji.Core/Generation/OutputTree.cs
++++ b/src/Kiji.Core/Generation/OutputTree.cs
+@@ -155,10 +155,6 @@ internal sealed class OutputTree
+                 {
+                     throw OutputPathValidator.CreateContainsGitException(Root, Relative(current));
+                 }
+-                if (attributes.HasFlag(FileAttributes.ReparsePoint))
+-                {
+-                    throw LinkWhereSiteWrites(Relative(current));
+-                }
+                 if (current == path)
+                 {
+                     if (attributes.HasFlag(FileAttributes.Directory)) { CollectDirectory(new DirectoryInfo(current)); }
+@@ -189,7 +185,7 @@ internal sealed class OutputTree
+             var count = files.Count;
+             foreach (var entry in directory.EnumerateFileSystemInfos())
+             {
+-                if (entry.Name.Equals(".git", StringComparison.OrdinalIgnoreCase) || entry.Attributes.HasFlag(FileAttributes.ReparsePoint)
++                if (entry.Name.Equals(".git", StringComparison.OrdinalIgnoreCase) || IsLink(entry)
+                     || planned.ContainsKey(entry.FullName)) { throw CannotReplace(entry.FullName); }
+                 if (entry is DirectoryInfo child) { CollectDirectory(child); }
+                 else { CollectFile(entry.FullName); }

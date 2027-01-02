@@ -17,6 +17,7 @@ jobs:
     env:
       NUGET_PACKAGES: ${{ github.workspace }}/artifacts/nuget-packages
     permissions:
+      actions: read
       contents: read
       id-token: write
     steps:
@@ -24,6 +25,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Check release tag
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: ./tools/Assert-ReleaseTag.ps1 -Tag $env:GITHUB_REF_NAME
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -44,15 +51,13 @@ jobs:
           }
 
       - name: Pack
+        run: dotnet pack src/Kiji -c Release --no-build -o artifacts/packages
+
+      - name: Check release packages
         shell: pwsh
         run: |
-          dotnet pack src/Kiji -c Release --no-build -o artifacts/packages
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $packages = @(Get-ChildItem artifacts/packages -Filter 'Kiji.*.nupkg' | Where-Object { -not $_.Name.StartsWith('Kiji.Runtime.') })
-          if ($packages.Count -ne 1) { throw 'Expected exactly one Kiji package.' }
-          $runtimePackages = @(Get-ChildItem artifacts/packages -Filter 'Kiji.Runtime.*.nupkg')
-          if ($runtimePackages.Count -ne 6) { throw "Expected six Kiji.Runtime packages, found $($runtimePackages.Count)." }
-          "KIJI_TEST_PACKAGE=$($packages[0].FullName)" >> $env:GITHUB_ENV
+          ./tools/Assert-ReleasePackages.ps1 -Tag $env:GITHUB_REF_NAME -Directory artifacts/packages
+          "KIJI_TEST_PACKAGE=$(Convert-Path "artifacts/packages/Kiji.$($env:GITHUB_REF_NAME.Substring(1)).nupkg")" >> $env:GITHUB_ENV
 
       - name: Package scenarios
         working-directory: tests/Kiji.PackageTests

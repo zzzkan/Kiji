@@ -8,10 +8,12 @@ internal sealed class AssetResources
 {
     internal static AssetResources Empty { get; } = new(ResourceAssetCollection.Empty, static url => url);
     private readonly Lazy<ImportMapDefinition> _importMap;
+    private readonly Func<string, string> _resolveUrl;
 
     internal AssetResources(ResourceAssetCollection collection, Func<string, string> resolveUrl)
     {
         Collection = collection;
+        _resolveUrl = resolveUrl;
         var identity = new StringBuilder();
         foreach (var resource in collection.OrderBy(static asset => asset.Url, StringComparer.Ordinal))
         {
@@ -51,6 +53,11 @@ internal sealed class AssetResources
         }
         return new ImportMapDefinition(imports, null, integrity);
     }
+
+    internal AssetResources WithFiles(IEnumerable<string> paths) => new(
+        new ResourceAssetCollection([.. Collection, .. paths.Select(path =>
+            new ResourceAsset(_resolveUrl(path), [new ResourceAssetProperty("label", path)]))]),
+        _resolveUrl);
 
     internal ResourceAssetCollection Collection { get; }
     internal string Fingerprint { get; }

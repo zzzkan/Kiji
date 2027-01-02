@@ -33,6 +33,7 @@ internal sealed class DevServer(SiteEngine app, ResolvedSitePaths options, DevSe
     private bool _disposed;
     private Task _refreshTask = Task.CompletedTask;
     private CancellationTokenSource? _serverStopping;
+    private Action? _refreshAssets;
     private readonly string _imageOutput = options.ImagesDirectory;
     private readonly HashSet<string> _retiredImages = new(StringComparer.Ordinal);
 
@@ -122,11 +123,15 @@ internal sealed class DevServer(SiteEngine app, ResolvedSitePaths options, DevSe
             }
             if (options.AssetEndpointsPath is not null && File.Exists(options.AssetEndpointsPath))
             {
-                var files = assets.Assets.ToDictionary(static asset => asset.Target, static asset => asset.Source, StringComparer.OrdinalIgnoreCase);
-                web.Use((context, next) => StaticAssetRequestHandler.HandleAsync(context, next, files));
+                var sources = assets.Assets.ToDictionary(static asset => asset.Target, static asset => asset.Source, StringComparer.OrdinalIgnoreCase);
+                web.Use((context, next) => StaticAssetRequestHandler.HandleAsync(context, next, sources));
                 web.MapStaticAssets(options.AssetEndpointsPath);
             }
-            ServeFiles(web, builder.Environment.WebRootFileProvider);
+            var files = builder.Environment.WebRootFileProvider;
+            ServeFiles(web, files);
+            _refreshAssets = () => app.UseAssetResources(assets.Resources.WithFiles(ServedFiles.Enumerate(files)
+                .Except(assets.Assets.Select(static asset => asset.Target), StringComparer.OrdinalIgnoreCase)));
+            _refreshAssets();
             foreach (var root in assets.ContentRoots.Distinct(PathContainment.Comparer))
             {
                 var filter = new StaticAssetWatchFilter(root, assets);
@@ -321,6 +326,7 @@ internal sealed class DevServer(SiteEngine app, ResolvedSitePaths options, DevSe
         lock (_snapshotLock)
         {
             if (_disposed) { return; }
+            _refreshAssets?.Invoke();
             if (changes.Exists(static change => change.Source is WatchedPathSource.Content)) { QueueContentRefresh(app.InvalidateContent); }
         }
         _ = ReportReloadAsync(changes);

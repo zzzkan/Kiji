@@ -758,6 +758,22 @@ public sealed class PackageScenarios(PackageFixture fixture) : IClassFixture<Pac
     });
 
     [Fact]
+    public Task Restore_ForUnsupportedFramework_NamesTheSupportedOne() => fixture.ScenarioAsync(async () =>
+    {
+        fixture.Write("Unsupported/Unsupported.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net9.0</TargetFramework><DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences></PropertyGroup>
+              <ItemGroup><PackageReference Include="Kiji" Version="$(KijiPackageVersion)" /></ItemGroup>
+            </Project>
+            """);
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.DotnetAsync("restore", "Unsupported/Unsupported.csproj"));
+
+        Assert.Contains("error NU1202", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("net10.0", failure.Message, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public Task SiteTargetingOlderRuntime_RunsOnNewerRuntimeOnlyWhenItsOwnIsMissing()
     {
         Assert.SkipWhen(fixture.ConsumerFramework == "net10.0", "Needs a consumer SDK newer than .NET 10; see the README.");

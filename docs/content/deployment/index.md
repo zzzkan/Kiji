@@ -27,6 +27,16 @@ before it changes `dist/` and names the link. Put files that the host needs, suc
 directory that contains `.git` at any depth, such as a `gh-pages` worktree or a nested
 repository. Publish to another directory and copy the site from there.
 
+When you copy the site into a directory that has other files, leave out `.kiji-output/`:
+
+```bash
+rsync -a --exclude='/.kiji-output/' dist/ ../www/
+```
+
+With the marker in `../www/`, a later `dotnet publish -o ../www` removes your other files
+there. Leaving it out of the copy does not remove a marker that an earlier copy put in
+`../www/`, so delete `../www/.kiji-output/` if it exists.
+
 An output can change between a file and a directory, such as `archive` and
 `archive/2026.txt`. If a file the last successful publish did not write is in the way,
 publishing stops. Publish to a new directory in that case.

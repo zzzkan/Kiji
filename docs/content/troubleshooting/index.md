@@ -30,10 +30,14 @@ Change the first line of the project file to `<Project Sdk="Microsoft.NET.Sdk.Ra
 The project's assembly does not exist, usually because publishing skipped the build with
 `--no-build`. Build first, or publish without that option.
 
-### KIJI1002: Kiji generated no files
+### KIJI1002: The site exited without completing a publish
 
-`Program.cs` finished without running the site. End it with
-`await builder.Build().RunAsync();`.
+`Program.cs` finished without running the site, so the output directory may still hold an
+earlier publish. End `Program.cs` with `await builder.Build().RunAsync();`. If it already does,
+check that it waits for `RunAsync` and does not catch its exceptions.
+
+When the message says that Kiji generated no files, the site ran but has nothing to publish:
+add a page.
 
 ### KIJI1007: Kiji sites build for the current runtime
 

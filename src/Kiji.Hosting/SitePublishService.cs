@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
 using Kiji.Diagnostics;
+using Kiji.Paths;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -20,6 +21,7 @@ internal sealed class SitePublishService(IServiceProvider services, IHostApplica
         {
             await lifetime.WaitForStartedAsync(cancellation.Token);
             await _services.GetRequiredService<SiteEngine>().PublishAsync(cancellation.Token);
+            if (_services.GetRequiredService<ResolvedSitePaths>().CompletionPath is { } completionPath) { await File.WriteAllBytesAsync(completionPath, [], CancellationToken.None); }
             _published = true;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

@@ -110,6 +110,7 @@ function New-Site([string] $site, [string] $repository, [string] $corpus, [strin
     $copy = Join-Path $site 'publish.runtimeconfig.json'
     $config = Get-Content -Raw -LiteralPath $copy | ConvertFrom-Json -AsHashtable
     $config.runtimeOptions.configProperties.'Kiji.RuntimeConfigPath' = $copy
+    $config.runtimeOptions.configProperties.'Kiji.CompletionPath' = Join-Path $site 'publish.completed'
     $config | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $copy
 }
 

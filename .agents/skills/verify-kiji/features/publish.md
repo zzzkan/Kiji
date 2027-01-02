@@ -33,7 +33,7 @@ Preconditions:
 - **Not-found page.** Run `grep -o "<title>[^<]*" artifacts/verify/<run>/site/404.html`. It
   prints `<title>Not found - Kiji`.
 - **Sitemap.** Run `grep -c "<loc>" artifacts/verify/<run>/site/sitemap.xml` and
-  `grep -o "<loc>[^<]*" artifacts/verify/<run>/site/sitemap.xml | head -3`. 18 URLs (every page
+  `grep -o "<loc>[^<]*" artifacts/verify/<run>/site/sitemap.xml | head -3`. 19 URLs (every page
   but 404), each starting with `https://kiji-docs.zzzkan.workers.dev/`.
 - **Failure.** Copy a content file aside, break its front matter (delete the closing `---`),
   publish to `artifacts/verify/<run>/broken`, and restore the file. The publish exits nonzero
@@ -41,7 +41,7 @@ Preconditions:
 
 ## Gotchas
 
-- `Generated 0 pages (19 unchanged, ...)` is a correct publish: a new output directory still
+- `Generated 0 pages (20 unchanged, ...)` is a correct publish: a new output directory still
   reuses `.kiji/cache`. Count N + M + K, or run `dotnet clean docs -c Release` first when a full
   render matters.
 - MSBuild shows Kiji's log as high-importance messages, which a terminal hides; Kiji's own

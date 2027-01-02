@@ -175,7 +175,8 @@ No. Building a site needs only the .NET SDK.
 
 ### Which .NET versions are supported?
 
-The .NET 10 SDK or later, with a project targeting `net10.0` or later.
+The .NET 10 SDK or later, with a project targeting `net10.0` or later. For end dates, see
+[Supported .NET versions](../versions/#supported-net-versions).
 
 A site runs on the major .NET version it targets. Only when that version is not installed
 does it run on the next installed major version, so a `net10.0` site also works with only

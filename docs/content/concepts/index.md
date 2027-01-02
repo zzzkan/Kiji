@@ -30,7 +30,7 @@ and calls `RunAsync`. Kiji renders each page to HTML with Blazor's
   [Route limits](../routing/#route-limits).
 - **Projects without .NET.** Building a site needs the .NET 10 SDK or later.
 
-Kiji is in preview, so its APIs can still change between releases.
+To see what stays the same when you update Kiji, read [Versions and upgrades](../versions/).
 
 ## Compared with Blazor hosting models
 

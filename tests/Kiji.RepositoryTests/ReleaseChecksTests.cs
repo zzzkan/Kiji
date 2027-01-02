@@ -220,7 +220,7 @@ public sealed partial class ReleaseChecksTests : IDisposable
     }
 
     private (int ExitCode, string Output) Push(PackageFeed feed) =>
-        RunScript("Push-ReleasePackages.ps1", new() { ["NUGET_API_KEY"] = "key" },
+        RunScript("Push-ReleasePackages.ps1", new() { ["NUGET_API_KEY"] = PackageFeed.ApiKey },
             "-Tag", "v1.0.0", "-Directory", Path.Combine(workspace.Root, "packages"), "-Source", feed.Source);
 
     private void CommitTwice()
@@ -360,6 +360,8 @@ public sealed partial class ReleaseChecksTests : IDisposable
 
     private sealed class PackageFeed : IDisposable
     {
+        public const string ApiKey = "key";
+
         private readonly HttpListener listener = new();
         private readonly string url = $"http://localhost:{FreePort()}";
 
@@ -409,6 +411,10 @@ public sealed partial class ReleaseChecksTests : IDisposable
                             Resource("/symbols", "SymbolPackagePublish/4.9.0"),
                         },
                     });
+                }
+                else if (context.Request.HttpMethod == "PUT" && context.Request.Headers["X-NuGet-ApiKey"] != ApiKey)
+                {
+                    response.StatusCode = 403;
                 }
                 else if (context.Request.HttpMethod == "PUT")
                 {

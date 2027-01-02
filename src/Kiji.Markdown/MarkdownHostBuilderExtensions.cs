@@ -74,6 +74,7 @@ public static class MarkdownHostBuilderExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
 
         var sourceCache = new MarkdownSourceCache<TFrontMatter>();
+        context.Runtime.CodeUpdated += sourceCache.Clear;
 
         return builder.RegisterContent(
             (services, sourceId) =>

@@ -223,6 +223,8 @@ internal sealed class SiteEngine(IServiceProvider services, SiteExecutionPaths p
 
     internal void InvalidateContent() => _runtime.Invalidate();
 
+    internal void InvalidateContentAfterCodeUpdate() => _runtime.InvalidateAfterCodeUpdate();
+
     internal SiteSnapshot CreateSnapshot() => _snapshots.Create();
 
     private async Task RenderPageAsync(

@@ -22,6 +22,8 @@ internal sealed class MarkdownSourceCache<TFrontMatter>
         return source;
     }
 
+    internal void Clear() => _entries.Clear();
+
     internal void Prune(IReadOnlySet<string> livePaths)
     {
         foreach (var path in _entries.Keys)

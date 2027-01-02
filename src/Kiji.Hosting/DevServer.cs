@@ -199,7 +199,7 @@ internal sealed class DevServer(SiteEngine app, ResolvedSitePaths options, DevSe
         lock (_snapshotLock)
         {
             if (_disposed) { return; }
-            QueueContentRefresh();
+            QueueContentRefresh(app.InvalidateContentAfterCodeUpdate);
         }
         await _refreshTask;
 
@@ -321,12 +321,12 @@ internal sealed class DevServer(SiteEngine app, ResolvedSitePaths options, DevSe
         lock (_snapshotLock)
         {
             if (_disposed) { return; }
-            if (changes.Exists(static change => change.Source is WatchedPathSource.Content)) { QueueContentRefresh(); }
+            if (changes.Exists(static change => change.Source is WatchedPathSource.Content)) { QueueContentRefresh(app.InvalidateContent); }
         }
         _ = ReportReloadAsync(changes);
     }
 
-    private void QueueContentRefresh()
+    private void QueueContentRefresh(Action invalidateContent)
     {
         var previous = _refreshTask;
         _refreshTask = Task.Run(async () =>
@@ -337,7 +337,7 @@ internal sealed class DevServer(SiteEngine app, ResolvedSitePaths options, DevSe
             {
                 if (_disposed) { return; }
                 foreach (var path in _sharedRenders.Outputs) { _retiredImages.Add(path); }
-                app.InvalidateContent();
+                invalidateContent();
                 _snapshot = null;
                 _sharedRenders = new SharedRenderLifetime(_serverStopping!.Token);
             }

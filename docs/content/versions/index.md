@@ -41,7 +41,8 @@ name such changes.
 
 ## Supported .NET versions
 
-Building a site needs the SDK of one of these versions, and the site can target either:
+The .NET 10 and .NET 11 SDKs can both build a site that targets `net10.0`. A site that targets
+`net11.0` needs the .NET 11 SDK.
 
 | .NET version | Target framework | Supported until   |
 | ------------ | ---------------- | ----------------- |

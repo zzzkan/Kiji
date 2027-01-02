@@ -19,7 +19,7 @@ hash written here would not survive a squash merge.
 
 | Model | Property | Harm when it breaks | Covered code |
 | --- | --- | --- | --- |
-| `CachePublish` | `manifest.json` always names a complete HTML bundle, even if a publish stops at any point; only one publish writes at a time; a crashed publish never blocks the next. | The next publish restores pages from a partial or deleted bundle: broken or stale HTML, or every later publish fails. | `BuildCache.SaveManifest`, `WriteManifest`, `Collect`; `OutputTree.Reconcile`; `ArtifactCache.WriteAtomic`; `CacheLease.AcquireAsync`; the lease and `SaveManifest` call in `SiteEngine.PublishAsync` |
+| `CachePublish` | `manifest.json` always names a complete HTML bundle, even if a publish stops at any point; only one publish writes at a time; a crashed publish never blocks the next. | The next publish restores pages from a partial or deleted bundle: broken or stale HTML, or every later publish fails. | `BuildCache.SaveManifest`, `WriteManifest`, `Collect`; `OutputTree.Reconcile`; `AtomicFile.Write`; `CacheLease.AcquireAsync`; the lease and `SaveManifest` call in `SiteEngine.PublishAsync` |
 | `SharedImages` | Every image the committed manifest references exists, even if collection stops midway, and a completed publish removes every retired image. | Published pages link to deleted images, or the cache grows without bound. | `IncrementalBuildPlanner.CreatePlanAsync`, `CreatePageEntry`; `BuildCache.SaveManifest`, `Collect`; `ArtifactCache.EnsureStored`, `ArtifactCache.Collect`; page entries in `SiteEngine` |
 | `DevRefresh` | A reload retires custom images only when no page or shared Markdown render can still write them. | The dev server deletes an image a render is writing: a broken image or a failed request. | `DevServer.HandlePageAsync`, `QueueContentRefresh`, `CollectRetiredImages`; `SharedRenderLifetime.RunAsync`, `DisposeAsync`; `MarkdownContent.GetSharedRender` |
 
@@ -82,7 +82,7 @@ docs/content page or a test says the guarantee changed; otherwise the code is th
    step the mutation changes. Fix the model.
 2. If `Ordered` fails, map each state in TLC's trace to the C# line that produces it, and tell
    it as steps in the code's words: "publish a writes `html-a.bin`, publish a deletes
-   `html-old.bin`, publish a crashes before `WriteAtomic`, `manifest.json` names the deleted
+   `html-old.bin`, publish a crashes before `AtomicFile.Write`, `manifest.json` names the deleted
    bundle". Then label it:
    - reproduced: a test in the lowest project that can hold it fails the same way;
    - reachable: the steps happen in the shipped code, but no test forces the schedule yet;

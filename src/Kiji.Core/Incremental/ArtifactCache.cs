@@ -22,7 +22,7 @@ internal sealed class ArtifactCache(string root)
         lock (Gates[hash[0] % Gates.Length])
         {
             if (_stored.ContainsKey(path)) { return hash; }
-            if (!File.Exists(path) || BuildFingerprint.HashFile(path) != hash) { WriteAtomic(path, bytes); }
+            if (!File.Exists(path) || BuildFingerprint.HashFile(path) != hash) { AtomicFile.Write(path, bytes); }
             _stored.TryAdd(path, 0);
             return hash;
         }
@@ -47,25 +47,11 @@ internal sealed class ArtifactCache(string root)
                 var bytes = File.ReadAllBytes(path);
                 if (BuildFingerprint.HashBytes(bytes) != hash) { return false; }
                 _stored.TryAdd(path, 0);
-                Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-                File.WriteAllBytes(output, bytes);
+                AtomicFile.Write(output, bytes);
                 return true;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         }
-    }
-
-    internal static void WriteAtomic(string path, ReadOnlySpan<byte> bytes, bool overwrite = true)
-    {
-        var directory = Path.GetDirectoryName(path)!;
-        Directory.CreateDirectory(directory);
-        var temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.tmp");
-        try
-        {
-            File.WriteAllBytes(temporary, bytes);
-            File.Move(temporary, path, overwrite);
-        }
-        finally { File.Delete(temporary); }
     }
 
     internal void Collect(IEnumerable<string> references)

@@ -169,7 +169,7 @@ internal sealed class OutputTree
             }
         }
 
-        foreach (var file in files) { File.Delete(file); }
+        foreach (var file in files) { AtomicFile.Delete(new FileInfo(file)); }
         foreach (var directory in directories) { directory.Delete(); }
 
         void CollectFile(string path)
@@ -233,12 +233,15 @@ internal sealed class OutputTree
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-                File.Copy(source.Source, destinationPath, overwrite: true);
-                if (source.ExpectedHash is not null && BuildFingerprint.HashFile(destinationPath) != source.ExpectedHash)
+                using var file = new AtomicFile(destinationPath);
+                File.Copy(source.Source, file.TemporaryPath);
+                File.SetLastWriteTimeUtc(file.TemporaryPath, DateTime.UtcNow);
+                new FileInfo(file.TemporaryPath).IsReadOnly = false;
+                if (source.ExpectedHash is not null && BuildFingerprint.HashFile(file.TemporaryPath) != source.ExpectedHash)
                 {
                     throw new IOException($"Static asset '{source.Source}' changed while being copied. Rebuild the site before publishing.");
                 }
-                File.SetLastWriteTimeUtc(destinationPath, DateTime.UtcNow);
+                file.Commit();
                 Interlocked.Increment(ref copied);
 
                 return ValueTask.CompletedTask;
@@ -339,7 +342,7 @@ internal sealed class OutputTree
                 throw LinkWhereSiteWrites(relativePath);
             }
         }
-        Parallel.ForEach(strays, stray => stray.Entry.Delete());
+        Parallel.ForEach(strays, stray => AtomicFile.Delete(stray.Entry));
 
         if (!strays.IsEmpty)
         {

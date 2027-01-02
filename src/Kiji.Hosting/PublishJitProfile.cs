@@ -137,8 +137,8 @@ internal sealed class PublishJitProfile
     {
         var stampPath = path + ".stamp";
         if (File.Exists(stampPath)) { File.Delete(stampPath); }
-        ArtifactCache.WriteAtomic(path, profile);
-        ArtifactCache.WriteAtomic(stampPath, stamp);
+        AtomicFile.Write(path, profile);
+        AtomicFile.Write(stampPath, stamp);
     }
 
     private static bool TryCopy(string source, string destination)

@@ -106,7 +106,7 @@ internal sealed class BuildCache(string directory, string workDirectory)
     {
         var json = new ArrayBufferWriter<byte>(Math.Max(64 * 1024, manifest.Pages.Count * 1024));
         BuildManifestSerializer.Serialize(json, manifest);
-        ArtifactCache.WriteAtomic(_manifestPath, json.WrittenSpan);
+        AtomicFile.Write(_manifestPath, json.WrittenSpan);
     }
 
     private void Collect(BuildManifest manifest)

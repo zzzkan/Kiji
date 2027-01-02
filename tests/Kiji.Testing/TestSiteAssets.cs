@@ -45,12 +45,12 @@ internal static class TestSiteAssets
         var bytes = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { ContentRoots = roots, Root = rootNode }));
         if (File.Exists(path))
         {
-            if (!HasContent(path, bytes)) { ArtifactCache.WriteAtomic(path, bytes); }
+            if (!HasContent(path, bytes)) { AtomicFile.Write(path, bytes); }
             return;
         }
         try
         {
-            ArtifactCache.WriteAtomic(path, bytes, overwrite: false);
+            AtomicFile.Write(path, bytes, overwrite: false);
         }
         catch (IOException) when (File.Exists(path) && HasContent(path, bytes))
         {

@@ -219,6 +219,6 @@ internal sealed class ImageProcessor : IContentAddressedImageProcessor
         using var encoded = SKWebpEncoder.Encode(pixels, new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossy, quality))
             ?? throw new InvalidDataException("Cannot encode WebP image.");
         cancellationToken.ThrowIfCancellationRequested();
-        ArtifactCache.WriteAtomic(destinationPath, encoded.AsSpan());
+        AtomicFile.Write(destinationPath, encoded.AsSpan());
     }
 }

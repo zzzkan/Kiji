@@ -72,7 +72,7 @@ ReuseBundle(p, stampsChanged) ==
 Keep(p) == IF stage[p] \in ReuseStages THEN previous.html ELSE p
 OtherBundles(p) == {g \in Names : g # Keep(p) /\ bundle[g] # "absent"}
 
-\* WriteManifest calls ArtifactCache.WriteAtomic. The same-directory move is
+\* WriteManifest calls AtomicFile.Write. The same-directory move is
 \* atomic; interruption before and after it leave different generations visible.
 ReplaceManifest(p) ==
     /\ CASE Protocol = "EarlyPublish" -> stage[p] = "writing"

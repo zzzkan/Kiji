@@ -1,3 +1,4 @@
+using Kiji.Incremental;
 using Kiji.Rendering;
 using Microsoft.AspNetCore.Authorization;
 
@@ -79,6 +80,11 @@ internal static class StaticPagePlanner
                 {
                     throw new InvalidOperationException(
                         $"Page parameters for '{page.ComponentType.FullName}' supplied invalid route value '{name}' for '{page.SourceIdentifier}': '{value}'. Route values cannot be '.' or '..'.");
+                }
+                if (!BuildManifest.IsRelativeOutput(value))
+                {
+                    throw new InvalidOperationException(
+                        $"Page parameters for '{page.ComponentType.FullName}' supplied invalid route value '{name}' for '{page.SourceIdentifier}': '{value}'. Route values cannot contain ':' or null characters, because they name output directories.");
                 }
                 routeValues.Add(name, value);
             }

@@ -25,6 +25,8 @@ public sealed class StaticPagePlannerTests
     [InlineData("/posts/a%2Fb/", "file name")]
     [InlineData("/posts/a%5Cb/", "file name")]
     [InlineData("/posts/a%00b/", "file name")]
+    [InlineData("/posts/a:b/", "file name")]
+    [InlineData("/posts/a%3Ab/", "file name")]
     public void UnsupportedRouteSyntax_FailsWithTemplateAndReason(string template, string reason)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => StaticPageDefinition.Create(template));
@@ -53,6 +55,8 @@ public sealed class StaticPagePlannerTests
     [InlineData("  ", "null or whitespace")]
     [InlineData("nested/value", "'nested/value'. Route values must be a single route segment")]
     [InlineData("..", "'..'. Route values cannot be '.' or '..'")]
+    [InlineData("Re: hello", "'Re: hello'. Route values cannot contain ':'")]
+    [InlineData("a\0b", "Route values cannot contain ':' or null characters")]
     public void PlanPages_InvalidRouteValue_FailsWithRouteAndReason(string? value, string reason)
     {
         var exception = PlanningError(new() { ["/items/{Value}/"] = [new Dictionary<string, object?> { ["Value"] = value }] });

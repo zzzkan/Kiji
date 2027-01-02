@@ -59,7 +59,8 @@ builder.AddPageParameters<PostPage>(_ =>
 This generates `posts/first-post/index.html` and `posts/second-post/index.html`. Each set
 is an anonymous object or a dictionary with string keys. Names match `[Parameter]`
 properties case-insensitively, and values must already have the parameter's type; Kiji
-does not convert strings. Route values must be nonempty and fit in one URL segment.
+does not convert strings. Route values must be nonempty, fit in one URL segment, and contain
+no colon, because they also name output directories.
 Return an empty sequence to generate no pages; multiple calls for one component add up.
 
 ### Fixed and parameterized routes together
@@ -103,9 +104,9 @@ receive one parameter set, which replaces its default values.
 
 Kiji must know every output path in advance, so it rejects optional parameters (`{id?}`),
 constraints (`{id:int}`), catch-all parameters (`{*path}`), and composite segments
-(`post-{id}`), as well as `.` and `..` segments and route values. Missing values, values
-of the wrong type, unknown names, and duplicate output paths also fail before any page is
-rendered.
+(`post-{id}`), as well as `.` and `..` segments and route values, and a colon in either.
+Missing values, values of the wrong type, unknown names, and duplicate output paths also fail
+before any page is rendered.
 
 ## Pages that require authorization
 

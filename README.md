@@ -75,7 +75,7 @@ dotnet publish -o dist
 ```
 
 See [Kiji.Templates](https://github.com/zzzkan/Kiji.Templates) for all templates and options,
-or follow [Getting started](https://kiji-docs.zzzkan.workers.dev/docs/getting-started/)
+or follow [Getting started](https://kiji.zzzkan.me/docs/getting-started/)
 to use a template or build a minimal blog from scratch.
 
 ## Demo

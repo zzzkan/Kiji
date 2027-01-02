@@ -11,7 +11,7 @@ using Microsoft.Extensions.Hosting;
 var builder = StaticSite.CreateBuilder(args);
 builder.UseSiteInfo(new SiteInfo
 {
-    BaseUrl = new Uri("https://kiji-docs.zzzkan.workers.dev/"),
+    BaseUrl = new Uri("https://kiji.zzzkan.me/"),
     Name = "Kiji",
     Description = "Write Razor. Publish a purely static site. Kiji brings your .NET components and Markdown together in plain HTML, ready for any static host.",
     Language = "en",

@@ -8,7 +8,7 @@ body:
     attributes:
       label: Page or topic
       description: "Link to the page or name the topic that needs documentation."
-      placeholder: "e.g. https://kiji-docs.zzzkan.workers.dev/docs/getting-started/"
+      placeholder: "e.g. https://kiji.zzzkan.me/docs/getting-started/"
     validations:
       required: true
   - type: textarea

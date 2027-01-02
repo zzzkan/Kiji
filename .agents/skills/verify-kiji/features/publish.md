@@ -34,7 +34,7 @@ Preconditions:
   prints `<title>Not found - Kiji`.
 - **Sitemap.** Run `grep -c "<loc>" artifacts/verify/<run>/site/sitemap.xml` and
   `grep -o "<loc>[^<]*" artifacts/verify/<run>/site/sitemap.xml | head -3`. 18 URLs (every page
-  but 404), each starting with `https://kiji-docs.zzzkan.workers.dev/`.
+  but 404), each starting with `https://kiji.zzzkan.me/`.
 - **Failure.** Copy a content file aside, break its front matter (delete the closing `---`),
   publish to `artifacts/verify/<run>/broken`, and restore the file. The publish exits nonzero
   and error `KIJI1009` names the file.

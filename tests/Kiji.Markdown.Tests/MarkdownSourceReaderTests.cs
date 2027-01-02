@@ -1,5 +1,6 @@
 using System.Text;
 using Xunit;
+using YamlDotNet.Core;
 
 namespace Kiji.Markdown.Tests;
 
@@ -34,10 +35,62 @@ public sealed class MarkdownSourceReaderTests : IDisposable
         Assert.Contains(Path.Combine(_directory, "post.md"), error.Message, StringComparison.Ordinal);
     }
 
-    private string ReadBody(byte[] bytes)
+    [Theory]
+    [InlineData("---\ntitle: Post\ntags: [a]\n\n# Note\nlayout: post\n---\nBody", 6)]
+    [InlineData("---  \r\ntitle: Post\r\ntags: [a]\r\nlayout: post\r\n---\r\nBody", 4)]
+    [InlineData("---\ntags: [a]\ntitle: Post\nTitle: Again\ncount: 1\n---\nBody", 4)]
+    [InlineData("---\ntags: [a]\ntitle:\ncount: 1\n---\nBody", 3)]
+    [InlineData("---\ntitle: Post\ncount: many\ntags: [a]\n---\nBody", 3)]
+    [InlineData("---\ntitle: Post\ntags: a: b\n---\nBody", 3)]
+    [InlineData("---\n%YAML 1.2\n--- # metadata\ntitle: Post\nlayout: post\n---\nBody", 5)]
+    public void Read_InvalidFrontMatter_FailsNamingTheLineInTheFile(string content, int line)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => Read<Post>(Encoding.UTF8.GetBytes(content)));
+        Assert.Contains($"'{Path.Combine(_directory, "post.md")}' at line {line}.", error.Message, StringComparison.Ordinal);
+        Assert.Equal(line, Assert.IsAssignableFrom<YamlException>(error.InnerException).Start.Line);
+    }
+
+    [Theory]
+    [InlineData("Body")]
+    [InlineData("---\ntitle: Post\nauthor: {}\n---\nBody")]
+    public void Read_FailureWithoutAPosition_NamesNoLine(string content)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => Read<Post>(Encoding.UTF8.GetBytes(content)));
+        Assert.Contains($"'{Path.Combine(_directory, "post.md")}'. Missing", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("---\n%YAML 1.2\n--- # metadata\ntitle: Post\n---\nBody")]
+    [InlineData("---\r\n--- {title: Post}\r\n---\r\nBody")]
+    public void Read_FrontMatterWithItsOwnDocumentMarker_IsRead(string content)
+    {
+        var source = Read<Post>(Encoding.UTF8.GetBytes(content));
+        Assert.Equal("Post", source.FrontMatter.Title);
+        Assert.Equal("Body", source.Body);
+    }
+
+    private string ReadBody(byte[] bytes) => Read<Dictionary<string, string>>(bytes).Body;
+
+    private MarkdownSource<T> Read<T>(byte[] bytes)
     {
         var file = new FileInfo(Path.Combine(_directory, "post.md"));
         File.WriteAllBytes(file.FullName, bytes);
-        return MarkdownSourceReader.Read<Dictionary<string, string>>(file, new MarkdownOptions().CreateDeserializer()).Body;
+        return MarkdownSourceReader.Read<T>(file, new MarkdownOptions().CreateDeserializer());
+    }
+
+    private sealed class Post
+    {
+        public required string Title { get; init; }
+
+        public string[] Tags { get; init; } = [];
+
+        public int Count { get; init; }
+
+        public Writer? Author { get; init; }
+    }
+
+    private sealed class Writer
+    {
+        public required string Name { get; init; }
     }
 }

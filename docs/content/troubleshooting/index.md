@@ -99,10 +99,12 @@ failed. The exception after `--->` is the cause.
 The page has a second `HeadContent`, which replaces the shared one. See
 [Layouts and the document head](../concepts/#layouts-and-the-document-head).
 
-### Failed to deserialize YAML front matter
+### Failed to parse YAML front matter
 
-The front matter has a key your class does not define, the same key twice, no value for a
-`required` property, a value of the wrong type, or malformed YAML. See [Register Markdown content](../markdown/#register-markdown-content).
+The message names the file and, when known, the line. The front matter has a key your class
+does not define, the same key twice, no value for a `required` property, a value of the
+wrong type, or malformed YAML. See
+[Register Markdown content](../markdown/#register-markdown-content).
 
 ### Markdown file cannot be decoded
 
@@ -114,6 +116,11 @@ your editor.
 A relative link or image in a Markdown file leads to a file that the site does not publish,
 such as a PDF or an SVG beside the Markdown file, or another post's `.md` file. See
 [Links and deployment paths](../markdown/#links-and-deployment-paths).
+
+### An image cannot be processed
+
+The image is damaged, or its content is in a format that Kiji cannot read. The message names
+the image and the Markdown file that uses it. See [Local images](../markdown/#local-images).
 
 ### Contents directory not found
 

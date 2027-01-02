@@ -113,17 +113,22 @@ internal sealed class IncrementalBuildPlanner(
             }
             catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
             {
-                var markdown = string.Join(", ", oldPage.Dependencies.Where(dependency => dependency.Kind == BuildManifestDependency.FileKind
-                    && dependency.Key.EndsWith(".md", StringComparison.OrdinalIgnoreCase)).Select(dependency => dependency.Key));
-                throw new InvalidOperationException($"Image source '{image.Source}' used by page '{request.RoutePath}' (Markdown: {markdown}) cannot be resolved. {exception.Message}", exception);
+                throw new InvalidOperationException($"{DescribeImage(image)} cannot be resolved. {exception.Message}", exception);
             }
         }
         if (!oldPage.AdditionalOutputs.All(RestoreImageOutput))
         {
             foreach (var image in oldPage.ImageRequests)
             {
-                await ImageArtifactProcessor.ProcessAsync(imageProcessor, ResolveImageSource(image.Source),
-                    Path.Combine(output.Root, image.OutputDirectory), imageCacheDirectory, cache.WorkDirectory, cancellationToken);
+                try
+                {
+                    await ImageArtifactProcessor.ProcessAsync(imageProcessor, ResolveImageSource(image.Source),
+                        Path.Combine(output.Root, image.OutputDirectory), imageCacheDirectory, cache.WorkDirectory, cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    throw new InvalidOperationException($"{DescribeImage(image)} cannot be processed. {exception.Message}", exception);
+                }
             }
             if (!oldPage.AdditionalOutputs.All(image =>
                 HashFileCached(Path.Combine(output.Root, image.RelativePath)) == image.Hash))
@@ -142,6 +147,13 @@ internal sealed class IncrementalBuildPlanner(
             AtomicFile.Write(outputPath, html.Span);
         }
         return true;
+
+        string DescribeImage(BuildManifestImage image)
+        {
+            var markdown = string.Join(", ", oldPage.Dependencies.Where(dependency => dependency.Kind == BuildManifestDependency.FileKind
+                && dependency.Key.EndsWith(".md", StringComparison.OrdinalIgnoreCase)).Select(dependency => dependency.Key));
+            return $"Image source '{image.Source}' used by page '{request.RoutePath}' (Markdown: {markdown})";
+        }
     }
 
     private string ResolveImageSource(string source) => _imageSources.GetOrAdd(source, source => new Lazy<string>(() =>

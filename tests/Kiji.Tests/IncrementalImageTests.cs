@@ -252,6 +252,31 @@ public sealed class IncrementalImageTests : IncrementalTestSite
         Assert.Equal(output.Hash, BuildFingerprint.HashFile(Path.Combine(root, "dist", output.RelativePath)));
     }
 
+    [Fact]
+    public async Task CacheOnly_FailedImageRepair_ReportsImageAndMarkdown()
+    {
+        var root = CreateSiteRoot("images");
+        await WritePostAsync(root, "stable", "Image", "![image](source.png)");
+        await File.WriteAllBytesAsync(Path.Combine(root, "content", "source.png"), [1, 2, 3]);
+        async Task Build(TrackingImageProcessor processor)
+        {
+            var builder = CreateBuilder(root);
+            builder.Services.AddSingleton<IImageProcessor>(_ => processor);
+            await using var app = builder.BuildSite();
+            await app.PublishAsync("dist");
+        }
+        await Build(new TrackingImageProcessor());
+        var output = Assert.Single((await TestManifest.ReadAsync(root)).Pages.SelectMany(page => page.AdditionalOutputs));
+        File.Delete(Path.Combine(root, ".kiji", "cache", "images", output.Hash));
+        File.Delete(Path.Combine(root, "dist", output.RelativePath));
+        var failure = new InvalidDataException("Out of ink.");
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Build(new TrackingImageProcessor { BeforeWriteAsync = _ => throw failure }));
+        Assert.Contains("source.png", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("stable.md", exception.Message, StringComparison.Ordinal);
+        Assert.Same(failure, exception.InnerException);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

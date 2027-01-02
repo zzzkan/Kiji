@@ -72,8 +72,17 @@ internal sealed class MarkdownProcessor(
         foreach (var url in imageUrls)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var processed = await ImageArtifactProcessor.ProcessAsync(
-                imageProcessor, ResolveSourceFile(filePath, url), _outputPath, options.ImageCacheDirectory, options.ImageWorkDirectory, cancellationToken);
+            var source = ResolveSourceFile(filePath, url);
+            ProcessedImageInfo processed;
+            try
+            {
+                processed = await ImageArtifactProcessor.ProcessAsync(
+                    imageProcessor, source, _outputPath, options.ImageCacheDirectory, options.ImageWorkDirectory, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                throw new InvalidOperationException($"Image '{url}' referenced by '{filePath}' cannot be processed. {exception.Message}", exception);
+            }
 
             foreach (var variant in processed.Variants)
             {

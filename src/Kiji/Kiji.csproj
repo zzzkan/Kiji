@@ -43,8 +43,8 @@
   </Target>
 
   <ItemGroup>
-    <None Update="MSBuild/Kiji.StaticWebAssets.targets" Pack="true" PackagePath="build/Kiji.StaticWebAssets.targets" />
-    <None Update="MSBuild/Kiji.targets" Pack="true" PackagePath="build/Kiji.targets" />
+    <None Update="MSBuild/Kiji.StaticWebAssets.targets" Pack="true" PackagePath="build/$(TargetFramework)/Kiji.StaticWebAssets.targets" />
+    <None Update="MSBuild/Kiji.targets" Pack="true" PackagePath="build/$(TargetFramework)/Kiji.targets" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -156,7 +156,7 @@
                       Lines="&lt;Project&gt;&lt;PropertyGroup&gt;&lt;_KijiSkiaSharpVersion&gt;$(_KijiSkiaSharpVersion)&lt;/_KijiSkiaSharpVersion&gt;&lt;/PropertyGroup&gt;&lt;/Project&gt;" />
     <ItemGroup>
       <None Include="$(_KijiRuntimeGraph)" Pack="true" PackagePath="/" />
-      <None Include="$(_KijiPackageProperties)" Pack="true" PackagePath="build/Kiji.props" />
+      <None Include="$(_KijiPackageProperties)" Pack="true" PackagePath="build/$(TargetFramework)/Kiji.props" />
     </ItemGroup>
   </Target>
 

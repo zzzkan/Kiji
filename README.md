@@ -41,10 +41,12 @@ dotnet new kiji-blog -o MyBlog
 cd MyBlog
 ```
 
-Edit your site settings in `Program.cs`:
+In `Program.cs`, edit only the values in `SiteInfo`. The rest of the file registers the
+template's content and pages, so keep it:
 
 ```csharp
 //Program.cs
+using Kiji;
 using Microsoft.Extensions.Hosting;
 
 var builder = StaticSite.CreateBuilder(args);
@@ -54,7 +56,7 @@ builder.UseSiteInfo(new SiteInfo
     Name = "My Blog",
 });
 
-// Register content and pages here.
+// Keep the template's registrations here.
 await builder.Build().RunAsync();
 ```
 

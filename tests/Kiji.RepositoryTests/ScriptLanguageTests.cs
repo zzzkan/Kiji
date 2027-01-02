@@ -10,6 +10,7 @@ public sealed class ScriptLanguageTests
     {
         ["tests/VerifySite/screenshot.mjs"] = "Node's Playwright drives the preinstalled browser; Playwright for .NET would download another.",
         ["src/Kiji.Hosting/livereload.js"] = "The dev server injects it into pages the browser runs.",
+        ["tools/docs-worker.js"] = "Cloudflare runs it as the worker in front of the docs; Workers run JavaScript.",
     };
 
     [Fact]

@@ -10,7 +10,7 @@
     "directory": "./docs/dist",
     "binding": "ASSETS",
     // Only requests that run the worker count towards the daily limit of the free plan.
-    "run_worker_first": ["/*", "!/css/*", "!/js/*", "!/_images/*"],
+    "run_worker_first": ["/*", "!/*.css", "!/*.js", "!/_images/*"],
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash"
   }

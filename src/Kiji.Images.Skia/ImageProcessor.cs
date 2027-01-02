@@ -37,7 +37,7 @@ internal sealed class ImageProcessor : IContentAddressedImageProcessor
     }
 
     public string CacheIdentity => field ??= BuildFingerprint.HashText(FormattableString.Invariant(
-        $"skia-webp-v2:{_quality}:{_maxWidth}:{string.Join(",", _widths)}:{EncoderIdentity}"));
+        $"skia-webp-v3:{_quality}:{_maxWidth}:{string.Join(",", _widths)}:{EncoderIdentity}"));
 
     public async Task<ProcessedImageInfo> ProcessAsync(
         string sourceFilePath,
@@ -212,8 +212,11 @@ internal sealed class ImageProcessor : IContentAddressedImageProcessor
     {
         cancellationToken.ThrowIfCancellationRequested();
         var targetHeight = Math.Max(1, (int)Math.Round((double)originalHeight * targetWidth / originalWidth));
+        var sampling = originalWidth < 2 * targetWidth
+            ? new SKSamplingOptions(SKCubicResampler.Mitchell)
+            : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Nearest);
         using var resized = targetWidth == originalWidth ? null :
-            image.Resize(new SKSizeI(targetWidth, targetHeight), new SKSamplingOptions(SKCubicResampler.Mitchell))
+            image.Resize(new SKSizeI(targetWidth, targetHeight), sampling)
                 ?? throw new InvalidDataException("Cannot resize image.");
         using var pixels = (resized ?? image).PeekPixels();
         using var encoded = SKWebpEncoder.Encode(pixels, new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossy, quality))

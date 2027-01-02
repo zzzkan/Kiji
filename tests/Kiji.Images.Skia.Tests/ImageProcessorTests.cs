@@ -259,6 +259,30 @@ public sealed class ImageProcessorTests : IDisposable
     }
 
     [Fact]
+    public async Task ProcessImage_ThinLinesInASmallVariant_BecomeEvenGray()
+    {
+        var path = Path.Combine(_sourceDir, "lines.png");
+        using var source = new SKBitmap(1600, 400);
+        source.Erase(SKColors.White);
+        using (var canvas = new SKCanvas(source))
+        using (var paint = new SKPaint { Color = SKColors.Black })
+        {
+            for (var y = 0; y < source.Height; y += 4)
+            {
+                canvas.DrawRect(0, y, source.Width, 2, paint);
+            }
+        }
+        using var encoded = source.Encode(SKEncodedImageFormat.Png, 100);
+        await File.WriteAllBytesAsync(path, encoded.ToArray());
+
+        var result = await _processor.ProcessAsync(path, _outputDir);
+
+        using var bitmap = SKBitmap.Decode(Path.Combine(_outputDir, result.Variants[0].FileName));
+        Assert.Equal(320, bitmap.Width);
+        Assert.All(Enumerable.Range(0, bitmap.Height), y => Assert.InRange(bitmap.GetPixel(160, y).Green, (byte)112, (byte)144));
+    }
+
+    [Fact]
     public async Task ProcessImage_ResizingPreservesTransparency()
     {
         var path = Path.Combine(_sourceDir, "transparent.png");

@@ -80,6 +80,7 @@ public sealed partial class ReleaseChecksTests : IDisposable
     [InlineData("is completed cancelled", "10/1 10:00 push completed cancelled")]
     [InlineData("is completed failure", "10/1 10:00 push completed failure")]
     [InlineData("is completed failure", "11/1 11:00 push completed failure", "10/1 10:00 push completed success")]
+    [InlineData("is completed failure", "11/1 11:00 workflow_dispatch completed failure", "10/1 10:00 push completed success")]
     [InlineData("is completed failure", "11/1 11:00 push completed failure", "10/2 12:00 push completed success")]
     public void TagWithoutPassingCiIsRefused(string reason, params string[] runs)
     {
@@ -120,6 +121,19 @@ public sealed partial class ReleaseChecksTests : IDisposable
         Git("tag", "v1.0.0");
 
         AssertRefused(CheckTag("v1.0.0", [Passed], apiPath: "/unavailable"), "404 (Not Found)");
+    }
+
+    [Fact]
+    public void TagAndPackagesAreCheckedAgainBetweenTheApprovalAndTheLogin()
+    {
+        var workflow = File.ReadAllText(Path.Combine(RepositoryFiles.Root, ".github/workflows/release.yml"));
+        var job = Assert.Single(JobStart().Split(workflow), text => text.Contains("environment: nuget", StringComparison.Ordinal));
+
+        var beforeLogin = job.Split("uses: NuGet/login@")[0];
+
+        Assert.NotEqual(job, beforeLogin);
+        Assert.Contains("run: ./tools/Assert-ReleaseTag.ps1", beforeLogin, StringComparison.Ordinal);
+        Assert.Contains("run: ./tools/Assert-ReleasePackages.ps1", beforeLogin, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -322,6 +336,9 @@ public sealed partial class ReleaseChecksTests : IDisposable
 
     [GeneratedRegex(@"[\s|]+", RegexOptions.CultureInvariant)]
     private static partial Regex ErrorLayout();
+
+    [GeneratedRegex(@"^  (?=\w+:\r?$)", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    private static partial Regex JobStart();
 
     [GeneratedRegex(@"- name: (?<name>[^\r\n]+)(?:(?!- name:)[\s\S])*?Push-ReleasePackages\.ps1", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex PushStep();

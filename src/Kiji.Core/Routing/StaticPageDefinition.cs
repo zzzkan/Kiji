@@ -1,3 +1,5 @@
+using Kiji.Incremental;
+
 namespace Kiji.Routing;
 
 internal sealed record StaticPageDefinition(string SourceIdentifier, IReadOnlyList<StaticPageDefinition.PageSegment> Segments)
@@ -120,7 +122,8 @@ internal sealed record StaticPageDefinition(string SourceIdentifier, IReadOnlyLi
             throw CreateUnsupportedRouteTemplateException(routeTemplate, segment, "dot segments");
         }
 
-        if (fileName.Contains('\\', StringComparison.Ordinal) || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        if (fileName.Contains('\\', StringComparison.Ordinal) || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+            || !BuildManifest.IsRelativeOutput(fileName))
         {
             throw CreateUnsupportedRouteTemplateException(routeTemplate, segment, "characters that cannot appear in a file name");
         }
